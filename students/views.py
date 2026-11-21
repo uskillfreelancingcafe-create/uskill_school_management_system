@@ -1,9 +1,13 @@
 import csv
+import io
+import json
+from datetime import datetime, date
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse
+from django.urls import reverse
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
@@ -457,4 +461,446 @@ def bulk_id_cards_pdf(request):
             class_label = target_cl.name.replace(' ', '_')
     response['Content-Disposition'] = f'inline; filename="id_cards_sheet_{class_label}.pdf"'
     return response
+
+
+def _parse_dob(date_val):
+    if not date_val:
+        return None
+    if isinstance(date_val, (date, datetime)):
+        return date_val if isinstance(date_val, date) else date_val.date()
+    val_str = str(date_val).strip()
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%m/%d/%Y', '%Y/%m/%d'):
+        try:
+            return datetime.strptime(val_str, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _normalize_gender(gender_val):
+    if not gender_val:
+        return 'M'
+    val = str(gender_val).strip().upper()
+    if val in ('M', 'MALE', 'BOY'):
+        return 'M'
+    elif val in ('F', 'FEMALE', 'GIRL'):
+        return 'F'
+    elif val in ('O', 'OTHER'):
+        return 'O'
+    return 'M'
+
+
+def _normalize_blood_group(bg_val):
+    if not bg_val:
+        return None
+    val = str(bg_val).strip().upper()
+    valid = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-']
+    return val if val in valid else None
+
+
+@login_required
+def download_admission_template_csv(request):
+    """Download a pre-formatted CSV template for bulk student admissions."""
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="student_admission_template.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'roll_number', 'admission_number', 'first_name', 'last_name',
+        'gender', 'date_of_birth', 'blood_group', 'religion',
+        'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
+        'address'
+    ])
+    writer.writerow([
+        '1', 'ADM-2026-0101', 'Rahim', 'Chowdhury',
+        'Male', '2012-03-15', 'B+', 'Islam',
+        'Abdul Chowdhury', '+8801712345678', 'abdul@example.com', 'Father',
+        'House 12, Road 5, Dhanmondi, Dhaka'
+    ])
+    writer.writerow([
+        '2', 'ADM-2026-0102', 'Nusrat', 'Jahan',
+        'Female', '2012-07-22', 'O+', 'Islam',
+        'Farhana Begum', '+8801812345679', 'farhana@example.com', 'Mother',
+        'Plot 44, Block C, Mirpur, Dhaka'
+    ])
+    writer.writerow([
+        '3', 'ADM-2026-0103', 'Ajoy', 'Kumar',
+        'Male', '2012-09-10', 'A+', 'Hinduism',
+        'Bikash Kumar', '+8801912345680', 'bikash@example.com', 'Father',
+        'Station Road, Chattogram'
+    ])
+    return response
+
+
+@login_required
+def bulk_student_admission(request):
+    """
+    Admit multiple students at once with all credentials and academic enrollment.
+    Supports fast interactive grid entry and CSV spreadsheet batch upload.
+    """
+    if not (request.user.is_school_admin or request.user.is_teacher):
+        messages.error(request, "Access restricted to school staff and administrators.")
+        return redirect('student_list')
+
+    sessions = AcademicSession.objects.all().order_by('-start_date')
+    current_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
+    classes = ClassLevel.objects.prefetch_related('sections').all()
+
+    class_sections_map = {}
+    for cl in classes:
+        class_sections_map[cl.id] = [{'id': s.id, 'name': s.name} for s in cl.sections.all()]
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'grid_admission')
+
+        if action == 'grid_admission':
+            session_id = request.POST.get('session')
+            class_level_id = request.POST.get('class_level')
+            section_id = request.POST.get('section')
+
+            session = AcademicSession.objects.filter(id=session_id).first() if session_id else None
+            class_level = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
+            section = Section.objects.filter(id=section_id, class_level=class_level).first() if section_id and class_level else None
+
+            if not session:
+                messages.error(request, "Please select an Academic Session.")
+                return redirect('bulk_student_admission')
+            if not class_level:
+                messages.error(request, "Please select a Class / Grade.")
+                return redirect('bulk_student_admission')
+            if not section:
+                messages.error(request, "Please select a valid Section for the chosen Class.")
+                return redirect('bulk_student_admission')
+
+            roll_numbers = request.POST.getlist('roll_number')
+            admission_numbers = request.POST.getlist('admission_number')
+            first_names = request.POST.getlist('first_name')
+            last_names = request.POST.getlist('last_name')
+            genders = request.POST.getlist('gender')
+            dobs = request.POST.getlist('date_of_birth')
+            blood_groups = request.POST.getlist('blood_group')
+            religions = request.POST.getlist('religion')
+            parent_names = request.POST.getlist('parent_name')
+            parent_phones = request.POST.getlist('parent_phone')
+            parent_emails = request.POST.getlist('parent_email')
+            parent_relations = request.POST.getlist('parent_relation')
+            addresses = request.POST.getlist('address')
+
+            total_submitted = max(len(roll_numbers), len(admission_numbers), len(first_names))
+            errors = []
+            valid_rows = []
+            seen_admission_numbers = set()
+            seen_roll_numbers = set()
+
+            for i in range(total_submitted):
+                row_num = i + 1
+                fname = first_names[i].strip() if i < len(first_names) else ''
+                lname = last_names[i].strip() if i < len(last_names) else ''
+                adm_no = admission_numbers[i].strip() if i < len(admission_numbers) else ''
+                roll_str = roll_numbers[i].strip() if i < len(roll_numbers) else ''
+                gender_str = genders[i].strip() if i < len(genders) else ''
+                dob_str = dobs[i].strip() if i < len(dobs) else ''
+                bg_str = blood_groups[i].strip() if i < len(blood_groups) else ''
+                rel_str = religions[i].strip() if i < len(religions) else ''
+                p_name = parent_names[i].strip() if i < len(parent_names) else ''
+                p_phone = parent_phones[i].strip() if i < len(parent_phones) else ''
+                p_email = parent_emails[i].strip() if i < len(parent_emails) else ''
+                p_rel = parent_relations[i].strip() if i < len(parent_relations) else 'Father'
+                addr = addresses[i].strip() if i < len(addresses) else ''
+
+                # Skip completely blank rows
+                if not any([fname, lname, adm_no, roll_str, p_name, addr]):
+                    continue
+
+                row_errors = []
+                # Validate roll number
+                if not roll_str:
+                    row_errors.append("Roll number is required")
+                else:
+                    try:
+                        roll = int(roll_str)
+                        if roll <= 0:
+                            row_errors.append("Roll number must be greater than zero")
+                        elif roll in seen_roll_numbers:
+                            row_errors.append(f"Duplicate roll number {roll} in submission")
+                        elif StudentEnrollment.objects.filter(session=session, section=section, roll_number=roll).exists():
+                            row_errors.append(f"Roll number {roll} already taken in {class_level.name} - Section {section.name}")
+                        else:
+                            seen_roll_numbers.add(roll)
+                    except ValueError:
+                        row_errors.append(f"Roll '{roll_str}' is not a valid number")
+
+                # Validate admission number
+                if not adm_no:
+                    row_errors.append("Admission number is required")
+                elif adm_no in seen_admission_numbers:
+                    row_errors.append(f"Duplicate admission number '{adm_no}' in submission")
+                elif Student.objects.filter(admission_number=adm_no).exists():
+                    row_errors.append(f"Admission number '{adm_no}' already exists in database")
+                else:
+                    seen_admission_numbers.add(adm_no)
+
+                if not fname:
+                    row_errors.append("First name is required")
+                if not lname:
+                    row_errors.append("Last name is required")
+
+                dob = _parse_dob(dob_str)
+                if not dob:
+                    row_errors.append("Valid Date of Birth is required (YYYY-MM-DD)")
+
+                if not p_name:
+                    row_errors.append("Parent / Guardian name is required")
+                if not p_phone:
+                    row_errors.append("Parent phone number is required")
+                if not addr:
+                    row_errors.append("Residential address is required")
+
+                if row_errors:
+                    errors.append(f"Row {row_num}: " + "; ".join(row_errors))
+                else:
+                    valid_rows.append({
+                        'admission_number': adm_no,
+                        'first_name': fname,
+                        'last_name': lname,
+                        'gender': _normalize_gender(gender_str),
+                        'date_of_birth': dob,
+                        'blood_group': _normalize_blood_group(bg_str),
+                        'religion': rel_str or None,
+                        'parent_name': p_name,
+                        'parent_phone': p_phone,
+                        'parent_email': p_email or None,
+                        'parent_relation': p_rel or "Father",
+                        'address': addr,
+                        'roll_number': roll,
+                    })
+
+            if not valid_rows and not errors:
+                messages.error(request, "No student records were submitted. Please enter at least one student.")
+                return redirect('bulk_student_admission')
+
+            if errors:
+                for err in errors[:8]:
+                    messages.error(request, err)
+                if len(errors) > 8:
+                    messages.error(request, f"...and {len(errors) - 8} more errors.")
+                return redirect('bulk_student_admission')
+
+            with transaction.atomic():
+                for item in valid_rows:
+                    roll = item.pop('roll_number')
+                    student = Student.objects.create(**item)
+                    StudentEnrollment.objects.create(
+                        student=student,
+                        session=session,
+                        class_level=class_level,
+                        section=section,
+                        roll_number=roll,
+                    )
+
+            messages.success(
+                request,
+                f"Successfully admitted and enrolled {len(valid_rows)} students into {class_level.name} - Section {section.name}!"
+            )
+            return redirect(f"{reverse('student_list')}?session={session.id}&class_level={class_level.id}")
+
+        elif action == 'csv_admission':
+            csv_file = request.FILES.get('csv_file')
+            if not csv_file:
+                messages.error(request, "Please select a CSV file to upload.")
+                return redirect('bulk_student_admission')
+
+            if not csv_file.name.lower().endswith('.csv'):
+                messages.error(request, "Uploaded file must have a .csv extension.")
+                return redirect('bulk_student_admission')
+
+            session_id = request.POST.get('session')
+            class_level_id = request.POST.get('class_level')
+            section_id = request.POST.get('section')
+
+            default_session = AcademicSession.objects.filter(id=session_id).first() if session_id else current_session
+            default_class = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
+            default_section = Section.objects.filter(id=section_id, class_level=default_class).first() if section_id and default_class else None
+
+            try:
+                raw_bytes = csv_file.read()
+                try:
+                    text_content = raw_bytes.decode('utf-8-sig')
+                except UnicodeDecodeError:
+                    text_content = raw_bytes.decode('latin-1', errors='replace')
+
+                reader = csv.reader(io.StringIO(text_content))
+                raw_headers = next(reader, None)
+                if not raw_headers:
+                    messages.error(request, "The uploaded CSV file is empty.")
+                    return redirect('bulk_student_admission')
+
+                headers = [h.strip().lower().replace(' ', '_').replace('-', '_') for h in raw_headers]
+                dict_reader = csv.DictReader(io.StringIO(text_content), fieldnames=headers)
+                next(dict_reader)  # skip header row
+
+                errors = []
+                valid_rows = []
+                seen_admission_numbers = set()
+                seen_rolls_by_section = {}
+
+                for line_idx, row in enumerate(dict_reader, start=2):
+                    if not any(v.strip() for v in row.values() if v):
+                        continue
+
+                    roll_str = (row.get('roll_number') or row.get('roll') or row.get('roll_no') or '').strip()
+                    adm_no = (row.get('admission_number') or row.get('admission_no') or row.get('admission_id') or '').strip()
+                    fname = (row.get('first_name') or row.get('firstname') or row.get('first') or '').strip()
+                    lname = (row.get('last_name') or row.get('lastname') or row.get('last') or '').strip()
+                    gender_str = (row.get('gender') or row.get('sex') or '').strip()
+                    dob_str = (row.get('date_of_birth') or row.get('dob') or row.get('birth_date') or '').strip()
+                    bg_str = (row.get('blood_group') or row.get('blood') or row.get('bloodgroup') or '').strip()
+                    rel_str = (row.get('religion') or '').strip()
+                    p_name = (row.get('parent_name') or row.get('guardian_name') or row.get('father_name') or '').strip()
+                    p_phone = (row.get('parent_phone') or row.get('guardian_phone') or row.get('phone') or '').strip()
+                    p_email = (row.get('parent_email') or row.get('email') or '').strip()
+                    p_rel = (row.get('parent_relation') or row.get('relation') or 'Father').strip()
+                    addr = (row.get('address') or '').strip()
+
+                    row_class_name = (row.get('class') or row.get('class_name') or row.get('grade') or '').strip()
+                    row_sec_name = (row.get('section') or row.get('section_name') or '').strip()
+
+                    target_session = default_session
+                    if not target_session:
+                        errors.append(f"Line {line_idx}: Academic Session is required.")
+                        continue
+
+                    target_class = default_class
+                    if row_class_name:
+                        target_class = ClassLevel.objects.filter(name__iexact=row_class_name).first()
+                        if not target_class:
+                            errors.append(f"Line {line_idx}: Class '{row_class_name}' does not exist.")
+                            continue
+
+                    if not target_class:
+                        errors.append(f"Line {line_idx}: Class / Grade is required (specify in form or CSV).")
+                        continue
+
+                    target_section = default_section
+                    if row_sec_name:
+                        target_section = Section.objects.filter(class_level=target_class, name__iexact=row_sec_name).first()
+                        if not target_section:
+                            errors.append(f"Line {line_idx}: Section '{row_sec_name}' does not exist in {target_class.name}.")
+                            continue
+
+                    if not target_section:
+                        errors.append(f"Line {line_idx}: Section is required (specify in form or CSV).")
+                        continue
+
+                    line_errors = []
+                    if not roll_str:
+                        line_errors.append("Roll number is required")
+                    else:
+                        try:
+                            roll = int(roll_str)
+                            if roll <= 0:
+                                line_errors.append("Roll number must be greater than zero")
+                            else:
+                                sec_key = (target_session.id, target_section.id)
+                                if sec_key not in seen_rolls_by_section:
+                                    seen_rolls_by_section[sec_key] = set()
+                                if roll in seen_rolls_by_section[sec_key]:
+                                    line_errors.append(f"Duplicate roll number {roll} in Section {target_section.name}")
+                                elif StudentEnrollment.objects.filter(session=target_session, section=target_section, roll_number=roll).exists():
+                                    line_errors.append(f"Roll number {roll} already taken in {target_class.name}-{target_section.name}")
+                                else:
+                                    seen_rolls_by_section[sec_key].add(roll)
+                        except ValueError:
+                            line_errors.append(f"Roll '{roll_str}' is not a valid integer")
+
+                    if not adm_no:
+                        line_errors.append("Admission number is required")
+                    elif adm_no in seen_admission_numbers:
+                        line_errors.append(f"Duplicate admission number '{adm_no}' in file")
+                    elif Student.objects.filter(admission_number=adm_no).exists():
+                        line_errors.append(f"Admission number '{adm_no}' already exists in database")
+                    else:
+                        seen_admission_numbers.add(adm_no)
+
+                    if not fname:
+                        line_errors.append("First name is required")
+                    if not lname:
+                        line_errors.append("Last name is required")
+
+                    dob = _parse_dob(dob_str)
+                    if not dob:
+                        line_errors.append(f"Invalid Date of Birth '{dob_str}' (expected YYYY-MM-DD)")
+
+                    if not p_name:
+                        line_errors.append("Parent name is required")
+                    if not p_phone:
+                        line_errors.append("Parent phone is required")
+                    if not addr:
+                        line_errors.append("Address is required")
+
+                    if line_errors:
+                        errors.append(f"Line {line_idx}: " + "; ".join(line_errors))
+                    else:
+                        valid_rows.append({
+                            'student_data': {
+                                'admission_number': adm_no,
+                                'first_name': fname,
+                                'last_name': lname,
+                                'gender': _normalize_gender(gender_str),
+                                'date_of_birth': dob,
+                                'blood_group': _normalize_blood_group(bg_str),
+                                'religion': rel_str or None,
+                                'parent_name': p_name,
+                                'parent_phone': p_phone,
+                                'parent_email': p_email or None,
+                                'parent_relation': p_rel or "Father",
+                                'address': addr,
+                            },
+                            'session': target_session,
+                            'class_level': target_class,
+                            'section': target_section,
+                            'roll_number': roll,
+                        })
+
+                if not valid_rows and not errors:
+                    messages.error(request, "No valid student records found in the CSV file.")
+                    return redirect('bulk_student_admission')
+
+                if errors:
+                    for err in errors[:8]:
+                        messages.error(request, err)
+                    if len(errors) > 8:
+                        messages.error(request, f"...and {len(errors) - 8} more errors.")
+                    return redirect('bulk_student_admission')
+
+                with transaction.atomic():
+                    for item in valid_rows:
+                        student = Student.objects.create(**item['student_data'])
+                        StudentEnrollment.objects.create(
+                            student=student,
+                            session=item['session'],
+                            class_level=item['class_level'],
+                            section=item['section'],
+                            roll_number=item['roll_number'],
+                        )
+
+                messages.success(
+                    request,
+                    f"Successfully admitted and enrolled {len(valid_rows)} students via CSV upload!"
+                )
+                return redirect('student_list')
+
+            except Exception as e:
+                messages.error(request, f"Error processing CSV file: {str(e)}")
+                return redirect('bulk_student_admission')
+
+    context = {
+        'sessions': sessions,
+        'current_session': current_session,
+        'classes': classes,
+        'class_sections_json': json.dumps(class_sections_map),
+        'blood_groups': Student.BLOOD_GROUPS,
+    }
+    return render(request, 'students/bulk_admission.html', context)
+
 

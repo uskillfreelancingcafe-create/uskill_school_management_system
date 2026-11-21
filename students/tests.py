@@ -269,3 +269,113 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res_s2.status_code, 200)
         self.assertContains(res_s2, "Grade 9")
         self.assertContains(res_s2, "2027-2028")
+
+    def test_download_admission_template_csv(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('download_admission_template_csv'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertIn('student_admission_template.csv', res['Content-Disposition'])
+        content = res.content.decode('utf-8')
+        self.assertIn("roll_number,admission_number,first_name,last_name", content)
+        self.assertIn("Rahim,Chowdhury", content)
+
+    def test_bulk_student_admission_get(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('bulk_student_admission'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'students/bulk_admission.html')
+        self.assertContains(res, "Multiple Students Admission")
+        self.assertContains(res, "Fast Interactive Grid Entry")
+
+    def test_bulk_student_admission_grid_success(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': ['10', '11'],
+            'admission_number': ['ADM-BULK-01', 'ADM-BULK-02'],
+            'first_name': ['Hasan', 'Fatima'],
+            'last_name': ['Mahmud', 'Zahra'],
+            'gender': ['M', 'F'],
+            'date_of_birth': ['2012-05-10', '2012-08-15'],
+            'blood_group': ['B+', 'O+'],
+            'religion': ['Islam', 'Islam'],
+            'parent_name': ['Kamal Mahmud', 'Tariq Zahra'],
+            'parent_phone': ['01711000001', '01711000002'],
+            'parent_email': ['kamal@example.com', 'tariq@example.com'],
+            'parent_relation': ['Father', 'Father'],
+            'address': ['Mirpur, Dhaka', 'Gulshan, Dhaka'],
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Successfully admitted and enrolled 2 students")
+
+        s1 = Student.objects.filter(admission_number='ADM-BULK-01').first()
+        self.assertIsNotNone(s1)
+        self.assertEqual(s1.first_name, 'Hasan')
+        self.assertEqual(s1.blood_group, 'B+')
+        self.assertEqual(s1.enrollments.first().roll_number, 10)
+
+        s2 = Student.objects.filter(admission_number='ADM-BULK-02').first()
+        self.assertIsNotNone(s2)
+        self.assertEqual(s2.first_name, 'Fatima')
+        self.assertEqual(s2.gender, 'F')
+        self.assertEqual(s2.enrollments.first().roll_number, 11)
+
+    def test_bulk_student_admission_grid_duplicate_roll_error(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            # Roll 5 already belongs to self.student
+            'roll_number': ['5'],
+            'admission_number': ['ADM-BULK-FAIL'],
+            'first_name': ['Duplicate'],
+            'last_name': ['Roll'],
+            'gender': ['M'],
+            'date_of_birth': ['2012-01-01'],
+            'blood_group': ['A+'],
+            'religion': ['Islam'],
+            'parent_name': ['Parent'],
+            'parent_phone': ['01700000000'],
+            'parent_email': [''],
+            'parent_relation': ['Father'],
+            'address': ['Dhaka'],
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "already taken in Grade 8 - Section B")
+        self.assertFalse(Student.objects.filter(admission_number='ADM-BULK-FAIL').exists())
+
+    def test_bulk_student_admission_csv_success(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(self.admin)
+
+        csv_content = (
+            "roll_number,admission_number,first_name,last_name,gender,date_of_birth,blood_group,religion,parent_name,parent_phone,parent_email,parent_relation,address\n"
+            "20,ADM-CSV-01,Kabir,Khan,Male,2012-04-01,AB+,Islam,Nader Khan,01811111111,nader@example.com,Father,Uttara Dhaka\n"
+            "21,ADM-CSV-02,Sadia,Afrin,Female,2012-06-12,A+,Islam,Rezaul Karim,01822222222,rezaul@example.com,Father,Banani Dhaka\n"
+        )
+        csv_file = SimpleUploadedFile("students.csv", csv_content.encode('utf-8'), content_type="text/csv")
+
+        post_data = {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'csv_file': csv_file,
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Successfully admitted and enrolled 2 students via CSV upload")
+
+        self.assertTrue(Student.objects.filter(admission_number='ADM-CSV-01').exists())
+        self.assertTrue(Student.objects.filter(admission_number='ADM-CSV-02').exists())
+        s = Student.objects.get(admission_number='ADM-CSV-01')
+        self.assertEqual(s.enrollments.first().roll_number, 20)
+

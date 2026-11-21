@@ -4,6 +4,8 @@ from . import views
 urlpatterns = [
     path('', views.student_list, name='student_list'),
     path('admission/', views.student_admission, name='student_admission'),
+    path('bulk-admission/', views.bulk_student_admission, name='bulk_student_admission'),
+    path('bulk-admission/template/', views.download_admission_template_csv, name='download_admission_template_csv'),
     path('export/csv/', views.export_students_csv, name='export_students_csv'),
     path('portal/', views.student_portal, name='student_portal'),
     path('id-cards/', views.bulk_id_cards_view, name='bulk_id_cards_view'),
