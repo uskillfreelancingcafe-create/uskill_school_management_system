@@ -3,6 +3,9 @@ from . import views
 
 urlpatterns = [
     path('', views.exam_list, name='exam_list'),
+    path('create/', views.exam_create, name='exam_create'),
+    path('<int:exam_id>/edit/', views.exam_edit, name='exam_edit'),
+    path('<int:exam_id>/delete/', views.exam_delete, name='exam_delete'),
     path('toggle-publish/<int:exam_id>/', views.toggle_publish_exam, name='toggle_publish_exam'),
     path('marks-entry/', views.marks_entry, name='marks_entry'),
     path('report-card/<int:student_id>/<int:exam_id>/', views.report_card, name='report_card'),

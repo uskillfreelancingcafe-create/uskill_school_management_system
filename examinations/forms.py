@@ -1,7 +1,63 @@
 from django import forms
-from core.models import AcademicSession
+from core.models import AcademicSession, AcademicTerm
 from .models import Exam
 from academics.models import ClassLevel, Section, Subject
+
+
+class ExamForm(forms.ModelForm):
+    class Meta:
+        model = Exam
+        fields = ['name', 'session', 'term', 'start_date', 'end_date', 'is_published']
+        widgets = {
+            'name': forms.TextInput(attrs={
+                'placeholder': 'e.g. First Term Examination 2026',
+                'class': 'form-control',
+            }),
+            'start_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
+            'is_published': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+        labels = {
+            'name': 'Examination Title',
+            'session': 'Academic Session',
+            'term': 'Academic Term (Optional)',
+            'start_date': 'Start Date',
+            'end_date': 'End Date',
+            'is_published': 'Publish Results Immediately',
+        }
+        help_texts = {
+            'name': 'Full name or title of the examination event.',
+            'is_published': 'If enabled, students and parents can view published marks and report cards.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        self.fields['session'].empty_label = "Select Academic Session"
+        self.fields['term'].queryset = AcademicTerm.objects.all().select_related('session').order_by('name')
+        self.fields['term'].empty_label = "Select Term (Optional)"
+        self.fields['term'].required = False
+
+        if not self.instance.pk and not self.is_bound:
+            curr_session = AcademicSession.objects.filter(is_current=True).first()
+            if curr_session:
+                self.fields['session'].initial = curr_session
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+        session = cleaned_data.get('session')
+        term = cleaned_data.get('term')
+
+        if start_date and end_date and end_date < start_date:
+            self.add_error('end_date', "End date cannot be earlier than start date.")
+
+        if session and term and term.session_id != session.id:
+            self.add_error('term', f"The selected term '{term.name}' does not belong to session '{session.name}'.")
+
+        return cleaned_data
+
 
 class MarksFilterForm(forms.Form):
     """Filter form to select session, exam, class, section, and subject for quick mark entry"""

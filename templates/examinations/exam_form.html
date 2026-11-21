@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}{{ title }} - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'exam_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Examinations
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">
+            <i class="bi bi-journal-check text-primary me-2"></i>{{ title }}
+        </h4>
+        <p class="text-muted small m-0">Configure examination name, academic session, schedule, and publication status.</p>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-9 col-xl-8">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
+            <form method="post" id="examForm" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endif %}
+
+                <!-- Section 1: Basic Information -->
+                <div class="mb-4">
+                    <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                        <i class="bi bi-info-circle text-primary me-2"></i>General Details
+                    </h5>
+                    <div class="mb-3">
+                        {{ form.name|as_crispy_field }}
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            {{ form.session|as_crispy_field }}
+                        </div>
+                        <div class="col-md-6">
+                            {{ form.term|as_crispy_field }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Schedule & Visibility -->
+                <div class="mb-4">
+                    <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                        <i class="bi bi-calendar-event text-primary me-2"></i>Schedule & Visibility
+                    </h5>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            {{ form.start_date|as_crispy_field }}
+                        </div>
+                        <div class="col-md-6">
+                            {{ form.end_date|as_crispy_field }}
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border">
+                        <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                            {{ form.is_published }}
+                            <label class="form-check-label fw-semibold text-dark cursor-pointer ms-1" for="{{ form.is_published.id_for_label }}">
+                                Publish Results Immediately
+                            </label>
+                        </div>
+                        <small class="text-muted d-block mt-2">
+                            <i class="bi bi-shield-check text-success me-1"></i>
+                            When unpublished (Draft), only teachers and administrators can enter marks and preview results. Students and parents will only see marks once published.
+                        </small>
+                    </div>
+                </div>
+
+                <!-- Guidance Info Box -->
+                <div class="alert alert-info border-0 rounded-3 d-flex align-items-start gap-2 mb-4">
+                    <i class="bi bi-lightbulb-fill text-primary fs-5 mt-1"></i>
+                    <div class="small">
+                        <strong>Quick Workflow Tip:</strong> Once this examination is saved, you can immediately record student scores using <strong>Quick Marks Entry</strong>. Subject marks and CQ/MCQ/Practical component breakdowns will automatically apply from your class subject setups.
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <a href="{% url 'exam_list' %}" class="btn btn-light border px-4">
+                        <i class="bi bi-x me-1"></i> Cancel
+                    </a>
+                    <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm">
+                        <i class="bi bi-check-circle-fill me-1"></i>
+                        {% if is_edit %}Save Changes{% else %}Create Examination{% endif %}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const termsData = {{ terms_json|safe }};
+        const sessionSelect = document.getElementById('id_session');
+        const termSelect = document.getElementById('id_term');
+
+        if (sessionSelect && termSelect) {
+            const currentSelectedTerm = termSelect.value;
+
+            function updateTerms() {
+                const selectedSessionId = sessionSelect.value ? parseInt(sessionSelect.value, 10) : null;
+                const existingVal = termSelect.value || currentSelectedTerm;
+
+                termSelect.innerHTML = '<option value="">Select Term (Optional)</option>';
+
+                if (selectedSessionId) {
+                    const filtered = termsData.filter(t => t.session_id === selectedSessionId);
+                    filtered.forEach(t => {
+                        const opt = document.createElement('option');
+                        opt.value = t.id;
+                        opt.textContent = t.name;
+                        if (String(t.id) === String(existingVal)) {
+                            opt.selected = true;
+                        }
+                        termSelect.appendChild(opt);
+                    });
+                } else {
+                    termsData.forEach(t => {
+                        const opt = document.createElement('option');
+                        opt.value = t.id;
+                        opt.textContent = t.name;
+                        if (String(t.id) === String(existingVal)) {
+                            opt.selected = true;
+                        }
+                        termSelect.appendChild(opt);
+                    });
+                }
+            }
+
+            sessionSelect.addEventListener('change', updateTerms);
+            // Run on load if needed
+            if (sessionSelect.value) {
+                updateTerms();
+            }
+        }
+    });
+</script>
+{% endblock %}

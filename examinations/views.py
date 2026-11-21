@@ -7,7 +7,8 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from .models import Exam, ExamSubject, StudentMark, GradeScale
-from .forms import MarksFilterForm, TabulationFilterForm
+from .forms import MarksFilterForm, TabulationFilterForm, ExamForm
+from core.models import AcademicTerm
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
 from academics.models import ClassLevel, Section
@@ -25,6 +26,64 @@ def toggle_publish_exam(request, exam_id):
     exam.save()
     status_str = "Published" if exam.is_published else "Unpublished (Draft)"
     messages.success(request, f"Exam '{exam.name}' is now {status_str}.")
+    return redirect('exam_list')
+
+
+@login_required
+def exam_create(request):
+    if request.method == 'POST':
+        form = ExamForm(request.POST)
+        if form.is_valid():
+            exam = form.save()
+            messages.success(request, f"Examination '{exam.name}' created successfully!")
+            return redirect('exam_list')
+    else:
+        form = ExamForm()
+
+    terms_data = [
+        {'id': t.id, 'name': t.name, 'session_id': t.session_id}
+        for t in AcademicTerm.objects.all().order_by('name')
+    ]
+    return render(request, 'examinations/exam_form.html', {
+        'form': form,
+        'title': 'Create New Examination',
+        'is_edit': False,
+        'terms_json': json.dumps(terms_data),
+    })
+
+
+@login_required
+def exam_edit(request, exam_id):
+    exam = get_object_or_404(Exam, id=exam_id)
+    if request.method == 'POST':
+        form = ExamForm(request.POST, instance=exam)
+        if form.is_valid():
+            exam = form.save()
+            messages.success(request, f"Examination '{exam.name}' updated successfully!")
+            return redirect('exam_list')
+    else:
+        form = ExamForm(instance=exam)
+
+    terms_data = [
+        {'id': t.id, 'name': t.name, 'session_id': t.session_id}
+        for t in AcademicTerm.objects.all().order_by('name')
+    ]
+    return render(request, 'examinations/exam_form.html', {
+        'form': form,
+        'exam': exam,
+        'title': f'Edit Examination: {exam.name}',
+        'is_edit': True,
+        'terms_json': json.dumps(terms_data),
+    })
+
+
+@login_required
+def exam_delete(request, exam_id):
+    exam = get_object_or_404(Exam, id=exam_id)
+    if request.method == 'POST':
+        exam_name = exam.name
+        exam.delete()
+        messages.success(request, f"Examination '{exam_name}' has been deleted successfully.")
     return redirect('exam_list')
 
 

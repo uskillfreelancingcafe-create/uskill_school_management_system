@@ -309,3 +309,79 @@ class ExaminationViewsTests(TestCase):
         self.assertIn(f"report_card_{self.student.admission_number}", res['Content-Disposition'])
         self.assertTrue(res.content.startswith(b'%PDF-'))
         self.assertGreater(len(res.content), 1000)
+
+    def test_exam_list_has_custom_create_exam_link(self):
+        res = self.client.get(reverse('exam_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/exam_list.html')
+        self.assertContains(res, reverse('exam_create'))
+        self.assertNotContains(res, '/admin/examinations/exam/add/')
+
+    def test_exam_create_get(self):
+        res = self.client.get(reverse('exam_create'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/exam_form.html')
+        self.assertContains(res, 'Create New Examination')
+
+    def test_exam_create_post_success(self):
+        post_data = {
+            'name': 'Final Term Exam 2026',
+            'session': self.session.id,
+            'start_date': '2026-11-20',
+            'end_date': '2026-12-05',
+            'is_published': False,
+        }
+        res = self.client.post(reverse('exam_create'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/exam_list.html')
+        self.assertContains(res, 'Final Term Exam 2026')
+        new_exam = Exam.objects.filter(name='Final Term Exam 2026').first()
+        self.assertIsNotNone(new_exam)
+        self.assertEqual(new_exam.session, self.session)
+
+    def test_exam_create_post_invalid_dates(self):
+        post_data = {
+            'name': 'Invalid Date Exam',
+            'session': self.session.id,
+            'start_date': '2026-12-10',
+            'end_date': '2026-12-01', # End before start
+        }
+        res = self.client.post(reverse('exam_create'), data=post_data)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/exam_form.html')
+        self.assertFormError(res.context['form'], 'end_date', 'End date cannot be earlier than start date.')
+        self.assertFalse(Exam.objects.filter(name='Invalid Date Exam').exists())
+
+    def test_exam_edit_get_and_post(self):
+        # GET
+        res_get = self.client.get(reverse('exam_edit', args=[self.exam.id]))
+        self.assertEqual(res_get.status_code, 200)
+        self.assertTemplateUsed(res_get, 'examinations/exam_form.html')
+        self.assertContains(res_get, self.exam.name)
+
+        # POST
+        post_data = {
+            'name': 'Mid-Term Exam (Updated)',
+            'session': self.session.id,
+            'start_date': '2026-06-01',
+            'end_date': '2026-06-15',
+            'is_published': True,
+        }
+        res_post = self.client.post(reverse('exam_edit', args=[self.exam.id]), data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.name, 'Mid-Term Exam (Updated)')
+        self.assertTrue(self.exam.is_published)
+
+    def test_exam_delete_post(self):
+        temp_exam = Exam.objects.create(
+            name="Temporary Exam",
+            session=self.session,
+            start_date=date(2026, 8, 1),
+            end_date=date(2026, 8, 10)
+        )
+        url = reverse('exam_delete', args=[temp_exam.id])
+        res = self.client.post(url, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(Exam.objects.filter(id=temp_exam.id).exists())
+
