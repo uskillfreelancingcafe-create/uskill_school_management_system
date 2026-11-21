@@ -71,7 +71,20 @@
                 <div class="col-md-3">{{ form.date_of_birth|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.blood_group|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.religion|as_crispy_field }}</div>
-                <div class="col-md-12">{{ form.photo|as_crispy_field }}</div>
+                <div class="col-md-12">
+                    <div class="d-flex align-items-center gap-3">
+                        <img id="admissionPhotoPreview" class="rounded-3 border shadow-sm d-none" width="75" height="100" style="object-fit: cover;">
+                        <div class="flex-grow-1">
+                            {{ form.photo|as_crispy_field }}
+                            <input type="hidden" name="repositioned_photo_base64" id="repositioned_photo_base64" value="">
+                        </div>
+                        <div class="pt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnRepositionAdmissionPhoto" title="Reposition / Crop Photo">
+                                <i class="bi bi-crop me-1"></i> Reposition
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <h5 class="fw-bold text-primary mb-3"><i class="bi bi-people me-2"></i>Parent / Guardian Information</h5>
@@ -92,6 +105,8 @@
         </form>
     </div>
 </div>
+
+{% include 'students/photo_reposition_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
@@ -186,6 +201,63 @@
 
         // Run on initial load
         fetchClassEnrollment();
+
+        // Photo Reposition Integration
+        const photoInput = document.getElementById('id_photo');
+        const photoPreview = document.getElementById('admissionPhotoPreview');
+        const repoB64Input = document.getElementById('repositioned_photo_base64');
+        const btnReposition = document.getElementById('btnRepositionAdmissionPhoto');
+        let rawPhotoDataUrl = null;
+
+        function openAdmissionPhotoCropper(imageUrl) {
+            window.StudentPhotoRepositioner.open({
+                imageUrl: imageUrl,
+                title: 'Crop & Reposition Admission Photo',
+                subtitle: 'Frame student face in 3:4 ID card or 1:1 format for student profiles and ID cards.',
+                aspectRatio: 0.75,
+                saveButtonText: 'Apply Cropped Photo',
+                onApply: function(blob, base64Data) {
+                    if (repoB64Input) repoB64Input.value = base64Data;
+                    if (photoPreview) {
+                        photoPreview.src = base64Data;
+                        photoPreview.classList.remove('d-none');
+                    }
+                    if (btnReposition) btnReposition.classList.remove('d-none');
+
+                    try {
+                        const dt = new DataTransfer();
+                        const file = new File([blob], 'admission_photo.jpg', { type: 'image/jpeg' });
+                        dt.items.add(file);
+                        if (photoInput) photoInput.files = dt.files;
+                    } catch (e) {
+                        // base64 fallback handled by backend
+                    }
+                }
+            });
+        }
+
+        if (photoInput) {
+            photoInput.addEventListener('change', function() {
+                if (this.files && this.files[0]) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        rawPhotoDataUrl = e.target.result;
+                        openAdmissionPhotoCropper(rawPhotoDataUrl);
+                    };
+                    reader.readAsDataURL(this.files[0]);
+                }
+            });
+        }
+
+        if (btnReposition) {
+            btnReposition.addEventListener('click', function() {
+                if (rawPhotoDataUrl) {
+                    openAdmissionPhotoCropper(rawPhotoDataUrl);
+                } else if (photoPreview && photoPreview.src) {
+                    openAdmissionPhotoCropper(photoPreview.src);
+                }
+            });
+        }
     });
 </script>
 {% endblock %}

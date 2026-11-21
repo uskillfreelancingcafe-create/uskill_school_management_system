@@ -1,0 +1,445 @@
+{% load static %}
+
+<!-- Cropper.js CSS -->
+<link rel="stylesheet" href="{% static 'vendor/cropperjs/cropper.min.css' %}">
+<style>
+    /* Styling for Photo Reposition Modal & Previews */
+    .cropper-stage {
+        height: 380px;
+        background-color: #0f172a;
+        background-image: 
+            linear-gradient(45deg, #1e293b 25%, transparent 25%), 
+            linear-gradient(-45deg, #1e293b 25%, transparent 25%), 
+            linear-gradient(45deg, transparent 75%, #1e293b 75%), 
+            linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    .reposition-preview {
+        overflow: hidden;
+        background-color: #f1f5f9;
+    }
+    .reposition-preview-avatar {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+    }
+    .reposition-preview-idcard {
+        width: 75px;
+        height: 100px;
+        border-radius: 6px;
+    }
+    .cropper-view-box,
+    .cropper-face {
+        border-radius: 0;
+    }
+</style>
+
+<!-- Photo Reposition Modal -->
+<div class="modal fade" id="photoRepositionModal" tabindex="-1" aria-labelledby="photoRepositionModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-light border-0 py-3 px-4">
+                <div>
+                    <h5 class="modal-title fw-bold text-dark m-0" id="photoRepositionModalLabel">
+                        <i class="bi bi-crop text-primary me-2"></i>Reposition &amp; Crop Student Photo
+                    </h5>
+                    <p class="text-muted small m-0" id="photoRepositionModalSub">
+                        Adjust framing, zoom, and rotation for student ID cards and official records.
+                    </p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div class="row g-4">
+                    <!-- MAIN CROPPER VIEW -->
+                    <div class="col-md-8">
+                        <div class="cropper-stage rounded-4 overflow-hidden d-flex align-items-center justify-content-center shadow-inner position-relative">
+                            <img id="cropperSourceImage" src="" alt="Source Image" style="max-width: 100%; display: none;">
+                            <div id="cropperLoadingSpinner" class="text-white text-center">
+                                <div class="spinner-border text-primary" role="status"></div>
+                                <div class="small mt-2">Loading image...</div>
+                            </div>
+                        </div>
+
+                        <!-- TOOLBAR CONTROLS -->
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 p-2 bg-light rounded-3 border">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Zoom controls">
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropZoomIn" title="Zoom In (+)">
+                                    <i class="bi bi-zoom-in"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropZoomOut" title="Zoom Out (-)">
+                                    <i class="bi bi-zoom-out"></i>
+                                </button>
+                            </div>
+
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Rotate controls">
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropRotateLeft" title="Rotate Left 90°">
+                                    <i class="bi bi-arrow-counterclockwise"></i> -90°
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropRotateRight" title="Rotate Right 90°">
+                                    <i class="bi bi-arrow-clockwise"></i> +90°
+                                </button>
+                            </div>
+
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Flip controls">
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropFlipH" title="Flip Horizontal">
+                                    <i class="bi bi-symmetry-vertical"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropFlipV" title="Flip Vertical">
+                                    <i class="bi bi-symmetry-horizontal"></i>
+                                </button>
+                            </div>
+
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Drag mode">
+                                <button type="button" class="btn btn-outline-secondary active" id="btnCropModeMove" title="Pan / Move Photo">
+                                    <i class="bi bi-arrows-move"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btnCropModeCrop" title="Adjust Crop Box">
+                                    <i class="bi bi-bounding-box"></i>
+                                </button>
+                            </div>
+
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="btnCropReset" title="Reset all adjustments">
+                                <i class="bi bi-arrow-repeat me-1"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SIDEBAR: ASPECT RATIO & LIVE PREVIEW -->
+                    <div class="col-md-4 d-flex flex-column justify-content-between">
+                        <div>
+                            <label class="form-label fw-bold text-dark small text-uppercase mb-2">
+                                <i class="bi bi-aspect-ratio text-primary me-1"></i> Aspect Ratio
+                            </label>
+                            <div class="d-flex flex-column gap-2 mb-4">
+                                <button type="button" class="btn btn-sm btn-primary text-start ratio-btn" data-ratio="0.75" id="ratioIdCard">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span><strong>3:4</strong> (ID Card / Passport)</span>
+                                        <span class="badge bg-white text-primary">Standard</span>
+                                    </div>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-start ratio-btn" data-ratio="1" id="ratioSquare">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span><strong>1:1</strong> (Square Avatar)</span>
+                                        <span class="small text-muted">Profile</span>
+                                    </div>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-start ratio-btn" data-ratio="NaN" id="ratioFree">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span><strong>Free</strong> (Custom)</span>
+                                        <span class="small text-muted">Flexible</span>
+                                    </div>
+                                </button>
+                            </div>
+
+                            <label class="form-label fw-bold text-dark small text-uppercase mb-2">
+                                <i class="bi bi-eye text-primary me-1"></i> Live Previews
+                            </label>
+                            <div class="bg-light p-3 rounded-3 border text-center mb-3">
+                                <div class="d-flex justify-content-around align-items-end mb-2">
+                                    <div>
+                                        <div class="reposition-preview reposition-preview-idcard border shadow-sm mx-auto"></div>
+                                        <span class="small text-muted" style="font-size: 0.72rem;">ID Card (3:4)</span>
+                                    </div>
+                                    <div>
+                                        <div class="reposition-preview reposition-preview-avatar border shadow-sm mx-auto"></div>
+                                        <span class="small text-muted" style="font-size: 0.72rem;">Avatar (1:1)</span>
+                                    </div>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.70rem;">
+                                    Drag the image or handles to center the face.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="small text-muted" style="font-size: 0.73rem;">
+                            <i class="bi bi-shield-check text-success me-1"></i> High-resolution JPEG will be saved directly for printed ID cards and web profiles.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer bg-light border-0 py-3 px-4 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">
+                    Cancel
+                </button>
+                <button type="button" class="btn btn-primary px-4 fw-semibold shadow-sm" id="btnApplyCrop">
+                    <span class="spinner-border spinner-border-sm me-2 d-none" id="applyCropSpinner" role="status"></span>
+                    <i class="bi bi-check2-circle me-1" id="applyCropIcon"></i>
+                    <span id="applyCropText">Save Repositioned Photo</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cropper.js JavaScript -->
+<script src="{% static 'vendor/cropperjs/cropper.min.js' %}"></script>
+<script>
+    // Fallback if local vendor script failed
+    if (typeof Cropper === 'undefined') {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css';
+        document.head.appendChild(link);
+
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js';
+        document.head.appendChild(script);
+    }
+
+    /**
+     * Reusable Student Photo Repositioner Controller
+     */
+    window.StudentPhotoRepositioner = (function() {
+        let cropperInstance = null;
+        let currentOptions = {};
+        let scaleX = 1;
+        let scaleY = 1;
+
+        const modalEl = document.getElementById('photoRepositionModal');
+        let bsModal = null;
+
+        const sourceImg = document.getElementById('cropperSourceImage');
+        const spinner = document.getElementById('cropperLoadingSpinner');
+        const modalTitle = document.getElementById('photoRepositionModalLabel');
+        const modalSub = document.getElementById('photoRepositionModalSub');
+        const btnApply = document.getElementById('btnApplyCrop');
+        const btnApplyText = document.getElementById('applyCropText');
+        const btnApplySpinner = document.getElementById('applyCropSpinner');
+        const btnApplyIcon = document.getElementById('applyCropIcon');
+
+        function getCsrfToken() {
+            const match = document.cookie.match(/csrftoken=([^;]+)/);
+            if (match) return match[1];
+            const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+            return csrfInput ? csrfInput.value : '';
+        }
+
+        function initModal() {
+            if (!bsModal && window.bootstrap && window.bootstrap.Modal) {
+                bsModal = new bootstrap.Modal(modalEl);
+            }
+        }
+
+        function destroyCropper() {
+            if (cropperInstance) {
+                cropperInstance.destroy();
+                cropperInstance = null;
+            }
+            scaleX = 1;
+            scaleY = 1;
+        }
+
+        function setupCropper(imageUrl, initialAspectRatio = 0.75) {
+            destroyCropper();
+            spinner.classList.remove('d-none');
+            sourceImg.style.display = 'none';
+
+            sourceImg.crossOrigin = 'anonymous';
+            sourceImg.src = imageUrl;
+
+            sourceImg.onload = function() {
+                spinner.classList.add('d-none');
+                sourceImg.style.display = 'block';
+
+                cropperInstance = new Cropper(sourceImg, {
+                    aspectRatio: initialAspectRatio,
+                    viewMode: 1,
+                    dragMode: 'move',
+                    autoCropArea: 0.85,
+                    restore: false,
+                    guides: true,
+                    center: true,
+                    highlight: true,
+                    cropBoxMovable: true,
+                    cropBoxResizable: true,
+                    toggleDragModeOnDblclick: false,
+                    preview: '.reposition-preview',
+                    ready: function() {
+                        setActiveRatioButton(initialAspectRatio);
+                    }
+                });
+            };
+
+            sourceImg.onerror = function() {
+                spinner.innerHTML = '<div class="text-danger"><i class="bi bi-exclamation-triangle fs-3"></i><div class="small mt-2">Failed to load image.</div></div>';
+            };
+        }
+
+        function setActiveRatioButton(ratio) {
+            document.querySelectorAll('.ratio-btn').forEach(btn => {
+                const r = parseFloat(btn.getAttribute('data-ratio'));
+                if ((isNaN(ratio) && isNaN(r)) || (!isNaN(ratio) && Math.abs(ratio - r) < 0.01)) {
+                    btn.classList.add('btn-primary');
+                    btn.classList.remove('btn-outline-secondary');
+                } else {
+                    btn.classList.remove('btn-primary');
+                    btn.classList.add('btn-outline-secondary');
+                }
+            });
+        }
+
+        // Toolbar bindings
+        document.getElementById('btnCropZoomIn')?.addEventListener('click', () => cropperInstance?.zoom(0.1));
+        document.getElementById('btnCropZoomOut')?.addEventListener('click', () => cropperInstance?.zoom(-0.1));
+        document.getElementById('btnCropRotateLeft')?.addEventListener('click', () => cropperInstance?.rotate(-90));
+        document.getElementById('btnCropRotateRight')?.addEventListener('click', () => cropperInstance?.rotate(90));
+        document.getElementById('btnCropFlipH')?.addEventListener('click', () => {
+            scaleX = -scaleX;
+            cropperInstance?.scaleX(scaleX);
+        });
+        document.getElementById('btnCropFlipV')?.addEventListener('click', () => {
+            scaleY = -scaleY;
+            cropperInstance?.scaleY(scaleY);
+        });
+        document.getElementById('btnCropReset')?.addEventListener('click', () => {
+            scaleX = 1;
+            scaleY = 1;
+            cropperInstance?.reset();
+        });
+        document.getElementById('btnCropModeMove')?.addEventListener('click', function() {
+            cropperInstance?.setDragMode('move');
+            this.classList.add('active');
+            document.getElementById('btnCropModeCrop')?.classList.remove('active');
+        });
+        document.getElementById('btnCropModeCrop')?.addEventListener('click', function() {
+            cropperInstance?.setDragMode('crop');
+            this.classList.add('active');
+            document.getElementById('btnCropModeMove')?.classList.remove('active');
+        });
+
+        // Aspect ratio buttons
+        document.querySelectorAll('.ratio-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const ratio = parseFloat(this.getAttribute('data-ratio'));
+                if (cropperInstance) {
+                    cropperInstance.setAspectRatio(ratio);
+                    setActiveRatioButton(ratio);
+                }
+            });
+        });
+
+        // Modal hidden cleanup
+        modalEl.addEventListener('hidden.bs.modal', function() {
+            destroyCropper();
+            sourceImg.src = '';
+        });
+
+        // Apply / Save action
+        btnApply.addEventListener('click', async function() {
+            if (!cropperInstance) return;
+
+            // Target dimensions for high quality output
+            const cropData = cropperInstance.getData();
+            let targetWidth = 600;
+            let targetHeight = 800;
+
+            if (cropperInstance.options.aspectRatio === 1) {
+                targetWidth = 600;
+                targetHeight = 600;
+            } else if (isNaN(cropperInstance.options.aspectRatio)) {
+                targetWidth = Math.round(cropData.width);
+                targetHeight = Math.round(cropData.height);
+                if (targetWidth > 1000) {
+                    targetHeight = Math.round(targetHeight * (1000 / targetWidth));
+                    targetWidth = 1000;
+                }
+            }
+
+            const canvas = cropperInstance.getCroppedCanvas({
+                width: targetWidth,
+                height: targetHeight,
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high'
+            });
+
+            if (!canvas) {
+                alert('Could not render cropped canvas.');
+                return;
+            }
+
+            const base64Data = canvas.toDataURL('image/jpeg', 0.95);
+
+            // If AJAX mode for existing student:
+            if (currentOptions.studentId) {
+                btnApply.disabled = true;
+                btnApplySpinner.classList.remove('d-none');
+                btnApplyIcon.classList.add('d-none');
+                btnApplyText.textContent = 'Saving...';
+
+                try {
+                    const response = await fetch(`/students/${currentOptions.studentId}/reposition-photo/`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': getCsrfToken()
+                        },
+                        body: JSON.stringify({
+                            photo_base64: base64Data
+                        })
+                    });
+
+                    const data = await response.json();
+                    if (response.ok && data.status === 'success') {
+                        if (typeof currentOptions.onSaveSuccess === 'function') {
+                            currentOptions.onSaveSuccess(data, base64Data);
+                        }
+                        if (bsModal) bsModal.hide();
+                    } else {
+                        alert(data.message || 'Error saving photo repositioning.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Network error while saving photo repositioning.');
+                } finally {
+                    btnApply.disabled = false;
+                    btnApplySpinner.classList.add('d-none');
+                    btnApplyIcon.classList.remove('d-none');
+                    btnApplyText.textContent = currentOptions.saveButtonText || 'Save Repositioned Photo';
+                }
+            } else {
+                // Staging mode (for new admission or form edit)
+                canvas.toBlob(blob => {
+                    if (typeof currentOptions.onApply === 'function') {
+                        currentOptions.onApply(blob, base64Data);
+                    }
+                    if (bsModal) bsModal.hide();
+                }, 'image/jpeg', 0.95);
+            }
+        });
+
+        return {
+            open: function(options = {}) {
+                initModal();
+                currentOptions = options;
+
+                if (options.title) {
+                    modalTitle.innerHTML = `<i class="bi bi-crop text-primary me-2"></i>${options.title}`;
+                } else if (options.studentName) {
+                    modalTitle.innerHTML = `<i class="bi bi-crop text-primary me-2"></i>Reposition Photo: ${options.studentName}`;
+                } else {
+                    modalTitle.innerHTML = `<i class="bi bi-crop text-primary me-2"></i>Reposition &amp; Crop Student Photo`;
+                }
+
+                if (options.subtitle) {
+                    modalSub.textContent = options.subtitle;
+                }
+
+                btnApplyText.textContent = options.saveButtonText || (options.studentId ? 'Save Repositioned Photo' : 'Apply Cropped Photo');
+
+                const ratio = options.aspectRatio !== undefined ? options.aspectRatio : 0.75;
+                setupCropper(options.imageUrl, ratio);
+
+                if (bsModal) {
+                    bsModal.show();
+                }
+            },
+            close: function() {
+                if (bsModal) bsModal.hide();
+            }
+        };
+    })();
+</script>

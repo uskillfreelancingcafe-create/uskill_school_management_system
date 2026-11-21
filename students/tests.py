@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from django.test import TestCase, Client
 from django.urls import reverse
@@ -764,6 +765,7 @@ class StudentViewsTests(TestCase):
             'date_of_birth': str(self.student.date_of_birth),
             'parent_name': self.student.parent_name,
             'parent_phone': self.student.parent_phone,
+            'parent_relation': 'Father',
             'address': self.student.address,
             'session': self.session.id,
             'class_level': self.class_level.id,
@@ -789,5 +791,196 @@ class StudentViewsTests(TestCase):
         res = self.client.get(reverse('student_edit', kwargs={'student_id': self.student.id}), follow=True)
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "You do not have permission to edit student records.")
+
+
+class PhotoRepositionTests(TestCase):
+    def setUp(self):
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.section = Section.objects.create(class_level=self.class_level, name="A")
+        self.admin = User.objects.create_user(
+            username='admin_reposition',
+            password='password123',
+            role=User.Role.ADMIN
+        )
+        self.student_user = User.objects.create_user(
+            username='student_reposition',
+            password='password123',
+            role=User.Role.STUDENT
+        )
+        self.student = Student.objects.create(
+            admission_number="20268001",
+            first_name="Rahim",
+            last_name="Chowdhury",
+            gender="M",
+            date_of_birth=date(2012, 5, 10),
+            parent_name="Kamal Chowdhury",
+            parent_phone="01711000000",
+            address="Dhaka"
+        )
+        self.enrollment = StudentEnrollment.objects.create(
+            student=self.student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1
+        )
+        self.client = Client()
+
+    def _create_sample_image_bytes(self, format="JPEG", size=(300, 400), color=(100, 150, 200)):
+        import io
+        from PIL import Image
+        img = Image.new("RGB", size, color)
+        buf = io.BytesIO()
+        img.save(buf, format=format)
+        return buf.getvalue()
+
+    def _create_sample_base64(self, format="JPEG"):
+        import base64
+        raw = self._create_sample_image_bytes(format=format)
+        b64 = base64.b64encode(raw).decode('utf-8')
+        return f"data:image/{format.lower()};base64,{b64}"
+
+    def test_process_repositioned_image_file(self):
+        import io
+        from students.utils import process_repositioned_image
+        buf = io.BytesIO(self._create_sample_image_bytes())
+        output = process_repositioned_image(file_obj=buf)
+        self.assertTrue(len(output) > 0)
+        from PIL import Image
+        im = Image.open(io.BytesIO(output))
+        self.assertEqual(im.format, "JPEG")
+
+    def test_process_repositioned_image_base64(self):
+        import io
+        from students.utils import process_repositioned_image
+        b64 = self._create_sample_base64()
+        output = process_repositioned_image(base64_str=b64)
+        self.assertTrue(len(output) > 0)
+        from PIL import Image
+        im = Image.open(io.BytesIO(output))
+        self.assertEqual(im.format, "JPEG")
+
+    def test_process_repositioned_image_invalid(self):
+        from students.utils import process_repositioned_image
+        with self.assertRaises(ValueError):
+            process_repositioned_image()
+        with self.assertRaises(ValueError):
+            process_repositioned_image(base64_str="not_valid_base64_image_content")
+
+    def test_save_repositioned_student_photo(self):
+        from students.utils import save_repositioned_student_photo
+        b64 = self._create_sample_base64()
+        url = save_repositioned_student_photo(self.student, base64_str=b64)
+        self.student.refresh_from_db()
+        self.assertTrue(bool(self.student.photo))
+        self.assertTrue(self.student.photo.name.endswith(".jpg"))
+
+    def test_student_reposition_photo_view_file_post(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(self.admin)
+        uploaded = SimpleUploadedFile(
+            "test_photo.jpg",
+            self._create_sample_image_bytes(),
+            content_type="image/jpeg"
+        )
+        url = reverse('student_reposition_photo', kwargs={'student_id': self.student.id})
+        res = self.client.post(url, {'photo': uploaded})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['status'], 'success')
+        self.student.refresh_from_db()
+        self.assertTrue(bool(self.student.photo))
+
+    def test_student_reposition_photo_view_base64_json(self):
+        self.client.force_login(self.admin)
+        b64 = self._create_sample_base64()
+        url = reverse('student_reposition_photo', kwargs={'student_id': self.student.id})
+        res = self.client.post(
+            url,
+            data=json.dumps({'photo_base64': b64}),
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['status'], 'success')
+        self.student.refresh_from_db()
+        self.assertTrue(bool(self.student.photo))
+
+    def test_student_reposition_photo_permission_denied(self):
+        self.client.force_login(self.student_user)
+        url = reverse('student_reposition_photo', kwargs={'student_id': self.student.id})
+        res = self.client.post(url, {'photo_base64': self._create_sample_base64()})
+        self.assertEqual(res.status_code, 403)
+
+    def test_student_reposition_photo_method_not_allowed(self):
+        self.client.force_login(self.admin)
+        url = reverse('student_reposition_photo', kwargs={'student_id': self.student.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 405)
+
+    def test_student_edit_with_repositioned_photo_base64(self):
+        self.client.force_login(self.admin)
+        b64 = self._create_sample_base64()
+        post_data = {
+            'admission_number': self.student.admission_number,
+            'first_name': 'UpdatedRahim',
+            'last_name': self.student.last_name,
+            'gender': self.student.gender,
+            'date_of_birth': str(self.student.date_of_birth),
+            'parent_name': self.student.parent_name,
+            'parent_phone': self.student.parent_phone,
+            'parent_relation': 'Father',
+            'address': self.student.address,
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 1,
+            'repositioned_photo_base64': b64
+        }
+        res = self.client.post(
+            reverse('student_edit', kwargs={'student_id': self.student.id}),
+            data=post_data,
+            follow=True
+        )
+        self.assertEqual(res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.first_name, 'UpdatedRahim')
+        self.assertTrue(bool(self.student.photo))
+
+    def test_student_admission_with_repositioned_photo_base64(self):
+        self.client.force_login(self.admin)
+        b64 = self._create_sample_base64()
+        post_data = {
+            'admission_number': '20268099',
+            'first_name': 'Karim',
+            'last_name': 'Khan',
+            'gender': 'M',
+            'date_of_birth': '2012-07-15',
+            'parent_name': 'Babul Khan',
+            'parent_phone': '01811000000',
+            'parent_relation': 'Father',
+            'address': 'Chittagong',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 2,
+            'repositioned_photo_base64': b64
+        }
+        res = self.client.post(
+            reverse('student_admission'),
+            data=post_data,
+            follow=True
+        )
+        self.assertEqual(res.status_code, 200)
+        new_student = Student.objects.filter(admission_number='20268099').first()
+        self.assertIsNotNone(new_student)
+        self.assertTrue(bool(new_student.photo))
+
 
 

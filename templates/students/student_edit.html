@@ -45,6 +45,14 @@
                         {% endif %}
                     </div>
 
+                    {% if student.photo %}
+                    <div class="mb-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm" id="btnRepositionCurrentPhoto">
+                            <i class="bi bi-crop me-1"></i> Reposition Photo
+                        </button>
+                    </div>
+                    {% endif %}
+
                     <h5 class="fw-bold text-dark m-0">{{ student.full_name }}</h5>
                     <p class="text-muted small mb-2"><code class="text-primary">{{ student.admission_number }}</code></p>
 
@@ -258,8 +266,14 @@
                         </div>
                         <div class="col-md-8">
                             <label class="form-label small fw-semibold text-dark">Upload / Replace Photo</label>
-                            <input type="file" name="photo" id="id_photo_input" class="form-control" accept="image/*">
-                            <small class="text-muted" style="font-size: 0.72rem;">Accepts JPG, PNG, WEBP, or GIF. Max 5MB recommended.</small>
+                            <div class="input-group">
+                                <input type="file" name="photo" id="id_photo_input" class="form-control" accept="image/*">
+                                <button type="button" class="btn btn-outline-secondary d-none" id="btnRepositionUploadedPhoto" title="Reposition / Crop Selected Photo">
+                                    <i class="bi bi-crop me-1"></i> Reposition
+                                </button>
+                            </div>
+                            <input type="hidden" name="repositioned_photo_base64" id="repositioned_photo_base64" value="">
+                            <small class="text-muted" style="font-size: 0.72rem;">Accepts JPG, PNG, WEBP, or GIF. Selecting a photo will open the reposition &amp; crop tool automatically.</small>
                             {% if form.photo.errors %}<div class="text-danger small mt-1">{{ form.photo.errors.0 }}</div>{% endif %}
                         </div>
                         <div class="col-md-4 d-flex align-items-center">
@@ -326,6 +340,8 @@
         </div>
     </div>
 </form>
+
+{% include 'students/photo_reposition_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
@@ -424,17 +440,92 @@
             .catch(err => console.error(err));
     }
 
-    // Handle photo file preview
+    const btnRepositionCurrent = document.getElementById('btnRepositionCurrentPhoto');
+    const btnRepositionUploaded = document.getElementById('btnRepositionUploadedPhoto');
+    const repoB64Input = document.getElementById('repositioned_photo_base64');
+    let lastUploadedRawDataUrl = null;
+
+    // Reposition current existing photo (immediate AJAX update)
+    if (btnRepositionCurrent) {
+        btnRepositionCurrent.addEventListener('click', function() {
+            if (!avatarPreview || !avatarPreview.src) return;
+            window.StudentPhotoRepositioner.open({
+                imageUrl: avatarPreview.src,
+                studentId: {{ student.id }},
+                studentName: "{{ student.full_name|escapejs }}",
+                aspectRatio: 0.75,
+                onSaveSuccess: function(data) {
+                    const newUrl = data.photo_url + '?t=' + Date.now();
+                    avatarPreview.src = newUrl;
+                    const alertContainer = document.querySelector('main');
+                    if (alertContainer) {
+                        const alertDiv = document.createElement('div');
+                        alertDiv.className = 'alert alert-success alert-dismissible fade show shadow-sm mt-3';
+                        alertDiv.innerHTML = `
+                            <i class="bi bi-check-circle-fill me-2"></i><strong>Photo Updated!</strong> Student photo repositioned and saved successfully.
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        `;
+                        alertContainer.prepend(alertDiv);
+                        setTimeout(() => alertDiv.remove(), 4000);
+                    }
+                }
+            });
+        });
+    }
+
+    // Launch cropper for uploaded file or re-crop
+    function openCropForUploaded(imageUrl) {
+        window.StudentPhotoRepositioner.open({
+            imageUrl: imageUrl,
+            studentName: "{{ student.full_name|escapejs }}",
+            aspectRatio: 0.75,
+            saveButtonText: 'Apply Cropped Photo',
+            onApply: function(blob, base64Data) {
+                if (repoB64Input) repoB64Input.value = base64Data;
+
+                if (avatarPreview) {
+                    avatarPreview.src = base64Data;
+                    avatarPreview.classList.remove('d-none');
+                }
+                if (avatarPlaceholder) avatarPlaceholder.classList.add('d-none');
+                if (btnRepositionUploaded) btnRepositionUploaded.classList.remove('d-none');
+
+                const clearPhotoCheck = document.getElementById('clearPhotoCheck');
+                if (clearPhotoCheck) clearPhotoCheck.checked = false;
+
+                try {
+                    const dt = new DataTransfer();
+                    const croppedFile = new File([blob], 'student_cropped.jpg', { type: 'image/jpeg' });
+                    dt.items.add(croppedFile);
+                    if (photoInput) photoInput.files = dt.files;
+                } catch (e) {
+                    // Fallback to base64 hidden input
+                }
+            }
+        });
+    }
+
+    // Handle photo file selection: auto-launch repositioner modal
     if (photoInput) {
         photoInput.addEventListener('change', function() {
             if (this.files && this.files[0]) {
                 const reader = new FileReader();
                 reader.onload = function(e) {
-                    avatarPreview.src = e.target.result;
-                    avatarPreview.classList.remove('d-none');
-                    if (avatarPlaceholder) avatarPlaceholder.classList.add('d-none');
+                    lastUploadedRawDataUrl = e.target.result;
+                    openCropForUploaded(lastUploadedRawDataUrl);
                 };
                 reader.readAsDataURL(this.files[0]);
+            }
+        });
+    }
+
+    // Re-crop button click
+    if (btnRepositionUploaded) {
+        btnRepositionUploaded.addEventListener('click', function() {
+            if (lastUploadedRawDataUrl) {
+                openCropForUploaded(lastUploadedRawDataUrl);
+            } else if (avatarPreview && avatarPreview.src) {
+                openCropForUploaded(avatarPreview.src);
             }
         });
     }

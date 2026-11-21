@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import re
+import time
+import base64
 import zipfile
 from datetime import datetime, date
 from django.shortcuts import render, redirect, get_object_or_404
@@ -17,7 +19,7 @@ from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required
 from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
-from .utils import generate_next_admission_number
+from .utils import generate_next_admission_number, save_repositioned_student_photo, process_repositioned_image
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
 
@@ -84,6 +86,14 @@ def student_admission(request):
                 with transaction.atomic():
                     # 1. Save Student profile
                     student = form.save()
+
+                    # Handle repositioned photo if supplied via client crop modal
+                    repo_b64 = request.POST.get('repositioned_photo_base64')
+                    if repo_b64 and repo_b64.strip():
+                        try:
+                            save_repositioned_student_photo(student, base64_str=repo_b64.strip())
+                        except Exception:
+                            pass
 
                     # 2. Save Enrollment record
                     StudentEnrollment.objects.create(
@@ -216,6 +226,14 @@ def student_edit(request, student_id):
 
                     updated_student = form.save()
 
+                    # Handle repositioned photo if supplied via client crop modal
+                    repo_b64 = request.POST.get('repositioned_photo_base64')
+                    if repo_b64 and repo_b64.strip() and request.POST.get('clear_photo') != '1':
+                        try:
+                            save_repositioned_student_photo(updated_student, base64_str=repo_b64.strip())
+                        except Exception:
+                            pass
+
                 messages.success(request, f"Record for {updated_student.full_name} updated successfully!")
                 return redirect('student_detail', student_id=updated_student.id)
             except Exception as e:
@@ -238,6 +256,49 @@ def student_edit(request, student_id):
         'class_sections_json': json.dumps(class_sections_map),
     }
     return render(request, 'students/student_edit.html', context)
+
+
+@login_required
+def student_reposition_photo(request, student_id):
+    """
+    AJAX endpoint to update / reposition a student's photo.
+    Accepts multipart/form-data (photo/image) or JSON/POST with base64 data.
+    """
+    student = get_object_or_404(Student, id=student_id)
+
+    # Permission check: Admin, Teacher or Staff
+    if not (request.user.is_school_admin or request.user.is_teacher or request.user.is_staff):
+        return JsonResponse({'status': 'error', 'message': 'You do not have permission to modify student photos.'}, status=403)
+
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method. POST required.'}, status=405)
+
+    photo_file = request.FILES.get('photo') or request.FILES.get('image')
+    photo_b64 = request.POST.get('photo_base64') or request.POST.get('image_base64')
+
+    if not photo_file and not photo_b64 and request.body:
+        try:
+            body_data = json.loads(request.body.decode('utf-8'))
+            photo_b64 = body_data.get('photo_base64') or body_data.get('image_base64')
+        except Exception:
+            pass
+
+    if not photo_file and not photo_b64:
+        return JsonResponse({'status': 'error', 'message': 'No image file or base64 data received.'}, status=400)
+
+    try:
+        new_url = save_repositioned_student_photo(student, file_obj=photo_file, base64_str=photo_b64)
+        return JsonResponse({
+            'status': 'success',
+            'message': f"Photo for {student.full_name} repositioned successfully!",
+            'photo_url': new_url,
+            'timestamp': int(time.time()),
+        })
+    except ValueError as ve:
+        return JsonResponse({'status': 'error', 'message': str(ve)}, status=400)
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': f"Failed to save repositioned photo: {str(e)}"}, status=500)
+
 
 
 

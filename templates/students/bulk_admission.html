@@ -440,6 +440,8 @@
         </div>
     </div>
 </div>
+
+{% include 'students/photo_reposition_modal.html' %}
 {% endblock %}
 
 {% block extra_js %}
@@ -687,12 +689,35 @@
                     const text = cell.querySelector('.photo-text');
                     const btn = cell.querySelector('.photo-upload-btn');
                     reader.onload = function(e) {
-                        thumb.src = e.target.result;
-                        thumb.classList.remove('d-none');
-                        icon.classList.add('d-none');
-                        text.textContent = 'Change';
-                        btn.classList.remove('btn-outline-secondary');
-                        btn.classList.add('btn-outline-success');
+                        if (window.StudentPhotoRepositioner) {
+                            window.StudentPhotoRepositioner.open({
+                                imageUrl: e.target.result,
+                                title: 'Crop Student Photo',
+                                aspectRatio: 0.75,
+                                saveButtonText: 'Apply Cropped Photo',
+                                onApply: function(blob, base64Data) {
+                                    thumb.src = base64Data;
+                                    thumb.classList.remove('d-none');
+                                    icon.classList.add('d-none');
+                                    text.textContent = 'Change';
+                                    btn.classList.remove('btn-outline-secondary');
+                                    btn.classList.add('btn-outline-success');
+                                    try {
+                                        const dt = new DataTransfer();
+                                        const file = new File([blob], 'student_photo.jpg', { type: 'image/jpeg' });
+                                        dt.items.add(file);
+                                        photoInput.files = dt.files;
+                                    } catch (err) {}
+                                }
+                            });
+                        } else {
+                            thumb.src = e.target.result;
+                            thumb.classList.remove('d-none');
+                            icon.classList.add('d-none');
+                            text.textContent = 'Change';
+                            btn.classList.remove('btn-outline-secondary');
+                            btn.classList.add('btn-outline-success');
+                        }
                     };
                     reader.readAsDataURL(this.files[0]);
                 }

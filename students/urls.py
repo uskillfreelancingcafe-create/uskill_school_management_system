@@ -14,5 +14,6 @@ urlpatterns = [
     path('id-cards/pdf/', views.bulk_id_cards_pdf, name='bulk_id_cards_pdf'),
     path('<int:student_id>/', views.student_detail, name='student_detail'),
     path('<int:student_id>/edit/', views.student_edit, name='student_edit'),
+    path('<int:student_id>/reposition-photo/', views.student_reposition_photo, name='student_reposition_photo'),
     path('<int:student_id>/id-card/pdf/', views.student_id_card_pdf, name='student_id_card_pdf'),
 ]

@@ -15,8 +15,13 @@
         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
             <div class="d-flex align-items-center gap-4">
                 {% if student.photo %}
-                <img src="{{ student.photo.url }}" class="rounded-4 border shadow-sm" width="90" height="90"
-                    style="object-fit: cover;">
+                <div class="position-relative d-inline-block">
+                    <img id="studentDetailPhoto" src="{{ student.photo.url }}" class="rounded-4 border shadow-sm" width="90" height="90"
+                        style="object-fit: cover;">
+                    <button type="button" class="btn btn-sm btn-dark position-absolute bottom-0 end-0 p-1 rounded-circle shadow" id="btnRepositionPhotoQuick" title="Reposition Photo" style="transform: translate(20%, 20%); line-height: 1; width: 28px; height: 28px;" data-bs-toggle="tooltip">
+                        <i class="bi bi-crop" style="font-size: 0.8rem;"></i>
+                    </button>
+                </div>
                 {% else %}
                 <div class="rounded-4 bg-primary-subtle text-primary d-flex align-items-center justify-content-center shadow-sm"
                     style="width: 90px; height: 90px;">
@@ -47,7 +52,12 @@
             </div>
 
             <!-- Action buttons for Reports -->
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
+                {% if student.photo %}
+                <button type="button" class="btn btn-outline-info shadow-sm" id="btnRepositionPhoto">
+                    <i class="bi bi-crop me-1"></i> Reposition Photo
+                </button>
+                {% endif %}
                 <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-outline-primary shadow-sm">
                     <i class="bi bi-person-badge me-1"></i> Download ID Card (PDF)
                 </a>
@@ -337,4 +347,54 @@
         </div>
     </div>
 </div>
+
+{% include 'students/photo_reposition_modal.html' %}
+
+{% endblock %}
+
+{% block extra_js %}
+{% if student.photo %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const studentId = {{ student.id }};
+    const studentName = "{{ student.full_name|escapejs }}";
+
+    function launchRepositioner() {
+        const detailImg = document.getElementById('studentDetailPhoto');
+        if (!detailImg) return;
+
+        window.StudentPhotoRepositioner.open({
+            imageUrl: detailImg.src,
+            studentId: studentId,
+            studentName: studentName,
+            aspectRatio: 0.75,
+            onSaveSuccess: function(data) {
+                const updatedUrl = data.photo_url + '?t=' + Date.now();
+                detailImg.src = updatedUrl;
+
+                // Show alert feedback
+                const alertContainer = document.querySelector('main');
+                if (alertContainer) {
+                    const alertDiv = document.createElement('div');
+                    alertDiv.className = 'alert alert-success alert-dismissible fade show shadow-sm mt-3';
+                    alertDiv.role = 'alert';
+                    alertDiv.innerHTML = `
+                        <i class="bi bi-check-circle-fill me-2"></i><strong>Photo Repositioned!</strong> Student photo updated successfully across all ID cards and documents.
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    `;
+                    alertContainer.prepend(alertDiv);
+                    setTimeout(() => {
+                        alertDiv.classList.remove('show');
+                        setTimeout(() => alertDiv.remove(), 300);
+                    }, 4000);
+                }
+            }
+        });
+    }
+
+    document.getElementById('btnRepositionPhoto')?.addEventListener('click', launchRepositioner);
+    document.getElementById('btnRepositionPhotoQuick')?.addEventListener('click', launchRepositioner);
+});
+</script>
+{% endif %}
 {% endblock %}
