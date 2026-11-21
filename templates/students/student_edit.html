@@ -1,0 +1,461 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Edit Student: {{ student.full_name }} - EduManage{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <a href="{% url 'student_detail' student.id %}" class="text-muted text-decoration-none small">
+                <i class="bi bi-arrow-left me-1"></i> Back to Student Profile
+            </a>
+            <h3 class="fw-bold m-0 mt-2 text-dark">Edit Student Record</h3>
+            <p class="text-muted small m-0">
+                Updating credentials and academic enrollment for <strong>{{ student.full_name }}</strong>
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-secondary btn-sm fw-semibold shadow-sm">
+                <i class="bi bi-person me-1"></i> View Profile
+            </a>
+            <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm">
+                <i class="bi bi-person-badge me-1"></i> ID Card (PDF)
+            </a>
+        </div>
+    </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="studentEditForm">
+    {% csrf_token %}
+
+    <div class="row g-4">
+        <!-- LEFT COLUMN: Identity & Quick Snapshot -->
+        <div class="col-lg-4 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 mb-4 text-center p-3">
+                <div class="card-body p-2">
+                    <div class="position-relative d-inline-block mb-3">
+                        {% if student.photo %}
+                        <img src="{{ student.photo.url }}" id="avatarPreview" class="rounded-circle border shadow-sm" width="120" height="120" style="object-fit: cover;">
+                        {% else %}
+                        <div id="avatarPlaceholder" class="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center shadow-sm border" style="width: 120px; height: 120px;">
+                            <i class="bi bi-person-fill display-4"></i>
+                        </div>
+                        <img id="avatarPreview" class="rounded-circle border shadow-sm d-none" width="120" height="120" style="object-fit: cover;">
+                        {% endif %}
+                    </div>
+
+                    <h5 class="fw-bold text-dark m-0">{{ student.full_name }}</h5>
+                    <p class="text-muted small mb-2"><code class="text-primary">{{ student.admission_number }}</code></p>
+
+                    <div class="d-flex justify-content-center gap-1 flex-wrap mb-3">
+                        {% if student.is_active %}
+                        <span class="badge bg-success-subtle text-success border">Active Student</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
+                        {% endif %}
+                        <span class="badge bg-light text-dark border">{{ student.get_gender_display }}</span>
+                        {% if student.blood_group %}
+                        <span class="badge bg-danger-subtle text-danger border">{{ student.blood_group }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if student.photo %}
+                    <div class="form-check form-switch text-start p-2 bg-light rounded border mb-3">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" name="clear_photo" value="1" id="clearPhotoCheck">
+                        <label class="form-check-label small text-danger fw-semibold" for="clearPhotoCheck">
+                            <i class="bi bi-trash me-1"></i> Remove current photo
+                        </label>
+                    </div>
+                    {% endif %}
+
+                    <div class="text-start border-top pt-3 small text-muted">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Admission Date:</span>
+                            <span class="text-dark fw-semibold">{{ student.date_of_admission }}</span>
+                        </div>
+                        {% if current_enrollment %}
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Current Class:</span>
+                            <span class="text-dark fw-semibold">{{ current_enrollment.class_level.name }} - {{ current_enrollment.section.name }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>Current Roll:</span>
+                            <span class="badge bg-primary">Roll {{ current_enrollment.roll_number }}</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Enrollment History Card -->
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-header bg-white border-0 pt-3 px-3">
+                    <h6 class="fw-bold text-dark m-0">
+                        <i class="bi bi-clock-history text-primary me-2"></i>Enrollment Records
+                    </h6>
+                </div>
+                <div class="card-body p-3">
+                    <ul class="list-group list-group-flush small">
+                        {% for enr in enrollments %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="fw-semibold text-dark">{{ enr.session.name }}</span>
+                                <div class="text-muted" style="font-size: 0.78rem;">
+                                    {{ enr.class_level.name }} &bull; Sec {{ enr.section.name }}
+                                </div>
+                            </div>
+                            <span class="badge bg-light text-dark border">Roll {{ enr.roll_number }}</span>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item px-0 text-muted">No historical enrollments found.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Main Edit Form -->
+        <div class="col-lg-8 col-xl-9">
+            <div class="card border-0 shadow-sm rounded-4 mb-4">
+                <div class="card-body p-4 p-md-5">
+
+                    <!-- SECTION 1: Class & Academic Enrollment -->
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold text-primary m-0">
+                            <i class="bi bi-mortarboard me-2"></i>Class & Academic Enrollment
+                        </h5>
+                        <small class="text-muted">Update academic session, class, section, or roll number</small>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border mb-3">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-dark">Academic Session</label>
+                                <select name="session" id="id_session" class="form-select">
+                                    <option value="">-- No Session --</option>
+                                    {% for ses in sessions %}
+                                    <option value="{{ ses.id }}" {% if form.session.value|stringformat:"s" == ses.id|stringformat:"s" or current_enrollment and current_enrollment.session_id == ses.id %}selected{% endif %}>
+                                        {{ ses.name }} {% if ses.is_current %}(Current){% endif %}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                {% if form.session.errors %}<div class="text-danger small mt-1">{{ form.session.errors.0 }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-dark">Class / Grade</label>
+                                <select name="class_level" id="id_class_level" class="form-select">
+                                    <option value="">-- Select Class --</option>
+                                    {% for cl in classes %}
+                                    <option value="{{ cl.id }}" {% if form.class_level.value|stringformat:"s" == cl.id|stringformat:"s" or current_enrollment and current_enrollment.class_level_id == cl.id %}selected{% endif %}>
+                                        {{ cl.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                {% if form.class_level.errors %}<div class="text-danger small mt-1">{{ form.class_level.errors.0 }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-dark">Section</label>
+                                <select name="section" id="id_section" class="form-select">
+                                    <!-- Populated dynamically via JS -->
+                                </select>
+                                {% if form.section.errors %}<div class="text-danger small mt-1">{{ form.section.errors.0 }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-dark">Roll Number</label>
+                                <input type="number" name="roll_number" id="id_roll_number" class="form-control" min="1" value="{{ form.roll_number.value|default:'' }}">
+                                {% if form.roll_number.errors %}<div class="text-danger small mt-1">{{ form.roll_number.errors.0 }}</div>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Enrollment Status Banner -->
+                    <div id="enrollmentStatusBanner" class="alert alert-info border-0 shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 mb-4 d-none">
+                        <div>
+                            <i class="bi bi-info-circle-fill text-primary fs-5 me-2"></i>
+                            <span id="enrollmentStatusText" class="fw-semibold text-dark"></span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btnViewEnrolledSingle" data-bs-toggle="collapse" data-bs-target="#existingStudentsSingleCollapse" style="display: none;">
+                            <i class="bi bi-people me-1"></i> View Section Students (<span id="existingCountSingleSpan">0</span>)
+                        </button>
+                    </div>
+                    <div class="collapse mb-4" id="existingStudentsSingleCollapse">
+                        <div class="card card-body p-3 border bg-white rounded-3 shadow-sm">
+                            <h6 class="fw-bold mb-2 text-dark">
+                                <i class="bi bi-person-lines-fill me-2 text-primary"></i>Other Students in this Section
+                            </h6>
+                            <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                                <table class="table table-sm table-bordered table-hover align-middle m-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 70px;" class="text-center">Roll</th>
+                                            <th style="width: 170px;">Admission No</th>
+                                            <th>Student Name</th>
+                                            <th>Gender</th>
+                                            <th>Parent / Guardian</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="existingStudentsSingleTbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="my-4 text-muted">
+
+                    <!-- SECTION 2: Student Bio Information -->
+                    <h5 class="fw-bold text-primary mb-3">
+                        <i class="bi bi-person-fill me-2"></i>Student Bio Information
+                    </h5>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Admission Number *</label>
+                            <input type="text" name="admission_number" class="form-control font-monospace" value="{{ form.admission_number.value|default:student.admission_number }}" required>
+                            <small class="text-muted" style="font-size: 0.72rem;">Unique permanent admission identifier.</small>
+                            {% if form.admission_number.errors %}<div class="text-danger small mt-1">{{ form.admission_number.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">First Name *</label>
+                            <input type="text" name="first_name" class="form-control" value="{{ form.first_name.value|default:student.first_name }}" required>
+                            {% if form.first_name.errors %}<div class="text-danger small mt-1">{{ form.first_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Last Name *</label>
+                            <input type="text" name="last_name" class="form-control" value="{{ form.last_name.value|default:student.last_name }}" required>
+                            {% if form.last_name.errors %}<div class="text-danger small mt-1">{{ form.last_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Gender *</label>
+                            <select name="gender" class="form-select" required>
+                                <option value="M" {% if form.gender.value == 'M' or student.gender == 'M' %}selected{% endif %}>Male</option>
+                                <option value="F" {% if form.gender.value == 'F' or student.gender == 'F' %}selected{% endif %}>Female</option>
+                                <option value="O" {% if form.gender.value == 'O' or student.gender == 'O' %}selected{% endif %}>Other</option>
+                            </select>
+                            {% if form.gender.errors %}<div class="text-danger small mt-1">{{ form.gender.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Date of Birth *</label>
+                            <input type="date" name="date_of_birth" class="form-control" value="{{ form.date_of_birth.value|date:'Y-m-d'|default:student.date_of_birth|date:'Y-m-d' }}" required>
+                            {% if form.date_of_birth.errors %}<div class="text-danger small mt-1">{{ form.date_of_birth.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Blood Group</label>
+                            <select name="blood_group" class="form-select">
+                                <option value="">--</option>
+                                {% for bg in student.BLOOD_GROUPS %}
+                                <option value="{{ bg.0 }}" {% if form.blood_group.value == bg.0 or student.blood_group == bg.0 %}selected{% endif %}>{{ bg.1 }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.blood_group.errors %}<div class="text-danger small mt-1">{{ form.blood_group.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Religion</label>
+                            <input type="text" name="religion" class="form-control" value="{{ form.religion.value|default:student.religion|default:'' }}" placeholder="e.g. Islam, Hinduism">
+                            {% if form.religion.errors %}<div class="text-danger small mt-1">{{ form.religion.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold text-dark">Upload / Replace Photo</label>
+                            <input type="file" name="photo" id="id_photo_input" class="form-control" accept="image/*">
+                            <small class="text-muted" style="font-size: 0.72rem;">Accepts JPG, PNG, WEBP, or GIF. Max 5MB recommended.</small>
+                            {% if form.photo.errors %}<div class="text-danger small mt-1">{{ form.photo.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4 d-flex align-items-center">
+                            <div class="form-check form-switch p-3 bg-light rounded border w-100">
+                                <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" id="id_is_active" {% if form.is_active.value or form.is_active.value is None and student.is_active %}checked{% endif %}>
+                                <label class="form-check-label fw-semibold text-dark" for="id_is_active">
+                                    Student Active Status
+                                </label>
+                                <div class="text-muted small" style="font-size: 0.72rem;">Inactive students are excluded from active roll sheets.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="my-4 text-muted">
+
+                    <!-- SECTION 3: Parent / Guardian Information -->
+                    <h5 class="fw-bold text-primary mb-3">
+                        <i class="bi bi-people me-2"></i>Parent / Guardian Information
+                    </h5>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Parent / Guardian Name *</label>
+                            <input type="text" name="parent_name" class="form-control" value="{{ form.parent_name.value|default:student.parent_name }}" required>
+                            {% if form.parent_name.errors %}<div class="text-danger small mt-1">{{ form.parent_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Parent Phone Number *</label>
+                            <input type="text" name="parent_phone" class="form-control" value="{{ form.parent_phone.value|default:student.parent_phone }}" required>
+                            {% if form.parent_phone.errors %}<div class="text-danger small mt-1">{{ form.parent_phone.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Parent Email</label>
+                            <input type="email" name="parent_email" class="form-control" value="{{ form.parent_email.value|default:student.parent_email|default:'' }}">
+                            {% if form.parent_email.errors %}<div class="text-danger small mt-1">{{ form.parent_email.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Relationship *</label>
+                            <select name="parent_relation" class="form-select">
+                                <option value="Father" {% if form.parent_relation.value == 'Father' or student.parent_relation == 'Father' %}selected{% endif %}>Father</option>
+                                <option value="Mother" {% if form.parent_relation.value == 'Mother' or student.parent_relation == 'Mother' %}selected{% endif %}>Mother</option>
+                                <option value="Guardian" {% if form.parent_relation.value == 'Guardian' or student.parent_relation == 'Guardian' %}selected{% endif %}>Guardian</option>
+                            </select>
+                            {% if form.parent_relation.errors %}<div class="text-danger small mt-1">{{ form.parent_relation.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold text-dark">Residential Address *</label>
+                            <textarea name="address" class="form-control" rows="2" required>{{ form.address.value|default:student.address }}</textarea>
+                            {% if form.address.errors %}<div class="text-danger small mt-1">{{ form.address.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="d-flex justify-content-end gap-2 border-top pt-4">
+                        <a href="{% url 'student_detail' student.id %}" class="btn btn-light border px-4">
+                            Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary px-5 fw-bold shadow-sm">
+                            <i class="bi bi-check-circle-fill me-2"></i> Save Changes
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const classSections = {{ class_sections_json|safe }};
+    const sessionSelect = document.getElementById('id_session');
+    const classSelect = document.getElementById('id_class_level');
+    const sectionSelect = document.getElementById('id_section');
+    const rollInput = document.getElementById('id_roll_number');
+    const photoInput = document.getElementById('id_photo_input');
+    const avatarPreview = document.getElementById('avatarPreview');
+    const avatarPlaceholder = document.getElementById('avatarPlaceholder');
+
+    const banner = document.getElementById('enrollmentStatusBanner');
+    const statusText = document.getElementById('enrollmentStatusText');
+    const btnView = document.getElementById('btnViewEnrolledSingle');
+    const countSpan = document.getElementById('existingCountSingleSpan');
+    const tbody = document.getElementById('existingStudentsSingleTbody');
+
+    // Selected section ID from server form or initial enrollment
+    const initialSectionId = "{{ form.section.value|default:current_enrollment.section_id|default:'' }}";
+
+    function populateSections() {
+        const classId = classSelect ? classSelect.value : '';
+        sectionSelect.innerHTML = '';
+
+        if (!classId) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = '-- Select Class First --';
+            sectionSelect.appendChild(opt);
+            return;
+        }
+
+        const sections = classSections[classId] || [];
+        if (sections.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = '-- No Sections --';
+            sectionSelect.appendChild(opt);
+        } else {
+            sections.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = `Section ${s.name}`;
+                if (String(s.id) === String(initialSectionId)) {
+                    opt.selected = true;
+                }
+                sectionSelect.appendChild(opt);
+            });
+        }
+    }
+
+    function fetchClassEnrollment() {
+        const sessionId = sessionSelect ? sessionSelect.value : '';
+        const classId = classSelect ? classSelect.value : '';
+        const sectionId = sectionSelect ? sectionSelect.value : '';
+        if (!classId || !sectionId) {
+            if (banner) banner.classList.add('d-none');
+            return;
+        }
+
+        fetch(`/students/api/class-enrollment-status/?session=${sessionId}&class_level=${classId}&section=${sectionId}`)
+            .then(res => res.json())
+            .then(data => {
+                if (banner) {
+                    banner.classList.remove('d-none');
+                    const count = data.count || 0;
+                    countSpan.textContent = count;
+
+                    if (count > 0) {
+                        statusText.innerHTML = `<strong>${data.class_name} - ${data.section_name || 'Section'}</strong> currently has <strong>${count} student${count === 1 ? '' : 's'} enrolled</strong> (Highest Roll: <strong>${data.highest_roll}</strong>).`;
+                        btnView.style.display = 'inline-block';
+
+                        tbody.innerHTML = '';
+                        (data.students || []).forEach(st => {
+                            const isThisStudent = String(st.admission_number) === "{{ student.admission_number }}";
+                            const tr = document.createElement('tr');
+                            if (isThisStudent) tr.classList.add('table-primary');
+                            tr.innerHTML = `
+                                <td class="text-center fw-bold"><span class="badge ${isThisStudent ? 'bg-primary' : 'bg-light text-dark border'}">Roll ${st.roll_number}</span></td>
+                                <td><code class="${isThisStudent ? 'text-dark fw-bold' : 'text-primary'}">${st.admission_number}</code></td>
+                                <td class="fw-semibold text-dark">${st.name} ${isThisStudent ? '<span class="badge bg-primary-subtle text-primary ms-1">This Student</span>' : ''}</td>
+                                <td>${st.gender}</td>
+                                <td>${st.parent_name}</td>
+                            `;
+                            tbody.appendChild(tr);
+                        });
+                    } else {
+                        statusText.innerHTML = `<strong>${data.class_name || 'Selected Class'} - ${data.section_name || 'Section'}</strong> has <strong>0 students enrolled</strong> yet.`;
+                        btnView.style.display = 'none';
+                        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No students currently enrolled in this section.</td></tr>';
+                    }
+                }
+            })
+            .catch(err => console.error(err));
+    }
+
+    // Handle photo file preview
+    if (photoInput) {
+        photoInput.addEventListener('change', function() {
+            if (this.files && this.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    avatarPreview.src = e.target.result;
+                    avatarPreview.classList.remove('d-none');
+                    if (avatarPlaceholder) avatarPlaceholder.classList.add('d-none');
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+    }
+
+    if (classSelect) {
+        classSelect.addEventListener('change', () => {
+            populateSections();
+            fetchClassEnrollment();
+        });
+    }
+    if (sectionSelect) {
+        sectionSelect.addEventListener('change', fetchClassEnrollment);
+    }
+    if (sessionSelect) {
+        sessionSelect.addEventListener('change', fetchClassEnrollment);
+    }
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', () => {
+        populateSections();
+        fetchClassEnrollment();
+    });
+</script>
+{% endblock %}

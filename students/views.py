@@ -12,7 +12,7 @@ from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
 from django.core.files.base import ContentFile
 from .models import Student, StudentEnrollment
-from .forms import StudentAdmissionForm
+from .forms import StudentAdmissionForm, StudentEditForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required
@@ -172,6 +172,73 @@ def student_detail(request, student_id):
         'qr_svg': qr_svg,
     }
     return render(request, 'students/student_detail.html', context)
+
+
+@login_required
+def student_edit(request, student_id):
+    student = get_object_or_404(Student, id=student_id)
+
+    # Permission check: Admin or Teacher only
+    if not (request.user.is_school_admin or request.user.is_teacher):
+        messages.error(request, "You do not have permission to edit student records.")
+        return redirect('student_detail', student_id=student.id)
+
+    enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
+    latest_enrollment = enrollments.first()
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+    active_session_enrollment = enrollments.filter(session=current_session).first() if current_session else None
+    current_enrollment = active_session_enrollment or latest_enrollment
+
+    sessions = AcademicSession.objects.all().order_by('-start_date')
+    classes = ClassLevel.objects.prefetch_related('sections').all()
+
+    class_sections_map = {}
+    for cl in classes:
+        class_sections_map[cl.id] = [
+            {'id': s.id, 'name': s.name}
+            for s in cl.sections.all()
+        ]
+
+    if request.method == 'POST':
+        form = StudentEditForm(
+            request.POST,
+            request.FILES,
+            instance=student,
+            current_enrollment=current_enrollment
+        )
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    # Handle photo clear if requested
+                    if request.POST.get('clear_photo') == '1' and student.photo:
+                        student.photo.delete(save=False)
+                        student.photo = None
+
+                    updated_student = form.save()
+
+                messages.success(request, f"Record for {updated_student.full_name} updated successfully!")
+                return redirect('student_detail', student_id=updated_student.id)
+            except Exception as e:
+                messages.error(request, f"Error updating student: {str(e)}")
+        else:
+            messages.error(request, "Please correct the errors indicated below.")
+    else:
+        form = StudentEditForm(
+            instance=student,
+            current_enrollment=current_enrollment
+        )
+
+    context = {
+        'student': student,
+        'form': form,
+        'current_enrollment': current_enrollment,
+        'enrollments': enrollments,
+        'sessions': sessions,
+        'classes': classes,
+        'class_sections_json': json.dumps(class_sections_map),
+    }
+    return render(request, 'students/student_edit.html', context)
+
 
 
 @login_required

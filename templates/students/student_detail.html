@@ -51,7 +51,7 @@
                 <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-outline-primary shadow-sm">
                     <i class="bi bi-person-badge me-1"></i> Download ID Card (PDF)
                 </a>
-                <a href="/admin/students/student/{{ student.id }}/change/" class="btn btn-outline-secondary">
+                <a href="{% url 'student_edit' student.id %}" class="btn btn-outline-secondary shadow-sm">
                     <i class="bi bi-pencil me-1"></i> Edit Record
                 </a>
             </div>

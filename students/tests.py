@@ -650,3 +650,106 @@ class StudentViewsTests(TestCase):
         # s2 matched by full name sultan_ahmed
         self.assertTrue(bool(s2.photo))
 
+    def test_student_edit_get(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('student_edit', kwargs={'student_id': self.student.id}))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'students/student_edit.html')
+        self.assertContains(res, self.student.full_name)
+        self.assertContains(res, self.student.admission_number)
+
+    def test_student_edit_post_success(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'admission_number': self.student.admission_number,
+            'first_name': 'Lev',
+            'last_name': 'Tolstoy-Updated',
+            'gender': 'M',
+            'date_of_birth': '2012-08-28',
+            'blood_group': 'O+',
+            'religion': 'Christianity',
+            'is_active': 'on',
+            'parent_name': 'Nikolay Tolstoy',
+            'parent_phone': '+8801999888777',
+            'parent_email': 'nikolay@example.com',
+            'parent_relation': 'Father',
+            'address': 'Yasnaya Polyana, Estate',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 99,
+        }
+        res = self.client.post(
+            reverse('student_edit', kwargs={'student_id': self.student.id}),
+            data=post_data,
+            follow=True
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Record for Lev Tolstoy-Updated updated successfully!")
+
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.first_name, 'Lev')
+        self.assertEqual(self.student.last_name, 'Tolstoy-Updated')
+        self.assertEqual(self.student.blood_group, 'O+')
+        self.assertEqual(self.student.parent_phone, '+8801999888777')
+
+        enr = self.student.enrollments.filter(session=self.session).first()
+        self.assertIsNotNone(enr)
+        self.assertEqual(enr.roll_number, 99)
+
+    def test_student_edit_post_roll_conflict_fails(self):
+        self.client.force_login(self.admin)
+
+        s2 = Student.objects.create(
+            admission_number="ADM-OTHER-01",
+            first_name="Alexander",
+            last_name="Pushkin",
+            gender="M",
+            date_of_birth=date(2012, 6, 6),
+            parent_name="Sergey",
+            parent_phone="01711223399",
+            address="Moscow"
+        )
+        StudentEnrollment.objects.create(
+            student=s2,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=15
+        )
+
+        post_data = {
+            'admission_number': self.student.admission_number,
+            'first_name': self.student.first_name,
+            'last_name': self.student.last_name,
+            'gender': self.student.gender,
+            'date_of_birth': str(self.student.date_of_birth),
+            'parent_name': self.student.parent_name,
+            'parent_phone': self.student.parent_phone,
+            'address': self.student.address,
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 15,
+        }
+        res = self.client.post(
+            reverse('student_edit', kwargs={'student_id': self.student.id}),
+            data=post_data,
+            follow=True
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "already assigned to Alexander Pushkin")
+
+    def test_student_edit_permission_denied_for_student_user(self):
+        from accounts.models import User
+        student_user = User.objects.create_user(
+            username='student_user',
+            password='password123',
+            role=User.Role.STUDENT
+        )
+        self.client.force_login(student_user)
+        res = self.client.get(reverse('student_edit', kwargs={'student_id': self.student.id}), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "You do not have permission to edit student records.")
+
+

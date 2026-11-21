@@ -78,3 +78,139 @@ class StudentAdmissionForm(forms.ModelForm):
         if commit:
             instance.save()
         return instance
+
+
+class StudentEditForm(forms.ModelForm):
+    session = forms.ModelChoiceField(
+        queryset=AcademicSession.objects.all().order_by('-start_date'),
+        required=False,
+        empty_label="Select Academic Session"
+    )
+    class_level = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.all(),
+        required=False,
+        empty_label="Select Class / Grade"
+    )
+    section = forms.ModelChoiceField(
+        queryset=Section.objects.all(),
+        required=False,
+        empty_label="Select Section"
+    )
+    roll_number = forms.IntegerField(
+        required=False,
+        min_value=1,
+        help_text="Roll number for this class & section"
+    )
+
+    class Meta:
+        model = Student
+        fields = [
+            'admission_number', 'first_name', 'last_name', 'gender',
+            'date_of_birth', 'blood_group', 'religion', 'photo', 'is_active',
+            'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
+            'address'
+        ]
+        widgets = {
+            'date_of_birth': forms.DateInput(attrs={'type': 'date'}),
+            'address': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, current_enrollment=None, **kwargs):
+        self.current_enrollment = current_enrollment
+        super().__init__(*args, **kwargs)
+
+        self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. ADM-2026-Class8-001)."
+        self.fields['is_active'].label = "Active Student Status"
+        self.fields['is_active'].help_text = "Check if this student is currently active in the school."
+
+        # If not bound to POST and current_enrollment exists, pre-populate enrollment fields
+        if not self.is_bound and self.current_enrollment:
+            self.fields['session'].initial = self.current_enrollment.session
+            self.fields['class_level'].initial = self.current_enrollment.class_level
+            self.fields['section'].initial = self.current_enrollment.section
+            self.fields['roll_number'].initial = self.current_enrollment.roll_number
+        elif not self.is_bound and not self.current_enrollment:
+            curr_session = AcademicSession.objects.filter(is_current=True).first()
+            if curr_session:
+                self.fields['session'].initial = curr_session
+
+    def clean_admission_number(self):
+        adm_no = self.cleaned_data.get('admission_number', '').strip()
+        if not adm_no and self.instance and self.instance.admission_number:
+            return self.instance.admission_number
+        if adm_no:
+            exists = Student.objects.filter(admission_number=adm_no).exclude(pk=self.instance.pk).exists()
+            if exists:
+                raise forms.ValidationError(f"Admission number '{adm_no}' is already taken by another student.")
+        return adm_no
+
+    def clean(self):
+        cleaned_data = super().clean()
+        session = cleaned_data.get('session')
+        class_level = cleaned_data.get('class_level')
+        section = cleaned_data.get('section')
+        roll = cleaned_data.get('roll_number')
+
+        # If any enrollment field is provided, ensure all 4 are provided
+        if any([session, class_level, section, roll]):
+            if not session:
+                self.add_error('session', "Academic session is required to update enrollment.")
+            if not class_level:
+                self.add_error('class_level', "Class / Grade is required to update enrollment.")
+            if not section:
+                self.add_error('section', "Section is required to update enrollment.")
+            if not roll:
+                self.add_error('roll_number', "Roll number is required to update enrollment.")
+
+            if session and class_level and section and roll:
+                if section.class_level_id != class_level.id:
+                    self.add_error('section', f"Section '{section.name}' does not belong to {class_level.name}.")
+
+                # Check if roll is already taken by another student in this session & section
+                qs = StudentEnrollment.objects.filter(
+                    session=session,
+                    section=section,
+                    roll_number=roll
+                )
+                if self.instance and self.instance.pk:
+                    qs = qs.exclude(student=self.instance)
+                if qs.exists():
+                    conflict_st = qs.select_related('student').first().student
+                    self.add_error('roll_number', f"Roll {roll} is already assigned to {conflict_st.full_name} in {class_level.name} - Section {section.name}.")
+
+        return cleaned_data
+
+    def save(self, commit=True):
+        student = super().save(commit=commit)
+        session = self.cleaned_data.get('session')
+        class_level = self.cleaned_data.get('class_level')
+        section = self.cleaned_data.get('section')
+        roll = self.cleaned_data.get('roll_number')
+
+        if commit and session and class_level and section and roll:
+            existing_enrollment = StudentEnrollment.objects.filter(
+                student=student,
+                session=session
+            ).first()
+
+            if existing_enrollment:
+                existing_enrollment.class_level = class_level
+                existing_enrollment.section = section
+                existing_enrollment.roll_number = roll
+                existing_enrollment.save()
+            elif self.current_enrollment and self.current_enrollment.student == student and not StudentEnrollment.objects.filter(student=student, session=session).exists():
+                self.current_enrollment.session = session
+                self.current_enrollment.class_level = class_level
+                self.current_enrollment.section = section
+                self.current_enrollment.roll_number = roll
+                self.current_enrollment.save()
+            else:
+                StudentEnrollment.objects.create(
+                    student=student,
+                    session=session,
+                    class_level=class_level,
+                    section=section,
+                    roll_number=roll
+                )
+
+        return student
