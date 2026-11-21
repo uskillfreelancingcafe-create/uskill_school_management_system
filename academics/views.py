@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
+from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
@@ -282,17 +283,63 @@ def timetable_view(request):
     selected_section = None
     matrix = []
 
-    # Handle POST actions (Add Period or Add Timetable Entry)
+    # Handle POST actions (Add Period, Delete Period, or Add Timetable Entry)
     if request.method == 'POST':
         action = request.POST.get('action')
+        is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('ajax') == '1'
+
         if action == 'add_period':
             period_form = ClassPeriodForm(request.POST)
             if period_form.is_valid():
                 p = period_form.save()
+                next_pnum = p.period_number + 1
+                suggested_start = p.end_time.strftime('%H:%M') if p.end_time else ''
+                next_name = f"Period {next_pnum}" if (p.name and p.name.startswith("Period ")) else ""
+
+                if is_ajax:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f"Period '{p.name}' ({p.start_time.strftime('%H:%M')} - {p.end_time.strftime('%H:%M')}) added successfully!",
+                        'period': {
+                            'id': p.id,
+                            'name': p.name,
+                            'period_number': p.period_number,
+                            'start_time': p.start_time.strftime('%H:%M'),
+                            'end_time': p.end_time.strftime('%H:%M'),
+                            'is_break': p.is_break,
+                            'type_display': 'Break / Recess' if p.is_break else 'Class Period',
+                        },
+                        'next_period_number': next_pnum,
+                        'suggested_start_time': suggested_start,
+                        'suggested_name': next_name,
+                    })
+
                 messages.success(request, f"Period '{p.name}' ({p.start_time.strftime('%H:%M')} - {p.end_time.strftime('%H:%M')}) added successfully!")
                 return redirect(request.get_full_path())
             else:
+                if is_ajax:
+                    errors = {f: [str(e) for e in errs] for f, errs in period_form.errors.items()}
+                    return JsonResponse({'success': False, 'errors': errors}, status=400)
                 messages.error(request, "Failed to create time period. Please check form inputs.")
+
+        elif action == 'delete_period':
+            period_id = request.POST.get('period_id')
+            p = ClassPeriod.objects.filter(id=period_id).first()
+            if p:
+                p_name = p.name
+                p.delete()
+                if is_ajax:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f"Period '{p_name}' deleted successfully!",
+                        'deleted_id': int(period_id)
+                    })
+                messages.success(request, f"Period '{p_name}' deleted successfully!")
+                return redirect(request.get_full_path())
+            else:
+                if is_ajax:
+                    return JsonResponse({'success': False, 'error': 'Period not found'}, status=404)
+                messages.error(request, "Period not found.")
 
         elif action == 'add_entry':
             entry_form = TimetableEntryForm(request.POST)

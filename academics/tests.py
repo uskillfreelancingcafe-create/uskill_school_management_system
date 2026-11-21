@@ -345,4 +345,73 @@ class AcademicsViewsTests(TestCase):
         self.assertContains(res, "History")
         self.assertContains(res, "Room 303")
 
+    def test_add_period_ajax_continuous(self):
+        self.client.force_login(self.admin)
+        data = {
+            'action': 'add_period',
+            'name': 'Period 1',
+            'period_number': 1,
+            'start_time': '08:30',
+            'end_time': '09:15',
+            'is_break': False,
+        }
+        res = self.client.post(
+            reverse('timetable_view'),
+            data=data,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res.status_code, 200)
+        json_data = res.json()
+        self.assertTrue(json_data['success'])
+        self.assertIn("added successfully", json_data['message'])
+        self.assertEqual(json_data['period']['name'], 'Period 1')
+        self.assertEqual(json_data['period']['period_number'], 1)
+        self.assertEqual(json_data['next_period_number'], 2)
+        self.assertEqual(json_data['suggested_start_time'], '09:15')
+        self.assertEqual(json_data['suggested_name'], 'Period 2')
+
+        # Verify record exists in DB
+        self.assertTrue(ClassPeriod.objects.filter(name='Period 1').exists())
+
+    def test_add_period_ajax_validation_error(self):
+        self.client.force_login(self.admin)
+        data = {
+            'action': 'add_period',
+            'name': '', # Missing required name
+            'period_number': 1,
+        }
+        res = self.client.post(
+            reverse('timetable_view'),
+            data=data,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res.status_code, 400)
+        json_data = res.json()
+        self.assertFalse(json_data['success'])
+        self.assertIn('errors', json_data)
+
+    def test_delete_period_ajax(self):
+        self.client.force_login(self.admin)
+        period = ClassPeriod.objects.create(
+            name='Assembly',
+            period_number=0,
+            start_time=time(8, 0),
+            end_time=time(8, 30)
+        )
+        res = self.client.post(
+            reverse('timetable_view'),
+            data={
+                'action': 'delete_period',
+                'period_id': period.id,
+                'ajax': '1',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res.status_code, 200)
+        json_data = res.json()
+        self.assertTrue(json_data['success'])
+        self.assertEqual(json_data['deleted_id'], period.id)
+        self.assertFalse(ClassPeriod.objects.filter(id=period.id).exists())
+
+
 

@@ -174,8 +174,11 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body py-4">
+                <!-- Status Alert Box for continuous additions -->
+                <div id="periodAlertBox" class="mb-3" style="display: none;"></div>
+
                 <!-- Add New Period Form -->
-                <form method="post" class="p-3 bg-light rounded-3 mb-4">
+                <form id="addPeriodForm" method="post" class="p-3 bg-light rounded-3 mb-4">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="add_period">
                     <h6 class="fw-bold text-primary mb-3">Add New Period / Time Slot</h6>
@@ -195,28 +198,32 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center mt-2">
                         {{ period_form.is_break|as_crispy_field }}
-                        <button type="submit" class="btn btn-primary fw-semibold btn-sm px-3">
+                        <button type="submit" id="btnSavePeriod" class="btn btn-primary fw-semibold btn-sm px-3 shadow-sm">
                             <i class="bi bi-plus-circle me-1"></i> Save Period
                         </button>
                     </div>
                 </form>
 
                 <!-- Existing Periods List -->
-                <h6 class="fw-bold text-dark mb-2">Existing Periods</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle">
-                        <thead class="table-light">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold text-dark m-0">Existing Periods</h6>
+                    <small class="text-muted">Periods configured for the school day</small>
+                </div>
+                <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light sticky-top">
                             <tr>
                                 <th style="width: 70px;">Order</th>
                                 <th>Period Name</th>
                                 <th>Start Time</th>
                                 <th>End Time</th>
                                 <th>Type</th>
+                                <th style="width: 60px;" class="text-center">Action</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="periodsTableBody">
                             {% for p in periods %}
-                            <tr>
+                            <tr id="period-row-{{ p.id }}">
                                 <td class="text-center font-monospace">#{{ p.period_number }}</td>
                                 <td><strong>{{ p.name }}</strong></td>
                                 <td>{{ p.start_time|time:"H:i" }}</td>
@@ -228,15 +235,28 @@
                                     <span class="badge bg-success">Class Period</span>
                                     {% endif %}
                                 </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod({{ p.id }}, '{{ p.name }}')" title="Delete Period">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
                             </tr>
                             {% empty %}
-                            <tr>
-                                <td colspan="5" class="text-center py-3 text-muted">No periods created yet.</td>
+                            <tr id="emptyPeriodsRow">
+                                <td colspan="6" class="text-center py-3 text-muted">No periods created yet.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
+            </div>
+            <div class="modal-footer border-0 bg-light p-3 d-flex justify-content-between align-items-center">
+                <span class="small text-muted">
+                    <i class="bi bi-info-circle me-1"></i> Add multiple periods continuously. Click <strong>Done</strong> when finished.
+                </span>
+                <button type="button" class="btn btn-dark btn-sm fw-semibold px-4" onclick="handlePeriodsModalClose()">
+                    <i class="bi bi-check2 me-1"></i> Done Adding Periods
+                </button>
             </div>
         </div>
     </div>
@@ -268,11 +288,166 @@
 
 {% block extra_js %}
 <script>
+    let periodsModifiedCount = 0;
+
     function prefillSlot(dayCode, periodId) {
         const daySelect = document.querySelector('#id_day_of_week');
         const periodSelect = document.querySelector('#id_period');
         if (daySelect) daySelect.value = dayCode;
         if (periodSelect) periodSelect.value = periodId;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const periodForm = document.getElementById('addPeriodForm');
+        if (periodForm) {
+            periodForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const submitBtn = document.getElementById('btnSavePeriod');
+                const alertBox = document.getElementById('periodAlertBox');
+                const originalBtnHtml = submitBtn.innerHTML;
+
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+
+                const formData = new FormData(periodForm);
+                formData.set('ajax', '1');
+
+                try {
+                    const res = await fetch(window.location.href, {
+                        method: 'POST',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: formData,
+                    });
+
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        periodsModifiedCount++;
+
+                        alertBox.className = 'alert alert-success alert-dismissible fade show py-2 px-3 small';
+                        alertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> <strong>${data.message}</strong> You can add another period below or click <strong>Done</strong>. <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>`;
+                        alertBox.style.display = 'block';
+
+                        // Append row to Existing Periods table
+                        const p = data.period;
+                        const tbody = document.getElementById('periodsTableBody');
+                        const emptyRow = document.getElementById('emptyPeriodsRow');
+                        if (emptyRow) emptyRow.remove();
+
+                        const tr = document.createElement('tr');
+                        tr.id = `period-row-${p.id}`;
+                        tr.innerHTML = `
+                            <td class="text-center font-monospace">#${p.period_number}</td>
+                            <td><strong>${p.name}</strong></td>
+                            <td>${p.start_time}</td>
+                            <td>${p.end_time}</td>
+                            <td><span class="badge ${p.is_break ? 'bg-secondary' : 'bg-success'}">${p.type_display}</span></td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod(${p.id}, '${p.name}')" title="Delete Period">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+
+                        // Advance input fields for the next period
+                        const nameInput = document.getElementById('id_name');
+                        const pNumInput = document.getElementById('id_period_number');
+                        const startInput = document.getElementById('id_start_time');
+                        const endInput = document.getElementById('id_end_time');
+                        const breakInput = document.getElementById('id_is_break');
+
+                        if (data.suggested_name) nameInput.value = data.suggested_name;
+                        else nameInput.value = '';
+
+                        if (data.next_period_number) pNumInput.value = data.next_period_number;
+                        if (data.suggested_start_time) startInput.value = data.suggested_start_time;
+                        endInput.value = '';
+                        if (breakInput) breakInput.checked = false;
+
+                        // Add new option to schedule entry period select if present
+                        const slotPeriodSelect = document.getElementById('id_period');
+                        if (slotPeriodSelect) {
+                            const opt = document.createElement('option');
+                            opt.value = p.id;
+                            opt.textContent = `${p.name} (${p.start_time} - ${p.end_time})`;
+                            slotPeriodSelect.appendChild(opt);
+                        }
+
+                        if (nameInput.value) {
+                            endInput.focus();
+                        } else {
+                            nameInput.focus();
+                        }
+                    } else {
+                        alertBox.className = 'alert alert-danger alert-dismissible fade show py-2 px-3 small';
+                        let errStr = data.error || 'Failed to save period. Please verify your inputs.';
+                        if (data.errors) {
+                            errStr = Object.entries(data.errors).map(([f, msgs]) => `${f.replace('_', ' ')}: ${msgs.join(', ')}`).join('<br>');
+                        }
+                        alertBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i> ${errStr} <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>`;
+                        alertBox.style.display = 'block';
+                    }
+                } catch (err) {
+                    alertBox.className = 'alert alert-danger py-2 px-3 small';
+                    alertBox.innerHTML = `Error saving period: ${err.message}`;
+                    alertBox.style.display = 'block';
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalBtnHtml;
+                }
+            });
+        }
+
+        const periodsModalEl = document.getElementById('periodsModal');
+        if (periodsModalEl) {
+            periodsModalEl.addEventListener('hidden.bs.modal', () => {
+                if (periodsModifiedCount > 0) {
+                    window.location.reload();
+                }
+            });
+        }
+    });
+
+    async function deletePeriod(periodId, periodName) {
+        if (!confirm(`Are you sure you want to delete '${periodName}'?`)) {
+            return;
+        }
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const formData = new FormData();
+        formData.append('action', 'delete_period');
+        formData.append('period_id', periodId);
+        formData.append('ajax', '1');
+        formData.append('csrfmiddlewaretoken', csrfToken);
+
+        try {
+            const res = await fetch(window.location.href, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            });
+            const data = await res.json();
+            if (data.success) {
+                periodsModifiedCount++;
+                const row = document.getElementById(`period-row-${periodId}`);
+                if (row) row.remove();
+            } else {
+                alert(data.error || 'Could not delete period');
+            }
+        } catch (err) {
+            alert('Delete failed: ' + err.message);
+        }
+    }
+
+    function handlePeriodsModalClose() {
+        if (periodsModifiedCount > 0) {
+            window.location.reload();
+        } else {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('periodsModal'));
+            if (modal) modal.hide();
+        }
     }
 </script>
 {% endblock %}
