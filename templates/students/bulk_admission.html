@@ -175,11 +175,13 @@
                     <hr class="my-3 text-muted">
 
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
                             <label class="small fw-semibold text-muted text-nowrap">Admission Prefix:</label>
-                            <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 140px;" value="" placeholder="20268">
+                            <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 120px;" value="" placeholder="20268">
+                            <label class="small fw-semibold text-muted text-nowrap ms-1">Start Seq:</label>
+                            <input type="number" id="startAdmSeqInput" class="form-control form-control-sm text-center font-monospace" style="width: 75px;" value="1" min="1" title="Starting sequence number for admission IDs">
                             <button type="button" id="btnAutoAdm" class="btn btn-outline-secondary btn-sm" title="Re-generate sequential admission numbers like Year-Grade+001 (e.g. 20268001)">
-                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos (20268001...)
+                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos
                             </button>
                             <button type="button" id="btnAutoRoll" class="btn btn-outline-secondary btn-sm" title="Re-sequence roll numbers from starting roll">
                                 <i class="bi bi-sort-numeric-down me-1"></i> Auto-Sequence Rolls
@@ -456,6 +458,7 @@
     const studentCountBadge = document.getElementById('studentCountBadge');
     const startRollInput = document.getElementById('startRollInput');
     const admPrefixInput = document.getElementById('admPrefixInput');
+    const startAdmSeqInput = document.getElementById('startAdmSeqInput');
 
     function getSelectedYear() {
         if (!sessionSelect) return new Date().getFullYear();
@@ -554,7 +557,10 @@
                     admPrefixInput.value = data.prefix;
 
                     const match = data.admission_number ? data.admission_number.match(new RegExp('^' + data.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)')) : null;
-                    const startSeq = match ? parseInt(match[1]) : 1;
+                    const startSeq = (data.next_seq !== undefined && data.next_seq !== null) ? data.next_seq : (match ? parseInt(match[1], 10) : 1);
+                    if (startAdmSeqInput) {
+                        startAdmSeqInput.value = startSeq;
+                    }
 
                     const rollInputs = tableBody.querySelectorAll('input[name="roll_number"]');
                     rollInputs.forEach((inp, idx) => {
@@ -603,10 +609,47 @@
     function createRow(initialRoll = null, initialAdm = null) {
         rowCounter++;
         const currentCount = tableBody.children.length;
-        const rollVal = initialRoll !== null ? initialRoll : (parseInt(startRollInput.value || 1) + currentCount);
-        const prefix = admPrefixInput.value.trim() || computeAdmissionPrefix();
-        const admNum = (currentCount + 1).toString().padStart(3, '0');
-        const admVal = initialAdm !== null ? initialAdm : `${prefix}${admNum}`;
+        const lastRow = tableBody.lastElementChild;
+
+        // 1. Roll Number Calculation: continue from previous row or starting roll input
+        let rollVal;
+        if (initialRoll !== null) {
+            rollVal = initialRoll;
+        } else if (lastRow) {
+            const lastRollInp = lastRow.querySelector('input[name="roll_number"]');
+            const lastRoll = lastRollInp ? parseInt(lastRollInp.value, 10) : NaN;
+            rollVal = !isNaN(lastRoll) ? lastRoll + 1 : (parseInt(startRollInput.value || 1, 10) + currentCount);
+        } else {
+            rollVal = parseInt(startRollInput.value || 1, 10);
+        }
+
+        // 2. Admission Number Calculation: continue from last row's sequence or start sequence
+        let admVal;
+        const prefix = (admPrefixInput ? admPrefixInput.value.trim() : '') || computeAdmissionPrefix();
+        const startSeq = startAdmSeqInput ? parseInt(startAdmSeqInput.value || 1, 10) : 1;
+
+        if (initialAdm !== null) {
+            admVal = initialAdm;
+        } else if (lastRow) {
+            const lastAdmInp = lastRow.querySelector('input[name="admission_number"]');
+            if (lastAdmInp && lastAdmInp.value) {
+                const val = lastAdmInp.value.trim();
+                const m = val.match(/^(.*?)(\d+)$/);
+                if (m) {
+                    const rowPrefix = m[1];
+                    const lastSeq = parseInt(m[2], 10);
+                    const padLen = Math.max(3, m[2].length);
+                    const nextSeq = lastSeq + 1;
+                    admVal = `${rowPrefix}${nextSeq.toString().padStart(padLen, '0')}`;
+                } else {
+                    admVal = `${prefix}${(startSeq + currentCount).toString().padStart(3, '0')}`;
+                }
+            } else {
+                admVal = `${prefix}${(startSeq + currentCount).toString().padStart(3, '0')}`;
+            }
+        } else {
+            admVal = `${prefix}${startSeq.toString().padStart(3, '0')}`;
+        }
 
         const tr = document.createElement('tr');
         tr.id = `row-${rowCounter}`;
@@ -770,7 +813,10 @@
                 admPrefixInput.value = apiPrefix;
                 // Parse starting sequence from API or default to 1
                 const match = data.admission_number ? data.admission_number.match(new RegExp('^' + apiPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)')) : null;
-                const startSeq = match ? parseInt(match[1]) : 1;
+                const startSeq = (data.next_seq !== undefined && data.next_seq !== null) ? data.next_seq : (match ? parseInt(match[1], 10) : 1);
+                if (startAdmSeqInput) {
+                    startAdmSeqInput.value = startSeq;
+                }
 
                 const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
                 admInputs.forEach((inp, idx) => {
@@ -779,9 +825,10 @@
                 });
             })
             .catch(() => {
+                const startSeq = startAdmSeqInput ? parseInt(startAdmSeqInput.value || 1, 10) : 1;
                 const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
                 admInputs.forEach((inp, idx) => {
-                    const num = (idx + 1).toString().padStart(3, '0');
+                    const num = (startSeq + idx).toString().padStart(3, '0');
                     inp.value = `${prefix}${num}`;
                 });
             });
@@ -806,8 +853,26 @@
 
     // Auto-generate admission numbers
     document.getElementById('btnAutoAdm').addEventListener('click', () => {
-        fetchEnrollmentStatus(true);
+        const prefix = (admPrefixInput ? admPrefixInput.value.trim() : '') || computeAdmissionPrefix();
+        const startSeq = startAdmSeqInput ? parseInt(startAdmSeqInput.value || 1, 10) : 1;
+        const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
+        admInputs.forEach((inp, idx) => {
+            const num = (startSeq + idx).toString().padStart(3, '0');
+            inp.value = `${prefix}${num}`;
+        });
     });
+
+    if (startAdmSeqInput) {
+        startAdmSeqInput.addEventListener('change', () => {
+            const prefix = (admPrefixInput ? admPrefixInput.value.trim() : '') || computeAdmissionPrefix();
+            const startSeq = parseInt(startAdmSeqInput.value || 1, 10);
+            const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
+            admInputs.forEach((inp, idx) => {
+                const num = (startSeq + idx).toString().padStart(3, '0');
+                inp.value = `${prefix}${num}`;
+            });
+        });
+    }
 
     // Clear empty rows
     document.getElementById('btnClearEmpty').addEventListener('click', () => {

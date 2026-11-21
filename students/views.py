@@ -753,11 +753,15 @@ def api_next_admission_number(request):
             'parent_phone': enr.student.parent_phone,
         })
 
+    suffix = adm_no[len(prefix):] if adm_no.startswith(prefix) else ""
+    next_seq = int(suffix) if suffix.isdigit() else 1
+
     return JsonResponse({
         'admission_number': adm_no,
         'prefix': prefix,
         'year': y,
         'grade': grade_code,
+        'next_seq': next_seq,
         'class_name': class_level.name if class_level else '',
         'section_name': section.name if section else '',
         'count': count,

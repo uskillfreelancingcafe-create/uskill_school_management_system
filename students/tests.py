@@ -411,8 +411,25 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("admission_number", data)
-        self.assertTrue(data['admission_number'].startswith("20268"))
+        self.assertEqual(data['admission_number'], "20268001")
         self.assertEqual(data['prefix'], "20268")
+        self.assertEqual(data['next_seq'], 1)
+
+        # When a student with 20268001 exists, next_seq should be 2
+        Student.objects.create(
+            admission_number="20268001",
+            first_name="Test",
+            last_name="Student",
+            gender="M",
+            parent_name="Parent",
+            parent_phone="01700000000",
+            parent_relation="Father",
+            address="Dhaka"
+        )
+        res2 = self.client.get(url)
+        data2 = res2.json()
+        self.assertEqual(data2['admission_number'], "20268002")
+        self.assertEqual(data2['next_seq'], 2)
 
     def test_student_admission_auto_generates_admission_number(self):
         self.client.force_login(self.admin)
