@@ -17,17 +17,17 @@ def update_junior_subjects(apps, schema_editor):
     if eng_sr:
         eng_sr.classes.set(senior_classes)
 
-    # 2. Create or update junior Bangla 2nd Paper (50 marks: CQ 30 + MCQ 20)
+    # 2. Create or update junior Bangla 2nd Paper (50 marks: CQ 35 + MCQ 15)
     ban_jr, _ = Subject.objects.update_or_create(
         code='BAN102J',
         defaults={
             'name': 'BANGLA 2ND PAPER',
             'has_cq': True,
-            'cq_full_marks': Decimal('30.00'),
-            'cq_pass_marks': Decimal('10.00'),
+            'cq_full_marks': Decimal('35.00'),
+            'cq_pass_marks': Decimal('11.55'),
             'has_mcq': True,
-            'mcq_full_marks': Decimal('20.00'),
-            'mcq_pass_marks': Decimal('7.00'),
+            'mcq_full_marks': Decimal('15.00'),
+            'mcq_pass_marks': Decimal('4.95'),
             'has_practical': False,
             'practical_full_marks': Decimal('0.00'),
             'practical_pass_marks': Decimal('0.00'),

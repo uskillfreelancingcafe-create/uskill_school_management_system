@@ -508,8 +508,8 @@ class AcademicsViewsTests(TestCase):
             self.assertEqual(ban2.name, 'BANGLA 2ND PAPER')
             self.assertEqual(float(ban2.full_marks), 50.00)
             self.assertEqual(float(ban2.pass_marks), 16.50)
-            self.assertEqual(float(ban2.cq_full_marks), 30.00)
-            self.assertEqual(float(ban2.mcq_full_marks), 20.00)
+            self.assertEqual(float(ban2.cq_full_marks), 35.00)
+            self.assertEqual(float(ban2.mcq_full_marks), 15.00)
             self.assertFalse(cl.offered_subjects.filter(code='BAN102').exists())
 
             eng2 = cl.offered_subjects.get(code='ENG102J')

@@ -653,8 +653,8 @@ class ExaminationViewsTests(TestCase):
         )
         sub_b2 = Subject.objects.create(
             name="BANGLA 2ND PAPER", code="BAN102J_T",
-            has_cq=True, cq_full_marks=30.00, cq_pass_marks=10.00,
-            has_mcq=True, mcq_full_marks=20.00, mcq_pass_marks=7.00,
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=11.55,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=4.95,
             full_marks=50.00, pass_marks=16.50
         )
 
@@ -666,8 +666,8 @@ class ExaminationViewsTests(TestCase):
         )
         es_b2 = ExamSubject.objects.create(
             exam=self.exam, class_level=grade7, subject=sub_b2,
-            has_cq=True, cq_full_marks=30.00, cq_pass_marks=10.00,
-            has_mcq=True, mcq_full_marks=20.00, mcq_pass_marks=7.00,
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=11.55,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=4.95,
             full_marks=50.00, pass_marks=16.50
         )
 
