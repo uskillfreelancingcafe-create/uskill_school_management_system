@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import re
+import zipfile
 from datetime import datetime, date
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -9,6 +10,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
+from django.core.files.base import ContentFile
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
@@ -633,6 +635,90 @@ def api_next_admission_number(request):
     })
 
 
+def _extract_photos_map(zip_file):
+    """
+    Extracts image files from an uploaded ZIP archive into an in-memory dictionary.
+    Keys are normalized lowercase basenames (without extension) and alphanumeric keys.
+    Values are tuples: (original_filename, bytes_data).
+    """
+    photos_map = {}
+    if not zip_file:
+        return photos_map
+
+    valid_exts = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
+    try:
+        with zipfile.ZipFile(zip_file, 'r') as z:
+            for zip_info in z.infolist():
+                if zip_info.is_dir():
+                    continue
+                raw_filename = zip_info.filename.split('/')[-1]
+                if not raw_filename or raw_filename.startswith('.'):
+                    continue
+                ext = '.' + raw_filename.rsplit('.', 1)[-1].lower() if '.' in raw_filename else ''
+                if ext in valid_exts:
+                    data = z.read(zip_info)
+                    base = raw_filename.rsplit('.', 1)[0].lower()
+                    photos_map[base] = (raw_filename, data)
+                    clean_key = re.sub(r'[^a-z0-9]', '', base)
+                    if clean_key:
+                        photos_map[clean_key] = (raw_filename, data)
+    except Exception:
+        pass
+    return photos_map
+
+
+def _match_photo_from_map(photos_map, adm_no='', roll=None, first_name='', last_name=''):
+    """
+    Attempts to match a student's photo from photos_map based on:
+      1. Admission number (e.g. ADM-2026-Class8-001)
+      2. Roll number (e.g. 1, 01, 001, roll_1, roll1)
+      3. Student name (e.g. rahim_chowdhury, rahimchowdhury)
+    Returns (filename, bytes_data) or (None, None).
+    """
+    if not photos_map:
+        return None, None
+
+    candidates = []
+    # 1. Admission number
+    if adm_no:
+        clean_adm = adm_no.strip().lower()
+        candidates.append(clean_adm)
+        candidates.append(re.sub(r'[^a-z0-9]', '', clean_adm))
+
+    # 2. Roll number
+    if roll is not None:
+        try:
+            r_int = int(roll)
+            candidates.append(str(r_int))
+            candidates.append(f"{r_int:02d}")
+            candidates.append(f"{r_int:03d}")
+            candidates.append(f"roll_{r_int}")
+            candidates.append(f"roll{r_int}")
+            candidates.append(f"roll-{r_int}")
+        except (ValueError, TypeError):
+            pass
+
+    # 3. Name
+    fn = (first_name or '').strip().lower()
+    ln = (last_name or '').strip().lower()
+    if fn and ln:
+        candidates.append(f"{fn}_{ln}")
+        candidates.append(f"{fn}-{ln}")
+        candidates.append(f"{fn}{ln}")
+        candidates.append(f"{fn} {ln}")
+    elif fn:
+        candidates.append(fn)
+
+    for cand in candidates:
+        if cand in photos_map:
+            return photos_map[cand]
+        cand_clean = re.sub(r'[^a-z0-9]', '', cand)
+        if cand_clean in photos_map:
+            return photos_map[cand_clean]
+
+    return None, None
+
+
 @login_required
 def bulk_student_admission(request):
     """
@@ -668,6 +754,8 @@ def bulk_student_admission(request):
             session_id = request.POST.get('session')
             class_level_id = request.POST.get('class_level')
             section_id = request.POST.get('section')
+            photos_zip = request.FILES.get('photos_zip')
+            photos_map = _extract_photos_map(photos_zip) if photos_zip else {}
 
             session = AcademicSession.objects.filter(id=session_id).first() if session_id else None
             class_level = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
@@ -683,6 +771,7 @@ def bulk_student_admission(request):
                 messages.error(request, "Please select a valid Section for the chosen Class.")
                 return redirect('bulk_student_admission')
 
+            row_ids = request.POST.getlist('row_id')
             roll_numbers = request.POST.getlist('roll_number')
             admission_numbers = request.POST.getlist('admission_number')
             first_names = request.POST.getlist('first_name')
@@ -705,6 +794,8 @@ def bulk_student_admission(request):
 
             for i in range(total_submitted):
                 row_num = i + 1
+                rid = row_ids[i].strip() if i < len(row_ids) else str(row_num)
+                row_photo = request.FILES.get(f'photo_{rid}')
                 fname = first_names[i].strip() if i < len(first_names) else ''
                 lname = last_names[i].strip() if i < len(last_names) else ''
                 adm_no = admission_numbers[i].strip() if i < len(admission_numbers) else ''
@@ -788,6 +879,7 @@ def bulk_student_admission(request):
                         'parent_relation': p_rel or "Father",
                         'address': addr,
                         'roll_number': roll,
+                        'photo_file': row_photo,
                     })
 
             if not valid_rows and not errors:
@@ -804,7 +896,22 @@ def bulk_student_admission(request):
             with transaction.atomic():
                 for item in valid_rows:
                     roll = item.pop('roll_number')
+                    photo_file = item.pop('photo_file', None)
                     student = Student.objects.create(**item)
+                    if photo_file:
+                        student.photo = photo_file
+                        student.save(update_fields=['photo'])
+                    elif photos_map:
+                        match_name, match_bytes = _match_photo_from_map(
+                            photos_map,
+                            adm_no=student.admission_number,
+                            roll=roll,
+                            first_name=student.first_name,
+                            last_name=student.last_name
+                        )
+                        if match_bytes:
+                            student.photo.save(match_name, ContentFile(match_bytes), save=True)
+
                     StudentEnrollment.objects.create(
                         student=student,
                         session=session,
@@ -821,6 +928,8 @@ def bulk_student_admission(request):
 
         elif action == 'csv_admission':
             csv_file = request.FILES.get('csv_file')
+            photos_zip = request.FILES.get('photos_zip')
+            photos_map = _extract_photos_map(photos_zip) if photos_zip else {}
             if not csv_file:
                 messages.error(request, "Please select a CSV file to upload.")
                 return redirect('bulk_student_admission')
@@ -996,6 +1105,17 @@ def bulk_student_admission(request):
                 with transaction.atomic():
                     for item in valid_rows:
                         student = Student.objects.create(**item['student_data'])
+                        if photos_map:
+                            match_name, match_bytes = _match_photo_from_map(
+                                photos_map,
+                                adm_no=student.admission_number,
+                                roll=item['roll_number'],
+                                first_name=student.first_name,
+                                last_name=student.last_name
+                            )
+                            if match_bytes:
+                                student.photo.save(match_name, ContentFile(match_bytes), save=True)
+
                         StudentEnrollment.objects.create(
                             student=student,
                             session=item['session'],

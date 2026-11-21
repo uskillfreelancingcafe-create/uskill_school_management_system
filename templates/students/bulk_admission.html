@@ -28,6 +28,7 @@
     }
     .col-roll { min-width: 75px !important; max-width: 85px; }
     .col-adm { min-width: 130px !important; }
+    .col-photo { min-width: 90px !important; text-align: center; }
     .col-name { min-width: 120px !important; }
     .col-gender { min-width: 95px !important; }
     .col-dob { min-width: 135px !important; }
@@ -91,7 +92,7 @@
 <div class="tab-content" id="admissionTabContent">
     <!-- PANE 1: INTERACTIVE GRID ENTRY -->
     <div class="tab-pane fade show active" id="grid-pane" role="tabpanel">
-        <form method="post" id="gridAdmissionForm">
+        <form method="post" id="gridAdmissionForm" enctype="multipart/form-data">
             {% csrf_token %}
             <input type="hidden" name="action" value="grid_admission">
 
@@ -173,7 +174,7 @@
 
                     <hr class="my-3 text-muted">
 
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <div class="d-flex align-items-center gap-2">
                             <label class="small fw-semibold text-muted text-nowrap">Admission Prefix:</label>
                             <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 200px;" value="" placeholder="ADM-2026-Class6-">
@@ -196,6 +197,18 @@
                             </button>
                         </div>
                     </div>
+
+                    <div class="p-2 px-3 bg-white border rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 520px;">
+                            <label class="small fw-semibold text-dark text-nowrap m-0">
+                                <i class="bi bi-file-zip text-warning fs-6 me-1"></i> Batch Photos ZIP <span class="text-muted fw-normal">(Optional):</span>
+                            </label>
+                            <input type="file" name="photos_zip" id="gridPhotosZip" class="form-control form-control-sm" accept=".zip">
+                        </div>
+                        <small class="text-muted">
+                            <i class="bi bi-info-circle me-1"></i> Upload a ZIP of student photos or pick individual photos per row in the grid below.
+                        </small>
+                    </div>
                 </div>
             </div>
 
@@ -209,6 +222,7 @@
                                     <th class="text-center" style="width: 35px;">#</th>
                                     <th class="col-roll">Roll *</th>
                                     <th class="col-adm">Admission No *</th>
+                                    <th class="col-photo text-center">Photo</th>
                                     <th class="col-name">First Name *</th>
                                     <th class="col-name">Last Name *</th>
                                     <th class="col-gender">Gender *</th>
@@ -291,10 +305,18 @@
                                 </div>
                             </div>
 
-                            <div class="mb-4">
+                            <div class="mb-3">
                                 <label class="form-label small fw-semibold text-dark">Choose CSV File (.csv) *</label>
                                 <input type="file" name="csv_file" class="form-control" accept=".csv" required>
                                 <small class="text-muted">Standard UTF-8 CSV formatted file.</small>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label small fw-semibold text-dark">
+                                    <i class="bi bi-file-zip text-warning me-1"></i> Student Photos ZIP Archive <span class="text-muted fw-normal">(Optional)</span>
+                                </label>
+                                <input type="file" name="photos_zip" class="form-control" accept=".zip">
+                                <small class="text-muted">Upload a .zip file of student photos named by admission number (e.g. <code>ADM-2026-Class6-001.jpg</code>), roll (<code>1.jpg</code>), or name (<code>Rahim_Chowdhury.jpg</code>).</small>
                             </div>
 
                             <div class="d-flex justify-content-between align-items-center">
@@ -403,6 +425,11 @@
                                         <td><code>section</code></td>
                                         <td><span class="badge bg-secondary">Optional</span></td>
                                         <td>Section name (e.g. <code>A</code>)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>photos (ZIP)</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td>Upload companion <code>.zip</code> archive; photos auto-matched by Adm No, Roll, or Name</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -584,6 +611,15 @@
             <td class="text-center text-muted fw-bold row-index">${currentCount + 1}</td>
             <td><input type="number" name="roll_number" class="form-control form-control-sm text-center col-roll" value="${rollVal}" min="1" required></td>
             <td><input type="text" name="admission_number" class="form-control form-control-sm font-monospace col-adm" value="${admVal}" required></td>
+            <td class="col-photo text-center">
+                <input type="hidden" name="row_id" value="${rowCounter}">
+                <input type="file" name="photo_${rowCounter}" id="photo_${rowCounter}" class="d-none photo-file-input" accept="image/*">
+                <label for="photo_${rowCounter}" class="btn btn-outline-secondary btn-sm p-1 d-inline-flex align-items-center gap-1 photo-upload-btn shadow-sm" style="cursor: pointer; min-width: 78px; justify-content: center; font-size: 0.78rem;" title="Upload student photo">
+                    <img class="rounded-circle photo-thumb d-none border" width="24" height="24" style="object-fit: cover;">
+                    <i class="bi bi-camera photo-icon"></i>
+                    <span class="small photo-text text-nowrap">Photo</span>
+                </label>
+            </td>
             <td><input type="text" name="first_name" class="form-control form-control-sm col-name" placeholder="First Name" required></td>
             <td><input type="text" name="last_name" class="form-control form-control-sm col-name" placeholder="Last Name" required></td>
             <td>
@@ -638,6 +674,29 @@
                 </div>
             </td>
         `;
+
+        const photoInput = tr.querySelector('.photo-file-input');
+        if (photoInput) {
+            photoInput.addEventListener('change', function() {
+                if (this.files && this.files[0]) {
+                    const reader = new FileReader();
+                    const cell = this.closest('td');
+                    const thumb = cell.querySelector('.photo-thumb');
+                    const icon = cell.querySelector('.photo-icon');
+                    const text = cell.querySelector('.photo-text');
+                    const btn = cell.querySelector('.photo-upload-btn');
+                    reader.onload = function(e) {
+                        thumb.src = e.target.result;
+                        thumb.classList.remove('d-none');
+                        icon.classList.add('d-none');
+                        text.textContent = 'Change';
+                        btn.classList.remove('btn-outline-secondary');
+                        btn.classList.add('btn-outline-success');
+                    };
+                    reader.readAsDataURL(this.files[0]);
+                }
+            });
+        }
 
         // Event listener for delete
         tr.querySelector('.btn-delete-row').addEventListener('click', () => {

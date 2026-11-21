@@ -520,3 +520,133 @@ class StudentViewsTests(TestCase):
         self.assertIn('total_students_count', res.context)
         self.assertEqual(res.context['total_students_count'], 1)
 
+    def test_bulk_student_admission_grid_with_photos(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(self.admin)
+
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        photo_file = SimpleUploadedFile('student_hasan.gif', tiny_gif, content_type='image/gif')
+
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'row_id': ['1', '2'],
+            'roll_number': ['21', '22'],
+            'admission_number': ['ADM-PHOTO-01', 'ADM-PHOTO-02'],
+            'first_name': ['Hasan', 'Fatima'],
+            'last_name': ['Mahmud', 'Zahra'],
+            'gender': ['M', 'F'],
+            'date_of_birth': ['2012-05-10', '2012-08-15'],
+            'blood_group': ['B+', 'O+'],
+            'religion': ['Islam', 'Islam'],
+            'parent_name': ['Kamal Mahmud', 'Tariq Zahra'],
+            'parent_phone': ['01711000001', '01711000002'],
+            'parent_email': ['kamal@example.com', 'tariq@example.com'],
+            'parent_relation': ['Father', 'Father'],
+            'address': ['Mirpur, Dhaka', 'Gulshan, Dhaka'],
+            'photo_1': photo_file,  # Photo for row 1 only
+        }
+
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        s1 = Student.objects.filter(admission_number='ADM-PHOTO-01').first()
+        s2 = Student.objects.filter(admission_number='ADM-PHOTO-02').first()
+        self.assertIsNotNone(s1)
+        self.assertIsNotNone(s2)
+        self.assertTrue(bool(s1.photo))
+        self.assertIn('student_hasan', s1.photo.name)
+        self.assertFalse(bool(s2.photo))
+
+    def test_bulk_student_admission_grid_with_zip_photos(self):
+        import io
+        import zipfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(self.admin)
+
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, 'w') as zf:
+            zf.writestr('ADM-ZIP-01.gif', tiny_gif)
+            zf.writestr('roll_62.gif', tiny_gif)
+        zip_buffer.seek(0)
+        zip_file = SimpleUploadedFile('students_photos.zip', zip_buffer.read(), content_type='application/zip')
+
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'row_id': ['1', '2'],
+            'roll_number': ['61', '62'],
+            'admission_number': ['ADM-ZIP-01', 'ADM-ZIP-02'],
+            'first_name': ['Tariq', 'Zayan'],
+            'last_name': ['Rahman', 'Alom'],
+            'gender': ['M', 'M'],
+            'date_of_birth': ['2012-05-10', '2012-08-15'],
+            'blood_group': ['B+', 'O+'],
+            'religion': ['Islam', 'Islam'],
+            'parent_name': ['Parent One', 'Parent Two'],
+            'parent_phone': ['01711000001', '01711000002'],
+            'parent_email': ['', ''],
+            'parent_relation': ['Father', 'Father'],
+            'address': ['Dhaka', 'Dhaka'],
+            'photos_zip': zip_file,
+        }
+
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        s1 = Student.objects.filter(admission_number='ADM-ZIP-01').first()
+        s2 = Student.objects.filter(admission_number='ADM-ZIP-02').first()
+        self.assertIsNotNone(s1)
+        self.assertIsNotNone(s2)
+        # s1 matched by admission number
+        self.assertTrue(bool(s1.photo))
+        # s2 matched by roll number 62
+        self.assertTrue(bool(s2.photo))
+
+    def test_bulk_student_admission_csv_with_zip_photos(self):
+        import io
+        import zipfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(self.admin)
+
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, 'w') as zf:
+            zf.writestr('ADM-CSV-P01.gif', tiny_gif)
+            zf.writestr('sultan_ahmed.gif', tiny_gif)
+        zip_buffer.seek(0)
+        zip_file = SimpleUploadedFile('csv_photos.zip', zip_buffer.read(), content_type='application/zip')
+
+        csv_content = (
+            "roll_number,admission_number,first_name,last_name,gender,date_of_birth,blood_group,religion,parent_name,parent_phone,parent_email,parent_relation,address\n"
+            "71,ADM-CSV-P01,Anis,Zaman,Male,2012-03-15,B+,Islam,M. Zaman,01711223344,zaman@example.com,Father,Banani Dhaka\n"
+            "72,ADM-CSV-P02,Sultan,Ahmed,Male,2012-07-20,A+,Islam,K. Ahmed,01711223355,ahmed@example.com,Father,Uttara Dhaka\n"
+        )
+        csv_file = SimpleUploadedFile("students_with_photos.csv", csv_content.encode('utf-8'), content_type="text/csv")
+
+        post_data = {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'csv_file': csv_file,
+            'photos_zip': zip_file,
+        }
+
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        s1 = Student.objects.filter(admission_number='ADM-CSV-P01').first()
+        s2 = Student.objects.filter(admission_number='ADM-CSV-P02').first()
+        self.assertIsNotNone(s1)
+        self.assertIsNotNone(s2)
+        # s1 matched by admission number
+        self.assertTrue(bool(s1.photo))
+        # s2 matched by full name sultan_ahmed
+        self.assertTrue(bool(s2.photo))
+
