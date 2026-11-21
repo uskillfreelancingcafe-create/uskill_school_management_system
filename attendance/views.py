@@ -1,16 +1,19 @@
 import csv
+import json
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from .models import StudentAttendance, StaffAttendance
 from .forms import StudentAttendanceFilterForm, StudentAttendanceReportFilterForm, StaffAttendanceFilterForm
-from students.models import StudentEnrollment
+from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
 from academics.models import ClassLevel, Section
-from core.models import AcademicSession
+from core.models import AcademicSession, SchoolSetting
+from accounts.decorators import teacher_required
 
 @login_required
 def student_attendance(request):
@@ -246,4 +249,205 @@ def export_attendance_csv(request):
         ])
 
     return response
+
+
+def get_today_attendance_stats(session, target_date):
+    """Calculates attendance summary for the given session and date."""
+    if not session:
+        return {}
+    total_enrolled = StudentEnrollment.objects.filter(session=session, student__is_active=True).count()
+    records = StudentAttendance.objects.filter(session=session, date=target_date)
+    present_count = records.filter(status='PRESENT').count()
+    late_count = records.filter(status='LATE').count()
+    absent_count = records.filter(status='ABSENT').count()
+    excused_count = records.filter(status='EXCUSED').count()
+    total_marked = records.count()
+    pending_count = max(0, total_enrolled - total_marked)
+    pct = round(((present_count + late_count) / total_enrolled * 100), 1) if total_enrolled > 0 else 0.0
+
+    return {
+        'total_enrolled': total_enrolled,
+        'present_count': present_count,
+        'late_count': late_count,
+        'absent_count': absent_count,
+        'excused_count': excused_count,
+        'total_marked': total_marked,
+        'pending_count': pending_count,
+        'attendance_percentage': pct,
+    }
+
+
+@teacher_required
+def attendance_scanner(request):
+    """
+    Attendance Scanning Station interface.
+    Accepts QR codes and barcodes from webcams, phone cameras, or USB 2D scanners.
+    """
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+    if not current_session:
+        current_session = AcademicSession.objects.order_by('-start_date').first()
+
+    today = timezone.localdate()
+    stats = get_today_attendance_stats(current_session, today) if current_session else {}
+
+    # Recent scans stream for today (latest 15)
+    recent_records = StudentAttendance.objects.filter(
+        date=today
+    ).select_related(
+        'student', 'class_level', 'section'
+    ).order_by('-created_at', '-id')[:15]
+
+    school = SchoolSetting.objects.first()
+
+    context = {
+        'current_session': current_session,
+        'today': today,
+        'stats': stats,
+        'recent_records': recent_records,
+        'school': school,
+    }
+    return render(request, 'attendance/attendance_scanner.html', context)
+
+
+@teacher_required
+@require_POST
+def attendance_scan_api(request):
+    """
+    Processes real-time QR / Barcode scans for attendance logging.
+    Expects POST with JSON or form payload:
+    - code: student admission number or encoded token
+    - status: 'PRESENT' (default) or 'LATE'
+    """
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        data = request.POST
+
+    raw_code = str(data.get('code', '')).strip()
+    status_choice = data.get('status', 'PRESENT').strip().upper()
+    if status_choice not in ['PRESENT', 'LATE']:
+        status_choice = 'PRESENT'
+
+    if not raw_code:
+        return JsonResponse({'success': False, 'error': 'No barcode or QR code data detected.'}, status=400)
+
+    # Clean code: if QR payload is JSON or prefixed
+    code = raw_code
+    if code.startswith('{') and code.endswith('}'):
+        try:
+            parsed = json.loads(code)
+            code = parsed.get('admission_number') or parsed.get('adm') or code
+        except Exception:
+            pass
+    elif ':' in code and (code.startswith('SMS:') or code.startswith('ATT:')):
+        code = code.split(':', 1)[1].strip()
+
+    # Find student by admission number
+    student = Student.objects.filter(admission_number__iexact=code).first()
+    if not student and code.isdigit():
+        student = Student.objects.filter(id=int(code)).first()
+
+    if not student:
+        return JsonResponse({
+            'success': False,
+            'error': f"Unrecognized ID: No student matching '{code}' exists in the database."
+        }, status=404)
+
+    if not student.is_active:
+        return JsonResponse({
+            'success': False,
+            'error': f"Inactive Student: {student.full_name} is marked inactive or withdrawn."
+        }, status=403)
+
+    # Determine current session & enrollment
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+    if not current_session:
+        current_session = AcademicSession.objects.order_by('-start_date').first()
+
+    enrollment = StudentEnrollment.objects.filter(
+        student=student,
+        session=current_session
+    ).select_related('class_level', 'section', 'session').first()
+
+    if not enrollment:
+        enrollment = student.enrollments.select_related('class_level', 'section', 'session').order_by('-session__start_date').first()
+
+    if not enrollment:
+        return JsonResponse({
+            'success': False,
+            'error': f"Enrollment Missing: {student.full_name} is not enrolled in any active class."
+        }, status=400)
+
+    today = timezone.localdate()
+    existing = StudentAttendance.objects.filter(student=student, date=today).first()
+
+    if existing:
+        if existing.status == status_choice:
+            time_str = existing.created_at.strftime("%I:%M %p")
+            stats = get_today_attendance_stats(current_session, today) if current_session else {}
+            return JsonResponse({
+                'success': True,
+                'already_marked': True,
+                'message': f"{student.full_name} was already marked {existing.get_status_display()} today at {time_str}.",
+                'student': {
+                    'id': student.id,
+                    'name': student.full_name,
+                    'admission_number': student.admission_number,
+                    'class_name': f"{enrollment.class_level.name} - {enrollment.section.name}",
+                    'roll_number': enrollment.roll_number,
+                    'gender': student.get_gender_display(),
+                    'blood_group': student.blood_group or "N/A",
+                    'photo_url': student.photo.url if (student.photo and hasattr(student.photo, 'url')) else None,
+                },
+                'record': {
+                    'status': existing.status,
+                    'status_display': existing.get_status_display(),
+                    'time': time_str,
+                },
+                'stats': stats,
+            })
+        else:
+            existing.status = status_choice
+            existing.marked_by = request.user
+            existing.note = f"Updated via scanner ({status_choice})"
+            existing.save()
+            record = existing
+            action_note = f"Status updated to {status_choice}!"
+    else:
+        record = StudentAttendance.objects.create(
+            student=student,
+            session=enrollment.session,
+            class_level=enrollment.class_level,
+            section=enrollment.section,
+            date=today,
+            status=status_choice,
+            note="Marked via Attendance Scanner",
+            marked_by=request.user,
+        )
+        action_note = "Check-in logged!"
+
+    stats = get_today_attendance_stats(current_session, today) if current_session else {}
+    time_str = record.created_at.strftime("%I:%M %p")
+
+    return JsonResponse({
+        'success': True,
+        'already_marked': False,
+        'message': f"{action_note} {student.full_name} ({enrollment.class_level.name} - {enrollment.section.name})",
+        'student': {
+            'id': student.id,
+            'name': student.full_name,
+            'admission_number': student.admission_number,
+            'class_name': f"{enrollment.class_level.name} - {enrollment.section.name}",
+            'roll_number': enrollment.roll_number,
+            'gender': student.get_gender_display(),
+            'blood_group': student.blood_group or "N/A",
+            'photo_url': student.photo.url if (student.photo and hasattr(student.photo, 'url')) else None,
+        },
+        'record': {
+            'status': record.status,
+            'status_display': record.get_status_display(),
+            'time': time_str,
+        },
+        'stats': stats,
+    })
 

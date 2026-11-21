@@ -141,6 +141,9 @@
                 {% endif %}
 
                 <div class="sidebar-heading">Attendance</div>
+                <a href="{% url 'attendance_scanner' %}" class="nav-link">
+                    <i class="bi bi-qr-code-scan"></i> QR Attendance Scanner
+                </a>
                 <a href="{% url 'student_attendance' %}" class="nav-link">
                     <i class="bi bi-calendar-check-fill"></i> Student Attendance
                 </a>

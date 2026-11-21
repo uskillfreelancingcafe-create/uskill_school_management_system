@@ -1,0 +1,709 @@
+{% extends 'base.html' %}
+
+{% block title %}QR & Barcode Attendance Scanner - {{ school.school_name|default:"School" }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .scanner-viewfinder {
+        position: relative;
+        background: #0f172a;
+        border-radius: 12px;
+        overflow: hidden;
+        min-height: 280px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    #reader {
+        width: 100%;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    #reader video {
+        border-radius: 12px;
+        object-fit: cover;
+    }
+    .scanner-laser {
+        position: absolute;
+        top: 15%;
+        left: 10%;
+        right: 10%;
+        height: 2px;
+        background: #ef4444;
+        box-shadow: 0 0 12px #ef4444, 0 0 24px #ef4444;
+        animation: laserScan 2.2s infinite ease-in-out alternate;
+        pointer-events: none;
+        z-index: 5;
+    }
+    @keyframes laserScan {
+        0% { top: 15%; opacity: 0.8; }
+        100% { top: 85%; opacity: 0.95; }
+    }
+    .scanner-guide {
+        position: absolute;
+        width: 190px;
+        height: 190px;
+        border: 2px dashed rgba(255, 255, 255, 0.6);
+        border-radius: 16px;
+        pointer-events: none;
+        z-index: 4;
+    }
+    .scan-card-success {
+        border-left: 5px solid #10b981 !important;
+        animation: cardPop 0.3s ease-out;
+    }
+    .scan-card-warning {
+        border-left: 5px solid #f59e0b !important;
+        animation: cardPop 0.3s ease-out;
+    }
+    .scan-card-danger {
+        border-left: 5px solid #ef4444 !important;
+        animation: cardPop 0.3s ease-out;
+    }
+    @keyframes cardPop {
+        0% { transform: scale(0.97); opacity: 0.5; }
+        100% { transform: scale(1); opacity: 1; }
+    }
+    .recent-scans-scroll {
+        max-height: 480px;
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Header HUD -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-decoration-none text-muted">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'student_attendance' %}" class="text-decoration-none text-muted">Attendance</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Scanner Station</li>
+                </ol>
+            </nav>
+            <h3 class="fw-bold text-dark m-0 d-flex align-items-center gap-2">
+                <i class="bi bi-qr-code-scan text-primary"></i> Attendance Scanner Station
+            </h3>
+            <p class="text-muted small m-0">Continuous QR & Barcode check-in for Webcams, Mobile Cameras, and USB 2D Readers.</p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill">
+                <i class="bi bi-calendar3 me-1"></i> Today: {{ today|date:"l, F j, Y" }}
+            </span>
+            <button id="toggleAudioBtn" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="toggleAudio()">
+                <i class="bi bi-volume-up-fill me-1" id="audioIcon"></i> Audio On
+            </button>
+            <a href="{% url 'student_attendance' %}" class="btn btn-light btn-sm border rounded-pill px-3">
+                <i class="bi bi-list-check me-1"></i> Manual Register
+            </a>
+        </div>
+    </div>
+
+    <!-- Live Roll-Call Metric HUD -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <small class="text-muted text-uppercase fw-bold" style="font-size: 11px;">Enrolled Students</small>
+                <div class="d-flex align-items-center justify-content-between mt-1">
+                    <h3 class="fw-bold text-dark m-0" id="hudTotal">{{ stats.total_enrolled|default:0 }}</h3>
+                    <div class="rounded-circle bg-light d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-people text-secondary fs-5"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <small class="text-muted text-uppercase fw-bold" style="font-size: 11px;">Present Today</small>
+                <div class="d-flex align-items-center justify-content-between mt-1">
+                    <h3 class="fw-bold text-success m-0" id="hudPresent">{{ stats.present_count|default:0 }}</h3>
+                    <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-check-circle-fill fs-5"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <small class="text-muted text-uppercase fw-bold" style="font-size: 11px;">Late Arrivals</small>
+                <div class="d-flex align-items-center justify-content-between mt-1">
+                    <h3 class="fw-bold text-warning m-0" id="hudLate">{{ stats.late_count|default:0 }}</h3>
+                    <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-clock-history fs-5"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <small class="text-muted text-uppercase fw-bold" style="font-size: 11px;">Turnout Rate</small>
+                <div class="d-flex align-items-center justify-content-between mt-1">
+                    <h3 class="fw-bold text-primary m-0" id="hudPct">{{ stats.attendance_percentage|default:0 }}%</h3>
+                    <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-pie-chart-fill fs-5"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Scanner Studio -->
+    <div class="row g-4">
+        <!-- Left Column: Input Hardware Controls & Viewfinder -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+                <div class="card-header bg-white border-0 pt-3 pb-0">
+                    <ul class="nav nav-pills card-header-pills" id="scannerModeTabs" role="tablist">
+                        <li class="nav-item">
+                            <button class="nav-link active rounded-pill px-3 py-1" id="tabCamera" data-bs-toggle="tab" data-bs-target="#paneCamera">
+                                <i class="bi bi-camera-video me-1"></i> Live Webcam Scanner
+                            </button>
+                        </li>
+                        <li class="nav-item">
+                            <button class="nav-link rounded-pill px-3 py-1" id="tabBarcode" data-bs-toggle="tab" data-bs-target="#paneBarcode">
+                                <i class="bi bi-upc-scan me-1"></i> USB / Barcode Gun
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="card-body p-4">
+                    <!-- Check-in Status Selector -->
+                    <div class="d-flex align-items-center justify-content-between p-2 mb-3 bg-light rounded-3 border">
+                        <span class="small fw-semibold text-muted">Check-In Mode:</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <input type="radio" class="btn-check" name="checkInStatus" id="modePresent" value="PRESENT" checked>
+                            <label class="btn btn-outline-success px-3 fw-semibold" for="modePresent">
+                                <i class="bi bi-check2 me-1"></i> On-Time (Present)
+                            </label>
+                            <input type="radio" class="btn-check" name="checkInStatus" id="modeLate" value="LATE">
+                            <label class="btn btn-outline-warning px-3 fw-semibold" for="modeLate">
+                                <i class="bi bi-clock me-1"></i> Late Arrival
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="scannerTabContent">
+                        <!-- Camera Pane -->
+                        <div class="tab-pane fade show active" id="paneCamera" role="tabpanel">
+                            <!-- Camera Select Controls -->
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-8">
+                                    <select id="cameraSelect" class="form-select form-select-sm">
+                                        <option value="">Detecting cameras...</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-4 d-flex gap-2">
+                                    <button id="btnStartCamera" class="btn btn-primary btn-sm w-100" onclick="startScanner()">
+                                        <i class="bi bi-play-fill me-1"></i> Start
+                                    </button>
+                                    <button id="btnStopCamera" class="btn btn-outline-secondary btn-sm" onclick="stopScanner()" disabled>
+                                        <i class="bi bi-stop-fill"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Camera Viewfinder Box -->
+                            <div class="scanner-viewfinder position-relative shadow-sm">
+                                <div id="reader"></div>
+                                <div class="scanner-laser" id="scannerLaser" style="display: none;"></div>
+                                <div class="scanner-guide" id="scannerGuide" style="display: none;"></div>
+                                <div id="cameraStandbyPrompt" class="text-center text-white-50 p-4">
+                                    <i class="bi bi-camera fs-1 mb-2 d-block"></i>
+                                    <p class="small m-0">Click <strong>Start</strong> to activate camera scanner.</p>
+                                    <small class="text-muted">Ensure browser camera permission is allowed.</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- USB / Barcode Gun Pane -->
+                        <div class="tab-pane fade" id="paneBarcode" role="tabpanel">
+                            <div class="text-center py-4 bg-light rounded-4 border border-dashed mb-3">
+                                <i class="bi bi-upc-scan text-primary fs-1 mb-2 d-block"></i>
+                                <h6 class="fw-bold text-dark">Hardware Scanner Ready</h6>
+                                <p class="text-muted small mx-auto" style="max-width: 360px;">
+                                    Connect your handheld USB or Bluetooth 2D barcode scanner. Aim at the student ID card barcode or QR code and pull the trigger.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Manual / Hardware Input Field Bar -->
+                    <div class="mt-3 pt-3 border-top">
+                        <label class="form-label small fw-semibold text-muted mb-1">
+                            <i class="bi bi-keyboard me-1"></i> Scan Buffer / Manual Entry:
+                        </label>
+                        <form id="manualScanForm" onsubmit="handleManualSubmit(event)" class="d-flex gap-2">
+                            <input type="text" id="barcodeInput" class="form-control form-control-sm font-monospace" placeholder="Scan barcode or type Admission No (e.g. ADM-2026-0001)..." autocomplete="off" autofocus>
+                            <button type="submit" class="btn btn-dark btn-sm px-3 text-nowrap">
+                                <i class="bi bi-arrow-right-circle me-1"></i> Submit
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Live Verification Display & Activity Stream -->
+        <div class="col-lg-5">
+            <!-- Active Scanned Verification Card -->
+            <div id="verifiedCard" class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+                <div id="standbyNotice" class="text-center py-5 text-muted">
+                    <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width: 68px; height: 68px;">
+                        <i class="bi bi-person-bounding-box fs-1 text-secondary"></i>
+                    </div>
+                    <h6 class="fw-bold text-dark">Scanner Station Active</h6>
+                    <p class="small text-muted mb-0">Waiting for next student card... Results appear here instantly.</p>
+                </div>
+
+                <div id="studentCardContent" style="display: none;">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <span class="badge bg-success-subtle text-success fs-6 px-3 py-1 rounded-pill" id="cardStatusBadge">
+                            <i class="bi bi-check-circle-fill me-1"></i> <span id="cardStatusText">PRESENT</span>
+                        </span>
+                        <span class="small text-muted font-monospace" id="cardScanTime">Just now</span>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div id="studentPhotoWrapper">
+                            <img id="cardPhoto" src="" class="rounded-4 border shadow-sm" width="80" height="96" style="object-fit: cover; display: none;">
+                            <div id="cardPhotoPlaceholder" class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 80px; height: 96px; font-size: 2rem;">
+                                S
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <h4 class="fw-bold text-dark text-truncate m-0" id="cardStudentName">-</h4>
+                            <p class="text-muted small m-0 mt-1">
+                                <span class="badge bg-light text-dark border font-monospace" id="cardAdmNo">-</span>
+                            </p>
+                            <p class="text-muted small m-0 mt-1" id="cardClassInfo">-</p>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Roll Number:</span>
+                            <strong class="text-dark" id="cardRollNo">-</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Blood Group:</span>
+                            <span class="badge bg-danger-subtle text-danger" id="cardBloodGroup">-</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Message:</span>
+                            <span class="text-success fw-semibold" id="cardMessage">Check-in confirmed</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Scans Live Stream Card -->
+            <div class="card border-0 shadow-sm rounded-4 bg-white">
+                <div class="card-header bg-white border-0 pt-3 pb-2 d-flex align-items-center justify-content-between">
+                    <h6 class="fw-bold text-dark m-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-clock-history text-primary"></i> Today's Scanned Stream
+                    </h6>
+                    <span class="badge bg-light text-muted border" id="streamCounter">{{ recent_records|length }} logged</span>
+                </div>
+                <div class="card-body p-0 recent-scans-scroll">
+                    <div class="list-group list-group-flush" id="recentScansList">
+                        {% for r in recent_records %}
+                        <div class="list-group-item d-flex align-items-center justify-content-between p-3 border-light">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px; font-size: 14px;">
+                                    {{ r.student.first_name|first|upper }}
+                                </div>
+                                <div>
+                                    <div class="fw-bold text-dark small">{{ r.student.full_name }}</div>
+                                    <div class="text-muted" style="font-size: 11px;">
+                                        {{ r.class_level.name }} - {{ r.section.name }} &bull; {{ r.student.admission_number }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge {% if r.status == 'PRESENT' %}bg-success-subtle text-success{% elif r.status == 'LATE' %}bg-warning-subtle text-warning{% else %}bg-secondary-subtle text-secondary{% endif %} rounded-pill">
+                                    {{ r.get_status_display }}
+                                </span>
+                                <div class="text-muted" style="font-size: 10px; margin-top: 2px;">
+                                    {{ r.created_at|date:"h:i A" }}
+                                </div>
+                            </div>
+                        </div>
+                        {% empty %}
+                        <div class="text-center py-4 text-muted small" id="noScansPrompt">
+                            No attendance records logged today yet.
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- HTML5 QR Code Scanner Library from Cloudflare CDN -->
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<script>
+    let html5QrCode = null;
+    let isScanning = false;
+    let audioEnabled = true;
+    let audioCtx = null;
+    let lastScannedCode = "";
+    let lastScanTimestamp = 0;
+    const SCAN_DEBOUNCE_MS = 2500;
+
+    // Web Audio Synthesizer (Zero asset dependency)
+    function getAudioContext() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+        return audioCtx;
+    }
+
+    function playTone(freq, type, duration, delay = 0) {
+        if (!audioEnabled) return;
+        try {
+            const ctx = getAudioContext();
+            setTimeout(() => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            }, delay);
+        } catch (e) {
+            console.warn("Audio play prevented:", e);
+        }
+    }
+
+    function playSuccessChime() {
+        playTone(660, 'sine', 0.1, 0);
+        playTone(880, 'sine', 0.15, 80);
+    }
+
+    function playWarningChime() {
+        playTone(440, 'triangle', 0.12, 0);
+        playTone(440, 'triangle', 0.15, 140);
+    }
+
+    function playErrorBuzzer() {
+        playTone(240, 'sawtooth', 0.22, 0);
+    }
+
+    function toggleAudio() {
+        audioEnabled = !audioEnabled;
+        const icon = document.getElementById('audioIcon');
+        const btn = document.getElementById('toggleAudioBtn');
+        if (audioEnabled) {
+            btn.innerHTML = '<i class="bi bi-volume-up-fill me-1" id="audioIcon"></i> Audio On';
+            btn.className = 'btn btn-outline-secondary btn-sm rounded-pill px-3';
+            playSuccessChime();
+        } else {
+            btn.innerHTML = '<i class="bi bi-volume-mute-fill me-1" id="audioIcon"></i> Audio Muted';
+            btn.className = 'btn btn-outline-danger btn-sm rounded-pill px-3';
+        }
+    }
+
+    // Populate Camera Device Options
+    async function loadCameras() {
+        try {
+            const devices = await Html5Qrcode.getCameras();
+            const select = document.getElementById('cameraSelect');
+            select.innerHTML = '';
+            if (devices && devices.length) {
+                devices.forEach((cam, index) => {
+                    const opt = document.createElement('option');
+                    opt.value = cam.id;
+                    opt.textContent = cam.label || `Camera ${index + 1}`;
+                    select.appendChild(opt);
+                });
+            } else {
+                select.innerHTML = '<option value="">No cameras detected</option>';
+            }
+        } catch (err) {
+            console.warn("Could not list cameras:", err);
+            const select = document.getElementById('cameraSelect');
+            select.innerHTML = '<option value="">Default Environment Camera</option>';
+        }
+    }
+
+    async function startScanner() {
+        const select = document.getElementById('cameraSelect');
+        const cameraId = select.value;
+        const cameraConfig = cameraId ? { deviceId: { exact: cameraId } } : { facingMode: "environment" };
+
+        if (!html5QrCode) {
+            html5QrCode = new Html5Qrcode("reader");
+        }
+
+        try {
+            document.getElementById('cameraStandbyPrompt').style.display = 'none';
+            document.getElementById('scannerLaser').style.display = 'block';
+            document.getElementById('scannerGuide').style.display = 'block';
+
+            await html5QrCode.start(
+                cameraConfig,
+                {
+                    fps: 15,
+                    qrbox: { width: 220, height: 220 },
+                    aspectRatio: 1.0,
+                },
+                (decodedText) => {
+                    handleScannedCode(decodedText);
+                },
+                (errorMessage) => {
+                    // scanning frame failure - ignore noise
+                }
+            );
+
+            isScanning = true;
+            document.getElementById('btnStartCamera').disabled = true;
+            document.getElementById('btnStopCamera').disabled = false;
+        } catch (err) {
+            alert("Could not start camera: " + err);
+            document.getElementById('cameraStandbyPrompt').style.display = 'block';
+            document.getElementById('scannerLaser').style.display = 'none';
+            document.getElementById('scannerGuide').style.display = 'none';
+        }
+    }
+
+    async function stopScanner() {
+        if (html5QrCode && isScanning) {
+            await html5QrCode.stop();
+            isScanning = false;
+            document.getElementById('btnStartCamera').disabled = false;
+            document.getElementById('btnStopCamera').disabled = true;
+            document.getElementById('cameraStandbyPrompt').style.display = 'block';
+            document.getElementById('scannerLaser').style.display = 'none';
+            document.getElementById('scannerGuide').style.display = 'none';
+        }
+    }
+
+    // Backend Scan Processor
+    async function handleScannedCode(code) {
+        if (!code) return;
+        code = code.trim();
+
+        // Prevent repeated bursts of the exact same code
+        const now = Date.now();
+        if (code === lastScannedCode && (now - lastScanTimestamp) < SCAN_DEBOUNCE_MS) {
+            return;
+        }
+        lastScannedCode = code;
+        lastScanTimestamp = now;
+
+        const statusChoice = document.querySelector('input[name="checkInStatus"]:checked').value;
+
+        try {
+            const response = await fetch("{% url 'attendance_scan_api' %}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken()
+                },
+                body: JSON.stringify({
+                    code: code,
+                    status: statusChoice
+                })
+            });
+
+            const data = await response.json();
+            if (response.ok && data.success) {
+                renderScanSuccess(data);
+            } else {
+                renderScanError(data.error || "Student not recognized");
+            }
+        } catch (err) {
+            renderScanError("Network communication error: " + err.message);
+        }
+    }
+
+    function renderScanSuccess(data) {
+        const student = data.student;
+        const record = data.record;
+
+        document.getElementById('standbyNotice').style.display = 'none';
+        document.getElementById('studentCardContent').style.display = 'block';
+
+        const card = document.getElementById('verifiedCard');
+        card.classList.remove('scan-card-danger', 'scan-card-warning', 'scan-card-success');
+
+        if (data.already_marked) {
+            card.classList.add('scan-card-warning');
+            playWarningChime();
+        } else {
+            card.classList.add('scan-card-success');
+            playSuccessChime();
+        }
+
+        // Student Info Details
+        document.getElementById('cardStudentName').textContent = student.name;
+        document.getElementById('cardAdmNo').textContent = student.admission_number;
+        document.getElementById('cardClassInfo').textContent = `${student.class_name}`;
+        document.getElementById('cardRollNo').textContent = `#${student.roll_number}`;
+        document.getElementById('cardBloodGroup').textContent = student.blood_group || "N/A";
+        document.getElementById('cardScanTime').textContent = record.time;
+        document.getElementById('cardMessage').textContent = data.message;
+        document.getElementById('cardMessage').className = data.already_marked ? "text-warning fw-semibold" : "text-success fw-semibold";
+
+        // Status Badge
+        const badge = document.getElementById('cardStatusBadge');
+        const badgeText = document.getElementById('cardStatusText');
+        badgeText.textContent = record.status_display;
+        if (record.status === 'PRESENT') {
+            badge.className = "badge bg-success-subtle text-success fs-6 px-3 py-1 rounded-pill";
+        } else {
+            badge.className = "badge bg-warning-subtle text-warning fs-6 px-3 py-1 rounded-pill";
+        }
+
+        // Photo
+        const photoImg = document.getElementById('cardPhoto');
+        const photoPlaceholder = document.getElementById('cardPhotoPlaceholder');
+        if (student.photo_url) {
+            photoImg.src = student.photo_url;
+            photoImg.style.display = 'block';
+            photoPlaceholder.style.display = 'none';
+        } else {
+            photoImg.style.display = 'none';
+            photoPlaceholder.style.display = 'flex';
+            photoPlaceholder.textContent = (student.name || 'S').charAt(0).toUpperCase();
+        }
+
+        // Update HUD Counters
+        if (data.stats) {
+            document.getElementById('hudTotal').textContent = data.stats.total_enrolled;
+            document.getElementById('hudPresent').textContent = data.stats.present_count;
+            document.getElementById('hudLate').textContent = data.stats.late_count;
+            document.getElementById('hudPct').textContent = `${data.stats.attendance_percentage}%`;
+        }
+
+        // Prepend to Recent Scans List if freshly marked
+        if (!data.already_marked) {
+            prependScanStream(student, record);
+        }
+    }
+
+    function renderScanError(errMsg) {
+        playErrorBuzzer();
+        const card = document.getElementById('verifiedCard');
+        card.classList.remove('scan-card-success', 'scan-card-warning', 'scan-card-danger');
+        card.classList.add('scan-card-danger');
+
+        document.getElementById('standbyNotice').style.display = 'block';
+        document.getElementById('studentCardContent').style.display = 'none';
+
+        document.getElementById('standbyNotice').innerHTML = `
+            <div class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center mb-3" style="width: 68px; height: 68px;">
+                <i class="bi bi-x-circle-fill fs-1"></i>
+            </div>
+            <h6 class="fw-bold text-danger">Check-In Denied</h6>
+            <p class="small text-muted mb-0">${errMsg}</p>
+        `;
+    }
+
+    function prependScanStream(student, record) {
+        const list = document.getElementById('recentScansList');
+        const emptyPrompt = document.getElementById('noScansPrompt');
+        if (emptyPrompt) emptyPrompt.remove();
+
+        const item = document.createElement('div');
+        item.className = 'list-group-item d-flex align-items-center justify-content-between p-3 border-light bg-success-subtle bg-opacity-25';
+        item.innerHTML = `
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px; font-size: 14px;">
+                    ${(student.name || 'S').charAt(0).toUpperCase()}
+                </div>
+                <div>
+                    <div class="fw-bold text-dark small">${student.name}</div>
+                    <div class="text-muted" style="font-size: 11px;">
+                        ${student.class_name} &bull; ${student.admission_number}
+                    </div>
+                </div>
+            </div>
+            <div class="text-end">
+                <span class="badge ${record.status === 'PRESENT' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} rounded-pill">
+                    ${record.status_display}
+                </span>
+                <div class="text-muted" style="font-size: 10px; margin-top: 2px;">
+                    ${record.time}
+                </div>
+            </div>
+        `;
+        list.insertBefore(item, list.firstChild);
+
+        // Update counter badge
+        const counter = document.getElementById('streamCounter');
+        if (counter) {
+            const current = parseInt(counter.textContent) || 0;
+            counter.textContent = `${current + 1} logged`;
+        }
+    }
+
+    function handleManualSubmit(e) {
+        e.preventDefault();
+        const input = document.getElementById('barcodeInput');
+        const code = input.value.trim();
+        if (code) {
+            handleScannedCode(code);
+            input.value = '';
+        }
+    }
+
+    function getCsrfToken() {
+        const match = document.cookie.match(/csrftoken=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
+    // Global barcode listener for hardware USB guns
+    let keyBuffer = '';
+    let lastKeyTime = Date.now();
+
+    window.addEventListener('keydown', (e) => {
+        // If typing directly into an input other than barcodeInput, let it pass
+        if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.id !== 'barcodeInput') {
+            return;
+        }
+
+        const currentTime = Date.now();
+        if (currentTime - lastKeyTime > 300) {
+            keyBuffer = '';
+        }
+        lastKeyTime = currentTime;
+
+        if (e.key === 'Enter') {
+            if (keyBuffer.length >= 3) {
+                e.preventDefault();
+                handleScannedCode(keyBuffer);
+                keyBuffer = '';
+            }
+        } else if (e.key.length === 1) {
+            keyBuffer += e.key;
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadCameras();
+        const barcodeInput = document.getElementById('barcodeInput');
+        if (barcodeInput) {
+            barcodeInput.focus();
+        }
+    });
+</script>
+{% endblock %}

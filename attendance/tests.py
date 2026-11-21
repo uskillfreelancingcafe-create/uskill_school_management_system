@@ -170,3 +170,79 @@ class AttendanceViewsTests(TestCase):
         content = res.content.decode('utf-8')
         self.assertIn("Emily Bronte", content)
         self.assertIn("100.0%", content)
+
+    def test_attendance_scanner_view(self):
+        res = self.client.get(reverse('attendance_scanner'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'attendance/attendance_scanner.html')
+        self.assertContains(res, "Attendance Scanner Station")
+        self.assertIn('stats', res.context)
+
+    def test_attendance_scan_api_valid_checkin(self):
+        import json
+        payload = json.dumps({'code': self.student.admission_number, 'status': 'PRESENT'})
+        res = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        self.assertFalse(data['already_marked'])
+        self.assertEqual(data['student']['name'], "Emily Bronte")
+        self.assertEqual(data['record']['status'], 'PRESENT')
+
+        # Check in DB
+        from django.utils import timezone
+        today = timezone.localdate()
+        rec = StudentAttendance.objects.filter(student=self.student, date=today).first()
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec.status, 'PRESENT')
+
+    def test_attendance_scan_api_duplicate_scan(self):
+        import json
+        payload = json.dumps({'code': self.student.admission_number, 'status': 'PRESENT'})
+        # First scan
+        res1 = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res1.status_code, 200)
+        # Duplicate scan
+        res2 = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res2.status_code, 200)
+        data2 = res2.json()
+        self.assertTrue(data2['success'])
+        self.assertTrue(data2['already_marked'])
+        self.assertIn("already marked", data2['message'])
+
+    def test_attendance_scan_api_late_scan(self):
+        import json
+        payload = json.dumps({'code': self.student.admission_number, 'status': 'LATE'})
+        res = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['record']['status'], 'LATE')
+
+    def test_attendance_scan_api_not_found(self):
+        import json
+        payload = json.dumps({'code': 'INVALID-CODE-999'})
+        res = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 404)
+        data = res.json()
+        self.assertFalse(data['success'])
+        self.assertIn("Unrecognized ID", data['error'])
+
+    def test_attendance_scan_api_inactive_student(self):
+        import json
+        self.student.is_active = False
+        self.student.save()
+        payload = json.dumps({'code': self.student.admission_number})
+        res = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 403)
+        data = res.json()
+        self.assertFalse(data['success'])
+        self.assertIn("Inactive Student", data['error'])
+
+    def test_attendance_scan_api_empty_code(self):
+        import json
+        payload = json.dumps({'code': ''})
+        res = self.client.post(reverse('attendance_scan_api'), data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 400)
+        data = res.json()
+        self.assertFalse(data['success'])
