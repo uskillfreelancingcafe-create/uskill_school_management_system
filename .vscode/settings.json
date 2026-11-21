@@ -1,0 +1,9 @@
+{
+    "html.format.wrapLineLength": 0,
+    "files.associations": {
+        "**/templates/**/*.html": "django-html"
+    },
+    "[django-html]": {
+        "editor.formatOnSave": false
+    }
+}

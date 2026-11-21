@@ -1,0 +1,276 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ student.full_name }} - Profile{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'student_list' %}" class="text-muted text-decoration-none small">
+        <i class="bi bi-arrow-left me-1"></i> Back to Student Directory
+    </a>
+</div>
+
+<!-- Header Card -->
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-4">
+                {% if student.photo %}
+                <img src="{{ student.photo.url }}" class="rounded-4 border shadow-sm" width="90" height="90"
+                    style="object-fit: cover;">
+                {% else %}
+                <div class="rounded-4 bg-primary-subtle text-primary d-flex align-items-center justify-content-center shadow-sm"
+                    style="width: 90px; height: 90px;">
+                    <i class="bi bi-person-fill fs-1"></i>
+                </div>
+                {% endif %}
+                <div>
+                    <h3 class="fw-bold m-0 text-dark">{{ student.full_name }}</h3>
+                    <p class="text-muted m-0">
+                        Admission No: <strong class="text-dark">{{ student.admission_number }}</strong>
+                    </p>
+                    {% if current_enrollment %}
+                    <span class="badge bg-primary-subtle text-primary mt-1">
+                        {{ current_enrollment.class_level.name }} ({{ current_enrollment.section.name }}) &bull; Roll:
+                        {{ current_enrollment.roll_number }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Action buttons for Reports -->
+            <div class="d-flex gap-2">
+                <a href="/admin/students/student/{{ student.id }}/change/" class="btn btn-outline-secondary">
+                    <i class="bi bi-pencil me-1"></i> Edit Record
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Bio & Parent Info -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white border-0 pt-3">
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Personal Info
+                </h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush small">
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Date of Birth:</span>
+                        <strong>{{ student.date_of_birth }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Gender:</span>
+                        <strong>{{ student.get_gender_display }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Blood Group:</span>
+                        <strong>{{ student.blood_group|default:"-" }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Religion:</span>
+                        <strong>{{ student.religion|default:"-" }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Date Admitted:</span>
+                        <strong>{{ student.date_of_admission }}</strong>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white border-0 pt-3">
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-people-fill text-primary me-2"></i>Guardian Info</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush small">
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Guardian Name:</span>
+                        <strong>{{ student.parent_name }} ({{ student.parent_relation }})</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Phone:</span>
+                        <strong>{{ student.parent_phone }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Email:</span>
+                        <strong>{{ student.parent_email|default:"-" }}</strong>
+                    </li>
+                    <li class="list-group-item px-0">
+                        <span class="text-muted d-block mb-1">Address:</span>
+                        <span>{{ student.address }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Exam Marks & Fee History Tabs -->
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white border-0 pt-3">
+                <ul class="nav nav-pills card-header-pills" id="profileTab" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#marksTab">
+                            <i class="bi bi-journal-text me-1"></i> Examination Results
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#feesTab">
+                            <i class="bi bi-receipt me-1"></i> Fee Invoices
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#attendanceTab">
+                            <i class="bi bi-calendar-check me-1"></i> Attendance
+                            <span class="badge bg-light text-dark ms-1">{{ attendance_rate }}%</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body tab-content pt-3">
+                <!-- Exam Marks Tab -->
+                <div class="tab-pane fade show active" id="marksTab">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Exam</th>
+                                    <th>Subject</th>
+                                    <th>Full Marks</th>
+                                    <th>Marks Obtained</th>
+                                    <th>Grade</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in marks %}
+                                <tr>
+                                    <td class="fw-semibold">{{ m.exam_subject.exam.name }}</td>
+                                    <td>{{ m.exam_subject.subject.name }}</td>
+                                    <td>{{ m.exam_subject.full_marks }}</td>
+                                    <td><strong>{{ m.marks_obtained }}</strong></td>
+                                    <td><span class="badge bg-primary">{{ m.get_grade }}</span></td>
+                                    <td>
+                                        {% if m.is_passed %}
+                                        <span class="badge bg-success">Passed</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Failed</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <a href="{% url 'report_card' student.id m.exam_subject.exam.id %}"
+                                            class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-file-earmark-text me-1"></i> Report Card
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">No examination marks recorded
+                                        yet.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Fees Tab -->
+                <div class="tab-pane fade" id="feesTab">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Invoice #</th>
+                                    <th>Title</th>
+                                    <th>Total Amount</th>
+                                    <th>Total Paid</th>
+                                    <th>Balance</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for inv in invoices %}
+                                <tr>
+                                    <td><span class="badge bg-light text-dark border">{{ inv.invoice_number }}</span></td>
+                                    <td class="fw-semibold">{{ inv.title }}</td>
+                                    <td>${{ inv.total_amount }}</td>
+                                    <td class="text-success">${{ inv.total_paid }}</td>
+                                    <td class="text-danger fw-bold">${{ inv.balance_due }}</td>
+                                    <td>
+                                        {% if inv.status == 'PAID' %}
+                                        <span class="badge bg-success">Paid</span>
+                                        {% elif inv.status == 'PARTIAL' %}
+                                        <span class="badge bg-warning text-dark">Partial</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Unpaid</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <a href="{% url 'invoice_detail' inv.id %}" class="btn btn-sm btn-outline-primary">
+                                            View / Pay
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="6" class="text-center py-4 text-muted">No fee invoices recorded yet.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Attendance Tab -->
+                <div class="tab-pane fade" id="attendanceTab">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Status</th>
+                                    <th>Note / Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for att in attendance_records %}
+                                <tr>
+                                    <td><strong>{{ att.date }}</strong></td>
+                                    <td>
+                                        {% if att.status == 'PRESENT' %}
+                                        <span class="badge bg-success">Present</span>
+                                        {% elif att.status == 'LATE' %}
+                                        <span class="badge bg-warning text-dark">Late</span>
+                                        {% elif att.status == 'EXCUSED' %}
+                                        <span class="badge bg-info text-dark">Excused</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Absent</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ att.note|default:"-" }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="3" class="text-center py-4 text-muted">
+                                        No attendance records marked yet.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

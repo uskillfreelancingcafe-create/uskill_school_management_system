@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Register Staff Member - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'staff_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Staff Directory
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">Register New Staff Member</h4>
+    </div>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+    <div class="row g-4">
+        <!-- Account Info -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100">
+                <h5 class="fw-bold text-dark mb-3">
+                    <i class="bi bi-shield-lock text-primary me-2"></i>Account & Login Information
+                </h5>
+                <p class="text-muted small mb-4">Creates system login credentials for the employee.</p>
+                {{ user_form|crispy }}
+            </div>
+        </div>
+
+        <!-- Employment Info -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100">
+                <h5 class="fw-bold text-dark mb-3">
+                    <i class="bi bi-briefcase text-primary me-2"></i>Employment & Department Details
+                </h5>
+                <p class="text-muted small mb-4">Designation, department allocation, and remuneration info.</p>
+                {{ profile_form|crispy }}
+            </div>
+        </div>
+
+        <div class="col-12 text-end pt-2">
+            <a href="{% url 'staff_list' %}" class="btn btn-light border px-4 me-2">Cancel</a>
+            <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm">
+                <i class="bi bi-check-circle-fill me-1"></i> Complete Registration
+            </button>
+        </div>
+    </div>
+</form>
+{% endblock %}

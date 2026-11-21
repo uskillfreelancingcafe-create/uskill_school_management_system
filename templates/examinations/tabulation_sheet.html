@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Tabulation Sheet - EduManage{% endblock %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, .navbar, .sidebar, .btn, .no-print, footer, form {
+            display: none !important;
+        }
+        body {
+            background-color: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .container, .container-fluid {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+        .card {
+            border: none !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 no-print">
+    <div>
+        <h4 class="fw-bold m-0 text-dark">Class Tabulation Sheet</h4>
+        <p class="text-muted small m-0">Master result sheet and class-wide academic performance</p>
+    </div>
+    <div class="d-flex gap-2">
+        {% if student_rows %}
+        <a href="{% url 'export_tabulation_csv' %}?exam={{ exam.id }}&class_level={{ class_level.id }}&section={{ section.id }}"
+            class="btn btn-outline-success fw-semibold shadow-sm">
+            <i class="bi bi-download me-1"></i> Export CSV
+        </a>
+        <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
+            <i class="bi bi-printer me-1"></i> Print Tabulation Sheet
+        </button>
+        {% endif %}
+        <a href="{% url 'exam_list' %}" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Exams
+        </a>
+    </div>
+</div>
+
+<!-- Filter Selection Form -->
+<div class="card border-0 shadow-sm rounded-3 mb-4 no-print">
+    <div class="card-body p-4">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                {{ form.exam|as_crispy_field }}
+            </div>
+            <div class="col-md-3">
+                {{ form.class_level|as_crispy_field }}
+            </div>
+            <div class="col-md-3">
+                {{ form.section|as_crispy_field }}
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                    <i class="bi bi-search me-1"></i> View Results
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if exam and class_level and section %}
+<!-- Summary Statistics -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Total Students</small>
+            <h3 class="fw-bold text-dark m-0">{{ stats.total_students }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Passed</small>
+            <h3 class="fw-bold text-success m-0">{{ stats.passed_count }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Failed</small>
+            <h3 class="fw-bold text-danger m-0">{{ stats.failed_count }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Pass Rate</small>
+            <h3 class="fw-bold text-primary m-0">{{ stats.pass_rate }}%</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Master Tabulation Table Card -->
+<div class="card border-0 shadow-sm rounded-3 bg-white">
+    <div class="card-header bg-white border-0 pt-4 px-4 pb-2">
+        <div class="text-center pb-2">
+            <h4 class="fw-bold text-dark m-0">EduManage School System</h4>
+            <h6 class="text-primary fw-semibold mt-1">{{ exam.name }} &bull; Master Tabulation Sheet</h6>
+            <p class="text-muted small m-0">
+                Class: <strong>{{ class_level.name }}</strong> |
+                Section: <strong>{{ section.name }}</strong> |
+                Session: <strong>{{ exam.session.name }}</strong>
+            </p>
+        </div>
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 70px;">Roll</th>
+                        <th class="text-start ps-3" style="min-width: 180px;">Student Name</th>
+                        <th style="width: 140px;">Admission No</th>
+                        {% for es in exam_subjects %}
+                        <th style="min-width: 120px;">
+                            {{ es.subject.name }}
+                            <small class="d-block text-muted">({{ es.full_marks|floatformat:0 }})</small>
+                        </th>
+                        {% endfor %}
+                        <th style="width: 90px;">Total</th>
+                        <th style="width: 80px;">%</th>
+                        <th style="width: 80px;">GPA</th>
+                        <th style="width: 90px;">Grade</th>
+                        <th style="width: 100px;">Status</th>
+                        <th class="no-print" style="width: 130px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in student_rows %}
+                    <tr>
+                        <td><span class="badge bg-secondary">{{ row.enrollment.roll_number }}</span></td>
+                        <td class="text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
+                        {% for sm in row.sub_marks %}
+                        <td>
+                            <strong>{{ sm.score }}</strong>
+                            {% if sm.grade != '-' and sm.grade != 'Abs' %}
+                            <small class="badge bg-light text-primary border ms-1">{{ sm.grade }}</small>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="fw-bold text-primary">{{ row.total_obtained|floatformat:1 }}</td>
+                        <td>{{ row.percentage }}%</td>
+                        <td class="fw-semibold text-success">{{ row.gpa }}</td>
+                        <td><span class="badge bg-primary">{{ row.overall_grade }}</span></td>
+                        <td>
+                            {% if row.is_passed %}
+                            <span class="badge bg-success">Passed</span>
+                            {% else %}
+                            <span class="badge bg-danger">Failed</span>
+                            {% endif %}
+                        </td>
+                        <td class="no-print">
+                            <a href="{% url 'report_card' row.student.id exam.id %}"
+                                class="btn btn-sm btn-outline-primary"
+                                target="_blank">
+                                <i class="bi bi-file-earmark-text me-1"></i> Report Card
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="{{ exam_subjects|length|add:7 }}" class="text-center py-4 text-muted">
+                            No students enrolled in this section.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

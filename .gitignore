@@ -1,0 +1,25 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Database & Media
+db.sqlite3
+db.sqlite3-journal
+media/
+
+# Logs & Temporary files
+*.log
+*.pot
+.DS_Store
+*.swp
+*.swo
+
+# Editor settings (preserve .vscode/settings.json for Django template formatting rule)
+.vscode/*
+!.vscode/settings.json

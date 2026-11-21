@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Staff Payroll - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'invoice_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Invoices
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">Staff Payroll Management</h4>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newSalaryModal">
+            <i class="bi bi-plus-circle me-1"></i> New Salary Voucher
+        </button>
+    </div>
+</div>
+
+<!-- Payroll Metric Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Total Disbursed Payroll</small>
+            <h3 class="fw-bold text-success m-0">${{ total_payroll|floatformat:2 }}</h3>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Pending Salary Vouchers</small>
+            <h3 class="fw-bold text-warning m-0">${{ pending_payroll|floatformat:2 }}</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Salaries Table -->
+<div class="card border-0 shadow-sm rounded-3 bg-white">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Employee</th>
+                        <th>Period</th>
+                        <th>Basic</th>
+                        <th>Allowances</th>
+                        <th>Deductions</th>
+                        <th>Net Salary</th>
+                        <th>Payment Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in salaries %}
+                    <tr>
+                        <td class="ps-4">
+                            <strong class="text-dark d-block">
+                                {{ s.staff.user.get_full_name|default:s.staff.user.username }}
+                            </strong>
+                            <small class="text-muted font-monospace">{{ s.staff.employee_id }}</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                {{ s.get_month_display }} {{ s.year }}
+                            </span>
+                        </td>
+                        <td>${{ s.basic_salary }}</td>
+                        <td class="text-success">+${{ s.allowances }}</td>
+                        <td class="text-danger">-${{ s.deductions }}</td>
+                        <td>
+                            <strong class="text-primary fs-6">${{ s.net_salary }}</strong>
+                        </td>
+                        <td><small class="text-muted">{{ s.payment_date|default:"Unscheduled" }}</small></td>
+                        <td>
+                            {% if s.status == 'PAID' %}
+                            <span class="badge bg-success-subtle text-success">Paid</span>
+                            {% else %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis">Pending</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="bi bi-wallet-fill fs-1 d-block mb-2"></i>
+                            No salary payment vouchers issued yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: New Salary Voucher -->
+<div class="modal fade" id="newSalaryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Issue Staff Salary Voucher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <div class="modal-body py-4">
+                    {{ form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Save Voucher</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

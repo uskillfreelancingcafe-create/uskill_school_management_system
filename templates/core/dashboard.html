@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold m-0 text-dark">Dashboard</h3>
+        <p class="text-muted small m-0">Welcome back, {{ user.get_full_name|default:user.username }}!</p>
+    </div>
+</div>
+
+<!-- Stat Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">TOTAL STUDENTS</span>
+                    <h3 class="fw-bold text-primary m-0 mt-1">{{ total_students }}</h3>
+                </div>
+                <div class="bg-primary-subtle text-primary p-3 rounded-3">
+                    <i class="bi bi-people-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">TOTAL STAFF</span>
+                    <h3 class="fw-bold text-success m-0 mt-1">{{ total_staff }}</h3>
+                </div>
+                <div class="bg-success-subtle text-success p-3 rounded-3">
+                    <i class="bi bi-person-badge-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">TOTAL CLASSES</span>
+                    <h3 class="fw-bold text-info m-0 mt-1">{{ total_classes }}</h3>
+                </div>
+                <div class="bg-info-subtle text-info p-3 rounded-3">
+                    <i class="bi bi-book-half fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 p-3 bg-white">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">TOTAL INVOICED FEES</span>
+                    <h3 class="fw-bold text-warning m-0 mt-1">${{ total_invoiced }}</h3>
+                </div>
+                <div class="bg-warning-subtle text-warning p-3 rounded-3">
+                    <i class="bi bi-cash-stack fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Financial Summary & Recent Students -->
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white border-0 pt-3 px-3">
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-wallet2 text-primary me-2"></i>Financial Quick Glance
+                </h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span><i class="bi bi-arrow-up-circle-fill text-success me-2"></i>Total Miscellaneous
+                            Income</span>
+                        <strong class="text-success">${{ total_income }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span><i class="bi bi-arrow-down-circle-fill text-danger me-2"></i>Total Expenses
+                            Recorded</span>
+                        <strong class="text-danger">${{ total_expenses }}</strong>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white border-0 pt-3 px-3">
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Recently
+                    Admitted Students</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Admission No</th>
+                                <th>Name</th>
+                                <th>Parent Phone</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in recent_students %}
+                            <tr>
+                                <td><span class="badge bg-light text-dark border">{{ student.admission_number }}</span>
+                                </td>
+                                <td class="fw-semibold">{{ student.full_name }}</td>
+                                <td>{{ student.parent_phone }}</td>
+                                <td>
+                                    {% if student.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Inactive</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">No students admitted yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

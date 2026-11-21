@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}School Management System{% endblock %}</title>
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <style>
+        body {
+            min-height: 100vh;
+            background-color: #f8f9fa;
+        }
+
+        .sidebar {
+            width: 260px;
+            min-height: 100vh;
+            background: #1e293b;
+            color: #fff;
+            transition: all 0.3s;
+        }
+
+        .sidebar .nav-link {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            padding: 0.75rem 1.25rem;
+            border-radius: 6px;
+            margin: 2px 10px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            color: #fff;
+            background: #334155;
+        }
+
+        .sidebar .nav-link i {
+            font-size: 1.15rem;
+        }
+
+        .sidebar-heading {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #64748b;
+            padding: 1rem 1.25rem 0.25rem;
+        }
+
+        .main-content {
+            flex-grow: 1;
+            overflow-y: auto;
+            min-height: 100vh;
+        }
+
+        .navbar-custom {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+
+    <div class="d-flex">
+        <!-- Sidebar -->
+        {% if user.is_authenticated %}
+        <nav class="sidebar d-none d-md-block shadow-sm">
+            <div class="p-3 text-center border-bottom border-secondary">
+                <h5 class="m-0 fw-bold text-white text-truncate px-2">
+                    <i class="bi bi-mortarboard-fill text-primary me-2"></i>{{ school.school_name }}
+                </h5>
+                <small class="text-secondary">{{ school.school_motto|default:"School Management" }}</small>
+            </div>
+
+            <div class="py-3">
+                {% if user.is_student or user.is_parent %}
+                <!-- Student / Parent Navigation -->
+                <div class="sidebar-heading">Student Portal</div>
+                <a href="{% url 'student_portal' %}" class="nav-link">
+                    <i class="bi bi-mortarboard-fill"></i> My Dashboard
+                </a>
+                <a href="{% url 'student_portal' %}#tabResults" class="nav-link">
+                    <i class="bi bi-award-fill"></i> Exam Marksheets
+                </a>
+                <a href="{% url 'student_portal' %}#tabAttendance" class="nav-link">
+                    <i class="bi bi-calendar-check-fill"></i> My Attendance
+                </a>
+                <a href="{% url 'student_portal' %}#tabFees" class="nav-link">
+                    <i class="bi bi-receipt"></i> Fee Invoices
+                </a>
+                {% else %}
+                <!-- Staff / Admin Navigation -->
+                <a href="{% url 'dashboard' %}" class="nav-link">
+                    <i class="bi bi-speedometer2"></i> Executive Dashboard
+                </a>
+
+                {% if user.is_school_admin or user.is_teacher %}
+                <div class="sidebar-heading">Academic & Students</div>
+                <a href="{% url 'student_list' %}" class="nav-link">
+                    <i class="bi bi-people-fill"></i> Students & Admission
+                </a>
+                <a href="{% url 'class_list' %}" class="nav-link">
+                    <i class="bi bi-mortarboard-fill"></i> Classes & Sections
+                </a>
+                <a href="{% url 'subject_list' %}" class="nav-link">
+                    <i class="bi bi-journal-bookmark-fill"></i> Subjects Catalog
+                </a>
+                <a href="{% url 'subject_assignment_list' %}" class="nav-link">
+                    <i class="bi bi-person-video3"></i> Teacher Assignments
+                </a>
+                {% if user.is_school_admin %}
+                <a href="{% url 'staff_list' %}" class="nav-link">
+                    <i class="bi bi-person-badge-fill"></i> Staff Directory
+                </a>
+                {% endif %}
+
+                <div class="sidebar-heading">Attendance</div>
+                <a href="{% url 'student_attendance' %}" class="nav-link">
+                    <i class="bi bi-calendar-check-fill"></i> Student Attendance
+                </a>
+                <a href="{% url 'student_attendance_report' %}" class="nav-link">
+                    <i class="bi bi-bar-chart-line-fill"></i> Attendance Analytics
+                </a>
+                {% if user.is_school_admin %}
+                <a href="{% url 'staff_attendance' %}" class="nav-link">
+                    <i class="bi bi-person-check-fill"></i> Staff Attendance
+                </a>
+                {% endif %}
+
+                <div class="sidebar-heading">Examinations</div>
+                <a href="{% url 'exam_list' %}" class="nav-link">
+                    <i class="bi bi-journal-check"></i> Exams List
+                </a>
+                <a href="{% url 'marks_entry' %}" class="nav-link">
+                    <i class="bi bi-pencil-square"></i> Marks Entry
+                </a>
+                <a href="{% url 'tabulation_sheet' %}" class="nav-link">
+                    <i class="bi bi-file-earmark-spreadsheet"></i> Tabulation Sheet
+                </a>
+                {% endif %}
+
+                {% if user.is_school_admin or user.is_accountant %}
+                <div class="sidebar-heading">Accounts & Finance</div>
+                <a href="{% url 'invoice_list' %}" class="nav-link">
+                    <i class="bi bi-receipt"></i> Fee Collection & Invoices
+                </a>
+                <a href="{% url 'cashflow_list' %}" class="nav-link">
+                    <i class="bi bi-graph-up-arrow"></i> Cashflow & Expenses
+                </a>
+                <a href="{% url 'payroll_list' %}" class="nav-link">
+                    <i class="bi bi-wallet2"></i> Staff Salaries & Payroll
+                </a>
+                {% endif %}
+
+                {% if user.is_school_admin %}
+                <div class="sidebar-heading">System & Settings</div>
+                <a href="{% url 'school_settings' %}" class="nav-link">
+                    <i class="bi bi-sliders"></i> School Settings
+                </a>
+                <a href="{% url 'student_portal' %}" class="nav-link">
+                    <i class="bi bi-eye"></i> Student Portal Preview
+                </a>
+                <a href="/admin/" class="nav-link">
+                    <i class="bi bi-gear-fill"></i> Django Admin Panel
+                </a>
+                {% endif %}
+                {% endif %}
+            </div>
+        </nav>
+        {% endif %}
+
+        <!-- Main Wrapper -->
+        <div class="main-content d-flex flex-column">
+            <!-- Top Navbar -->
+            {% if user.is_authenticated %}
+            <nav class="navbar navbar-expand-lg navbar-custom px-4 py-2 sticky-top shadow-sm">
+                <div class="container-fluid p-0">
+                    <span class="navbar-brand text-muted fs-6">
+                        <i class="bi bi-calendar3 me-1"></i> Academic Session: <strong>{{ active_session.name|default:"2026-2027" }}</strong>
+                    </span>
+
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="badge bg-primary px-3 py-2 rounded-pill">{{ user.get_role_display }}</span>
+                        <div class="dropdown">
+                            <button class="btn btn-light dropdown-toggle d-flex align-items-center gap-2 border"
+                                type="button" data-bs-toggle="dropdown">
+                                <i class="bi bi-person-circle fs-5"></i>
+                                <span>{{ user.username }}</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow">
+                                <li><a class="dropdown-item" href="/admin/password_change/"><i
+                                            class="bi bi-key me-2"></i>Change Password</a></li>
+                                <li>
+                                    <hr class="dropdown-divider">
+                                </li>
+                                <li>
+                                    <form method="post" action="{% url 'logout' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item text-danger"><i
+                                                class="bi bi-box-arrow-right me-2"></i>Logout</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+            {% endif %}
+
+            <!-- Content Area -->
+            <main class="p-4 flex-grow-1">
+                {% if messages %}
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
+                {% endif %}
+
+                {% block content %}
+                {% endblock %}
+            </main>
+
+            <footer class="text-center py-3 text-muted border-top bg-white small">
+                &copy; 2026 {{ school.school_name }} &bull; School Management System
+            </footer>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 Bundle JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>

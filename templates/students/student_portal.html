@@ -1,0 +1,236 @@
+{% extends 'base.html' %}
+
+{% block title %}Student Portal - {{ student.full_name }}{% endblock %}
+
+{% block content %}
+<!-- Student Welcome Banner -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                style="width: 70px; height: 70px; font-size: 1.75rem;">
+                {{ student.first_name|first|upper }}
+            </div>
+            <div>
+                <h3 class="fw-bold text-dark m-0">{{ student.full_name }}</h3>
+                <p class="text-muted m-0">
+                    <span class="badge bg-light text-dark border me-1">{{ student.admission_number }}</span>
+                    {% if current_enrollment %}
+                    &bull; {{ current_enrollment.class_level.name }} - Section {{ current_enrollment.section.name }}
+                    (Roll: #{{ current_enrollment.roll_number }})
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        <div>
+            <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+                <i class="bi bi-mortarboard-fill me-1"></i> Student Portal
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- Student Overview Metric Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Attendance Rate</small>
+            <h3 class="fw-bold {% if attendance_rate >= 80 %}text-success{% elif attendance_rate >= 60 %}text-warning{% else %}text-danger{% endif %} m-0">
+                {{ attendance_rate }}%
+            </h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Exams Appeared</small>
+            <h3 class="fw-bold text-primary m-0">{{ marks|length }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Total Fees Invoiced</small>
+            <h3 class="fw-bold text-dark m-0">${{ total_invoiced }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Balance Due</small>
+            <h3 class="fw-bold {% if total_due > 0 %}text-danger{% else %}text-success{% endif %} m-0">
+                ${{ total_due }}
+            </h3>
+        </div>
+    </div>
+</div>
+
+<!-- Portal Nav Tabs -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-header bg-white border-0 pt-3 px-4">
+        <ul class="nav nav-pills card-header-pills" id="portalTab" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabResults">
+                    <i class="bi bi-award me-1"></i> Examination Results
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAttendance">
+                    <i class="bi bi-calendar-check me-1"></i> Attendance Log
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabFees">
+                    <i class="bi bi-receipt me-1"></i> Fee Invoices
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card-body tab-content p-4">
+        <!-- Tab 1: Examination Results -->
+        <div class="tab-pane fade show active" id="tabResults">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Examination</th>
+                            <th>Subject</th>
+                            <th>Full Marks</th>
+                            <th>Marks Obtained</th>
+                            <th>Grade</th>
+                            <th>Status</th>
+                            <th class="text-end pe-3">Official Marksheet</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in marks %}
+                        <tr>
+                            <td class="fw-semibold text-dark">{{ m.exam_subject.exam.name }}</td>
+                            <td>{{ m.exam_subject.subject.name }}</td>
+                            <td>{{ m.exam_subject.full_marks }}</td>
+                            <td><strong>{{ m.marks_obtained }}</strong></td>
+                            <td><span class="badge bg-primary">{{ m.get_grade }}</span></td>
+                            <td>
+                                {% if m.is_passed %}
+                                <span class="badge bg-success">Passed</span>
+                                {% else %}
+                                <span class="badge bg-danger">Failed</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-3">
+                                <a href="{% url 'report_card' student.id m.exam_subject.exam.id %}"
+                                    class="btn btn-sm btn-outline-primary" target="_blank">
+                                    <i class="bi bi-file-earmark-text me-1"></i> View Report Card
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                No examination results recorded yet.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tab 2: Attendance Log -->
+        <div class="tab-pane fade" id="tabAttendance">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Date</th>
+                            <th>Attendance Status</th>
+                            <th>Teacher Remark / Note</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for att in attendance_records %}
+                        <tr>
+                            <td class="ps-3"><strong>{{ att.date }}</strong></td>
+                            <td>
+                                {% if att.status == 'PRESENT' %}
+                                <span class="badge bg-success">Present</span>
+                                {% elif att.status == 'LATE' %}
+                                <span class="badge bg-warning text-dark">Late</span>
+                                {% elif att.status == 'EXCUSED' %}
+                                <span class="badge bg-info text-dark">Excused</span>
+                                {% else %}
+                                <span class="badge bg-danger">Absent</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ att.note|default:"-" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="3" class="text-center py-4 text-muted">
+                                No attendance records logged yet.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tab 3: Fee Invoices -->
+        <div class="tab-pane fade" id="tabFees">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Description</th>
+                            <th>Due Date</th>
+                            <th>Total Amount</th>
+                            <th>Paid Amount</th>
+                            <th>Balance Due</th>
+                            <th>Status</th>
+                            <th class="text-end pe-3">Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for inv in invoices %}
+                        <tr>
+                            <td><span class="badge bg-light text-dark border font-monospace">{{ inv.invoice_number }}</span></td>
+                            <td class="fw-semibold text-dark">{{ inv.title }}</td>
+                            <td><small class="text-muted">{{ inv.due_date }}</small></td>
+                            <td><strong>${{ inv.total_amount }}</strong></td>
+                            <td class="text-success">${{ inv.total_paid }}</td>
+                            <td>
+                                {% if inv.balance_due > 0 %}
+                                <strong class="text-danger">${{ inv.balance_due }}</strong>
+                                {% else %}
+                                <span class="text-muted">$0.00</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if inv.status == 'PAID' %}
+                                <span class="badge bg-success">Paid</span>
+                                {% elif inv.status == 'PARTIAL' %}
+                                <span class="badge bg-warning text-dark">Partial</span>
+                                {% else %}
+                                <span class="badge bg-danger">Unpaid</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-3">
+                                <a href="{% url 'invoice_detail' inv.id %}" class="btn btn-sm btn-outline-primary" target="_blank">
+                                    <i class="bi bi-receipt me-1"></i> View Receipt
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center py-4 text-muted">
+                                No fee invoices issued.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+from django.db import models
+from django.conf import settings
+from core.models import AcademicSession
+from academics.models import ClassLevel, Section
+
+class Student(models.Model):
+    GENDER_CHOICES = [
+        ('M', 'Male'),
+        ('F', 'Female'),
+        ('O', 'Other'),
+    ]
+
+    BLOOD_GROUPS = [
+        ('A+', 'A+'), ('A-', 'A-'),
+        ('B+', 'B+'), ('B-', 'B-'),
+        ('O+', 'O+'), ('O-', 'O-'),
+        ('AB+', 'AB+'), ('AB-', 'AB-'),
+    ]
+
+    # Optional login account for the student
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='student_profile'
+    )
+    admission_number = models.CharField(max_length=50, unique=True, help_text="e.g. ADM-2026-0001")
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
+    date_of_birth = models.DateField()
+    blood_group = models.CharField(max_length=5, choices=BLOOD_GROUPS, blank=True, null=True)
+    religion = models.CharField(max_length=50, blank=True, null=True)
+    photo = models.ImageField(upload_to='students/', blank=True, null=True)
+    date_of_admission = models.DateField(auto_now_add=True)
+    
+    # Guardian / Parent Info
+    parent_name = models.CharField(max_length=150)
+    parent_phone = models.CharField(max_length=25)
+    parent_email = models.EmailField(blank=True, null=True)
+    parent_relation = models.CharField(max_length=50, default="Father", help_text="Father / Mother / Guardian")
+    address = models.TextField()
+
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.first_name} {self.last_name} ({self.admission_number})"
+
+    @property
+    def full_name(self):
+        return f"{self.first_name} {self.last_name}"
+
+
+class StudentEnrollment(models.Model):
+    """
+    Tracks which Class, Section, and Roll Number a student holds in a given Academic Session.
+    This preserves academic history across promotions.
+    """
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='enrollments')
+    session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name='student_enrollments')
+    class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE, related_name='enrolled_students')
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name='enrolled_students')
+    roll_number = models.PositiveIntegerField(help_text="Roll number for this session & section")
+
+    class Meta:
+        # A student can only be enrolled once per academic session
+        unique_together = ('student', 'session')
+        # Roll numbers must be unique within a section for a given session
+        # unique_together = (('student', 'session'), ('session', 'section', 'roll_number'))
+        ordering = ['class_level', 'section', 'roll_number']
+
+    def __str__(self):
+        return f"{self.student.full_name} | {self.class_level.name}-{self.section.name} (Roll: {self.roll_number})"

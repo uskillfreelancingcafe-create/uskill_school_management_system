@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Classes & Sections - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold m-0 text-dark">Classes & Sections</h4>
+        <p class="text-muted small m-0">Manage grade levels, classrooms, and section capacities</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#addClassModal">
+            <i class="bi bi-plus-circle me-1"></i> New Class
+        </button>
+        <button type="button" class="btn btn-outline-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+            <i class="bi bi-grid-3x3-gap me-1"></i> Add Section
+        </button>
+    </div>
+</div>
+
+<div class="row g-4">
+    {% for item in class_data %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold text-dark m-0">{{ item.class_level.name }}</h5>
+                    <small class="text-muted">Order: #{{ item.class_level.numeric_order }}</small>
+                </div>
+                <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+                    <i class="bi bi-person-fill me-1"></i> {{ item.student_count }} Students
+                </span>
+            </div>
+
+            <div class="card-body px-4 py-2">
+                <!-- Sections -->
+                <div class="mb-3">
+                    <small class="text-muted text-uppercase fw-bold d-block mb-2">Sections</small>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% for sec in item.sections %}
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            Section {{ sec.name }}
+                            <small class="text-muted ms-1">(Cap: {{ sec.capacity }})</small>
+                        </span>
+                        {% empty %}
+                        <small class="text-muted fst-italic">No sections created yet.</small>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Assigned Subjects -->
+                <div>
+                    <small class="text-muted text-uppercase fw-bold d-block mb-2">Assigned Subjects</small>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for cs in item.subjects %}
+                        <span class="badge bg-secondary-subtle text-secondary">
+                            {{ cs.subject.name }}
+                        </span>
+                        {% empty %}
+                        <small class="text-muted fst-italic">No subjects mapped yet.</small>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-footer bg-white border-0 pb-4 px-4 pt-2">
+                <a href="{% url 'student_list' %}?class_level={{ item.class_level.id }}"
+                    class="btn btn-sm btn-outline-dark w-100 fw-semibold">
+                    <i class="bi bi-people me-1"></i> View Students in {{ item.class_level.name }}
+                </a>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12 text-center py-5">
+        <div class="text-muted">
+            <i class="bi bi-mortarboard fs-1 d-block mb-2"></i>
+            <h5>No Classes Found</h5>
+            <p class="small">Click the <strong>New Class</strong> button above to register your first class level.</p>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modal: Add Class -->
+<div class="modal fade" id="addClassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Create New Class Level</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_class">
+                <div class="modal-body py-4">
+                    {{ class_form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Save Class</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Section -->
+<div class="modal fade" id="addSectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Add Section to Class</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_section">
+                <div class="modal-body py-4">
+                    {{ section_form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Add Section</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

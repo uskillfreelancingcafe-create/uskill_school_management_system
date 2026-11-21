@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Cashflow & Expenses - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'invoice_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Invoices
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">School Cashflow & Expenses</h4>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#addIncomeModal">
+            <i class="bi bi-plus-circle me-1"></i> Record Income
+        </button>
+        <button type="button" class="btn btn-danger fw-semibold" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
+            <i class="bi bi-dash-circle me-1"></i> Record Expense
+        </button>
+    </div>
+</div>
+
+<!-- Cashflow Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Total Other Income</small>
+            <h3 class="fw-bold text-success m-0">${{ total_income|floatformat:2 }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Total Operational Expenses</small>
+            <h3 class="fw-bold text-danger m-0">${{ total_expense|floatformat:2 }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold">Net Operational Surplus</small>
+            <h3 class="fw-bold {% if net_cashflow >= 0 %}text-primary{% else %}text-danger{% endif %} m-0">
+                ${{ net_cashflow|floatformat:2 }}
+            </h3>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Income Records Column -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-3 bg-white h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-success m-0">
+                    <i class="bi bi-arrow-down-left-circle me-1"></i> Recent Incomes
+                </h5>
+                <span class="badge bg-success-subtle text-success">{{ incomes|length }} Entries</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Date</th>
+                                <th>Source / Title</th>
+                                <th>Category</th>
+                                <th class="text-end pe-3">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for inc in incomes %}
+                            <tr>
+                                <td class="ps-3"><small class="text-muted">{{ inc.date }}</small></td>
+                                <td>
+                                    <strong class="text-dark d-block">{{ inc.title }}</strong>
+                                    {% if inc.receipt_reference %}
+                                    <small class="text-muted font-monospace">Ref: {{ inc.receipt_reference }}</small>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-light text-dark border">{{ inc.category.name|default:"General" }}</span></td>
+                                <td class="text-end pe-3 fw-bold text-success">+${{ inc.amount }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">No external income records found.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Expense Records Column -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-3 bg-white h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-danger m-0">
+                    <i class="bi bi-arrow-up-right-circle me-1"></i> Recent Expenses
+                </h5>
+                <span class="badge bg-danger-subtle text-danger">{{ expenses|length }} Entries</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Date</th>
+                                <th>Title / Paid To</th>
+                                <th>Category</th>
+                                <th class="text-end pe-3">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for exp in expenses %}
+                            <tr>
+                                <td class="ps-3"><small class="text-muted">{{ exp.date }}</small></td>
+                                <td>
+                                    <strong class="text-dark d-block">{{ exp.title }}</strong>
+                                    {% if exp.paid_to %}
+                                    <small class="text-muted">Paid to: {{ exp.paid_to }}</small>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-light text-dark border">{{ exp.category.name|default:"General" }}</span></td>
+                                <td class="text-end pe-3 fw-bold text-danger">-${{ exp.amount }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">No expense records found.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Income -->
+<div class="modal fade" id="addIncomeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-success">Record Income</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_income">
+                <div class="modal-body py-4">
+                    {{ income_form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success fw-semibold">Save Income</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Expense -->
+<div class="modal fade" id="addExpenseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-danger">Record Operational Expense</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_expense">
+                <div class="modal-body py-4">
+                    {{ expense_form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger fw-semibold">Save Expense</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

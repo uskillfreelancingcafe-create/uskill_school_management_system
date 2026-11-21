@@ -1,0 +1,180 @@
+{% extends 'base.html' %}
+
+{% block title %}Staff Profile - {{ staff.user.get_full_name|default:staff.user.username }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'staff_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Staff Directory
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">Staff Member Profile</h4>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/admin/staff/staffprofile/{{ staff.id }}/change/" class="btn btn-outline-dark fw-semibold">
+            <i class="bi bi-pencil me-1"></i> Edit Profile
+        </a>
+    </div>
+</div>
+
+<!-- Header Profile Card -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                style="width: 70px; height: 70px; font-size: 1.75rem;">
+                {{ staff.user.first_name|first|default:staff.user.username|first|upper }}
+            </div>
+            <div>
+                <h3 class="fw-bold text-dark m-0">{{ staff.user.get_full_name|default:staff.user.username }}</h3>
+                <p class="text-muted m-0">
+                    <span class="badge bg-light text-dark border me-1">{{ staff.employee_id }}</span>
+                    &bull; {{ staff.designation.title|default:"Staff" }} ({{ staff.department.name|default:"General" }})
+                </p>
+            </div>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-secondary-subtle text-secondary fs-6 px-3 py-2">
+                {{ staff.user.get_role_display }}
+            </span>
+            {% if staff.is_active %}
+            <span class="badge bg-success-subtle text-success fs-6 px-3 py-2">Active Staff</span>
+            {% else %}
+            <span class="badge bg-secondary fs-6 px-3 py-2">Inactive</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Personal & Employment Details -->
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100">
+            <h5 class="fw-bold text-dark mb-3"><i class="bi bi-person-lines-fill text-primary me-2"></i>Employment Info</h5>
+            
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Department</span>
+                    <strong>{{ staff.department.name|default:"-" }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Designation</span>
+                    <strong>{{ staff.designation.title|default:"-" }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Date of Joining</span>
+                    <strong>{{ staff.date_of_joining }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Basic Monthly Salary</span>
+                    <strong class="text-primary">${{ staff.basic_salary }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Highest Qualification</span>
+                    <strong>{{ staff.qualification|default:"-" }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Email</span>
+                    <span>{{ staff.user.email|default:"-" }}</span>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Phone Number</span>
+                    <span>{{ staff.user.phone_number|default:"-" }}</span>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Emergency Contact</span>
+                    <span>{{ staff.emergency_contact|default:"-" }}</span>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Right Column: Teaching Assignments & Payroll -->
+    <div class="col-lg-7">
+        <!-- Teaching Schedule (if teacher) -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark m-0">
+                    <i class="bi bi-journal-check text-primary me-2"></i>Assigned Teaching Schedule
+                </h5>
+                <a href="{% url 'subject_assignment_list' %}" class="btn btn-sm btn-outline-primary">
+                    Manage Assignments
+                </a>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Class Level</th>
+                            <th>Section</th>
+                            <th>Subject</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for asg in assigned_subjects %}
+                        <tr>
+                            <td class="fw-semibold">{{ asg.class_level.name }}</td>
+                            <td>
+                                {% if asg.section %}
+                                Section {{ asg.section.name }}
+                                {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary">All Sections</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <strong>{{ asg.subject.name }}</strong>
+                                <small class="text-muted font-monospace ms-1">({{ asg.subject.code }})</small>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="3" class="text-center py-4 text-muted">
+                                No classroom teaching assignments recorded.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Salary History -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+            <h5 class="fw-bold text-dark mb-3">
+                <i class="bi bi-wallet2 text-success me-2"></i>Recent Salary Disbursements
+            </h5>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Period</th>
+                            <th>Net Paid</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sal in salary_history %}
+                        <tr>
+                            <td><strong>{{ sal.month }} / {{ sal.year }}</strong></td>
+                            <td class="text-success fw-bold">${{ sal.net_salary }}</td>
+                            <td>{{ sal.payment_date|default:"-" }}</td>
+                            <td>
+                                <span class="badge bg-success-subtle text-success">{{ sal.status }}</span>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center py-3 text-muted">
+                                No salary disbursement history found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

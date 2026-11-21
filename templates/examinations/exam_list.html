@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block title %}Examinations - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold m-0 text-dark">Examinations</h3>
+        <p class="text-muted small m-0">Manage exam sessions, schedules, and result publication</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'marks_entry' %}" class="btn btn-primary">
+            <i class="bi bi-pencil-square me-1"></i> Enter Student Marks
+        </a>
+        <a href="/admin/examinations/exam/add/" class="btn btn-outline-dark">
+            <i class="bi bi-plus-circle me-1"></i> Create Exam
+        </a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Exam Name</th>
+                        <th>Session</th>
+                        <th>Term</th>
+                        <th>Timeline</th>
+                        <th>Status</th>
+                        <th class="text-end pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for exam in exams %}
+                    <tr>
+                        <td class="ps-3">
+                            <strong class="text-dark">{{ exam.name }}</strong>
+                        </td>
+                        <td>{{ exam.session.name }}</td>
+                        <td>{{ exam.term.name|default:"-" }}</td>
+                        <td><small class="text-muted">{{ exam.start_date }} &rarr; {{ exam.end_date }}</small></td>
+                        <td>
+                            {% if exam.is_published %}
+                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Published</span>
+                            {% else %}
+                            <span class="badge bg-secondary"><i class="bi bi-hourglass-split me-1"></i>Draft</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-3">
+                            <a href="{% url 'toggle_publish_exam' exam.id %}"
+                                class="btn btn-sm {% if exam.is_published %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                                {% if exam.is_published %}Unpublish{% else %}Publish Results{% endif %}
+                            </a>
+                            <a href="{% url 'marks_entry' %}?exam={{ exam.id }}"
+                                class="btn btn-sm btn-outline-primary ms-1">
+                                <i class="bi bi-pencil"></i> Marks
+                            </a>
+                            <a href="{% url 'tabulation_sheet' %}?exam={{ exam.id }}"
+                                class="btn btn-sm btn-outline-info ms-1">
+                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Results
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">No exams configured yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
