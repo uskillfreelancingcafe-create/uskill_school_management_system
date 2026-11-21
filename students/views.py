@@ -587,19 +587,19 @@ def download_admission_template_csv(request):
         'address'
     ])
     writer.writerow([
-        '1', 'ADM-2026-Class6-001', 'Rahim', 'Chowdhury',
+        '1', '20266001', 'Rahim', 'Chowdhury',
         'Male', '2012-03-15', 'B+', 'Islam',
         'Abdul Chowdhury', '+8801712345678', 'abdul@example.com', 'Father',
         'House 12, Road 5, Dhanmondi, Dhaka'
     ])
     writer.writerow([
-        '2', 'ADM-2026-Class6-002', 'Nusrat', 'Jahan',
+        '2', '20266002', 'Nusrat', 'Jahan',
         'Female', '2012-07-22', 'O+', 'Islam',
         'Farhana Begum', '+8801812345679', 'farhana@example.com', 'Mother',
         'Plot 44, Block C, Mirpur, Dhaka'
     ])
     writer.writerow([
-        '3', 'ADM-2026-Class6-003', 'Ajoy', 'Kumar',
+        '3', '20266003', 'Ajoy', 'Kumar',
         'Male', '2012-09-10', 'A+', 'Hinduism',
         'Bikash Kumar', '+8801912345680', 'bikash@example.com', 'Father',
         'Station Road, Chattogram'
@@ -642,13 +642,17 @@ def api_next_admission_number(request):
         class_name=class_name
     )
 
-    clean_grade = ""
-    if class_level:
-        clean_grade = re.sub(r'[^a-zA-Z0-9]', '', class_level.name)
-    elif class_name:
-        clean_grade = re.sub(r'[^a-zA-Z0-9]', '', class_name)
+    raw_class = class_name
+    if not raw_class and class_level and getattr(class_level, 'name', None):
+        raw_class = class_level.name
+    raw_class = str(raw_class or '')
+
+    m_grade = re.search(r'\d+', raw_class)
+    if m_grade:
+        grade_code = m_grade.group(0)
     else:
-        clean_grade = "General"
+        clean = re.sub(r'[^a-zA-Z0-9]', '', raw_class)
+        grade_code = clean if clean else "0"
 
     y = year
     if not y:
@@ -660,7 +664,7 @@ def api_next_admission_number(request):
         else:
             y = datetime.now().year
 
-    prefix = f"ADM-{y}-{clean_grade}-"
+    prefix = f"{y}{grade_code}"
 
     # Query enrollments for count and roll sequencing
     enrollments_qs = StudentEnrollment.objects.filter(student__is_active=True).select_related('student', 'section', 'class_level')
@@ -692,7 +696,7 @@ def api_next_admission_number(request):
         'admission_number': adm_no,
         'prefix': prefix,
         'year': y,
-        'grade': clean_grade,
+        'grade': grade_code,
         'class_name': class_level.name if class_level else '',
         'section_name': section.name if section else '',
         'count': count,

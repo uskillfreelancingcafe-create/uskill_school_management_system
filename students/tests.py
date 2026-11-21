@@ -383,9 +383,9 @@ class StudentViewsTests(TestCase):
         from students.utils import generate_next_admission_number
         # Base check for Grade 8
         adm1 = generate_next_admission_number(class_level=self.class_level, session=self.session)
-        self.assertEqual(adm1, "ADM-2026-Grade8-001")
+        self.assertEqual(adm1, "20268001")
 
-        # Create student with ADM-2026-Grade8-001
+        # Create student with 20268001
         Student.objects.create(
             admission_number=adm1,
             first_name="First",
@@ -397,11 +397,11 @@ class StudentViewsTests(TestCase):
             address="Address"
         )
         adm2 = generate_next_admission_number(class_level=self.class_level, session=self.session)
-        self.assertEqual(adm2, "ADM-2026-Grade8-002")
+        self.assertEqual(adm2, "20268002")
 
         # With in-batch tracking
         adm3 = generate_next_admission_number(class_level=self.class_level, session=self.session, existing_in_batch=[adm2])
-        self.assertEqual(adm3, "ADM-2026-Grade8-003")
+        self.assertEqual(adm3, "20268003")
 
     def test_api_next_admission_number(self):
         self.client.force_login(self.admin)
@@ -410,8 +410,8 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("admission_number", data)
-        self.assertTrue(data['admission_number'].startswith("ADM-2026-Grade8-"))
-        self.assertEqual(data['prefix'], "ADM-2026-Grade8-")
+        self.assertTrue(data['admission_number'].startswith("20268"))
+        self.assertEqual(data['prefix'], "20268")
 
     def test_student_admission_auto_generates_admission_number(self):
         self.client.force_login(self.admin)
@@ -436,8 +436,8 @@ class StudentViewsTests(TestCase):
 
         new_student = Student.objects.filter(first_name='Charles', last_name='Dickens').first()
         self.assertIsNotNone(new_student)
-        self.assertTrue(new_student.admission_number.startswith('ADM-2026-Grade8-'))
-        self.assertEqual(new_student.admission_number, 'ADM-2026-Grade8-001')
+        self.assertTrue(new_student.admission_number.startswith('20268'))
+        self.assertEqual(new_student.admission_number, '20268001')
 
     def test_bulk_student_admission_auto_generates_admission_numbers(self):
         self.client.force_login(self.admin)
@@ -467,8 +467,9 @@ class StudentViewsTests(TestCase):
         s2 = Student.objects.filter(first_name='StudentTwo').first()
         self.assertIsNotNone(s1)
         self.assertIsNotNone(s2)
-        self.assertTrue(s1.admission_number.startswith('ADM-2026-Grade8-'))
-        self.assertTrue(s2.admission_number.startswith('ADM-2026-Grade8-'))
+        self.assertTrue(s1.admission_number.startswith('20268'))
+        self.assertTrue(s2.admission_number.startswith('20268'))
+        self.assertNotEqual(s1.admission_number, s2.admission_number)
         self.assertNotEqual(s1.admission_number, s2.admission_number)
 
     def test_api_class_enrollment_status_counting(self):

@@ -177,9 +177,9 @@
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <div class="d-flex align-items-center gap-2">
                             <label class="small fw-semibold text-muted text-nowrap">Admission Prefix:</label>
-                            <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 200px;" value="" placeholder="ADM-2026-Class6-">
-                            <button type="button" id="btnAutoAdm" class="btn btn-outline-secondary btn-sm" title="Re-generate sequential admission numbers like ADM-Year-Gradename-001">
-                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos (001...)
+                            <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 140px;" value="" placeholder="20268">
+                            <button type="button" id="btnAutoAdm" class="btn btn-outline-secondary btn-sm" title="Re-generate sequential admission numbers like Year-Grade+001 (e.g. 20268001)">
+                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos (20268001...)
                             </button>
                             <button type="button" id="btnAutoRoll" class="btn btn-outline-secondary btn-sm" title="Re-sequence roll numbers from starting roll">
                                 <i class="bi bi-sort-numeric-down me-1"></i> Auto-Sequence Rolls
@@ -463,16 +463,17 @@
     }
 
     function getCleanGradeName() {
-        if (!classSelect || classSelect.selectedIndex < 0) return 'General';
+        if (!classSelect || classSelect.selectedIndex < 0) return '0';
         const opt = classSelect.options[classSelect.selectedIndex];
-        if (!opt) return 'General';
-        return opt.text.replace(/[^a-zA-Z0-9]/g, '') || 'General';
+        if (!opt) return '0';
+        const m = opt.text.match(/\d+/);
+        return m ? m[0] : (opt.text.replace(/[^a-zA-Z0-9]/g, '') || '0');
     }
 
     function computeAdmissionPrefix() {
         const year = getSelectedYear();
         const grade = getCleanGradeName();
-        return `ADM-${year}-${grade}-`;
+        return `${year}${grade}`;
     }
 
     function updateAdmissionPrefix(syncRows = false) {

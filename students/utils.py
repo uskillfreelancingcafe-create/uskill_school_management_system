@@ -5,8 +5,11 @@ from datetime import datetime
 def generate_next_admission_number(class_level=None, session=None, year=None, class_name=None, existing_in_batch=None, offset=0):
     """
     Generates an auto-incremented admission number in the format:
-    ADM-Year-Gradename-001, 002, ...
-    e.g. ADM-2026-Class6-001 or ADM-2026-Grade10-001
+    YearGrade001, 002, ...
+    e.g. 20268001, 20268002, 202610001
+    - Year: 4 digits (e.g. 2026)
+    - Grade: grade digit/number (e.g. 8 for Class 8 / Grade 8, 10 for Class 10)
+    - Sequence: 3-digit zero-padded sequence (001, 002, ...)
 
     :param class_level: ClassLevel instance (optional)
     :param session: AcademicSession instance (optional)
@@ -28,17 +31,21 @@ def generate_next_admission_number(class_level=None, session=None, year=None, cl
         else:
             year = datetime.now().year
 
-    # 2. Determine Gradename
-    if not class_name:
-        if class_level and getattr(class_level, 'name', None):
-            class_name = class_level.name
-        else:
-            class_name = "General"
+    # 2. Determine Grade code
+    raw_class = class_name
+    if not raw_class and class_level and getattr(class_level, 'name', None):
+        raw_class = class_level.name
+    raw_class = str(raw_class or '')
 
-    # Sanitize Gradename: strip spaces, non-alphanumeric (e.g. "Class 6" -> "Class6", "Grade 10" -> "Grade10")
-    clean_grade = re.sub(r'[^a-zA-Z0-9]', '', str(class_name)) or "General"
+    # Extract digits from class name (e.g. "Grade 8" -> "8", "Class 10" -> "10")
+    m_grade = re.search(r'\d+', raw_class)
+    if m_grade:
+        grade_code = m_grade.group(0)
+    else:
+        clean = re.sub(r'[^a-zA-Z0-9]', '', raw_class)
+        grade_code = clean if clean else "0"
 
-    prefix = f"ADM-{year}-{clean_grade}-"
+    prefix = f"{year}{grade_code}"
 
     # 3. Find highest existing numeric suffix with this prefix in DB
     existing_admissions = Student.objects.filter(

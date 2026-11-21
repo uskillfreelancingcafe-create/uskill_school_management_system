@@ -43,9 +43,9 @@ class StudentAdmissionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['admission_number'].required = False
-        self.fields['admission_number'].help_text = "Leave blank to auto-generate (e.g. ADM-Year-Gradename-001) or enter manually."
+        self.fields['admission_number'].help_text = "Leave blank to auto-generate (e.g. 20268001) or enter manually."
         self.fields['admission_number'].widget.attrs.update({
-            'placeholder': 'Auto-generated e.g. ADM-2026-Class6-001',
+            'placeholder': 'Auto-generated e.g. 20268001',
             'id': 'id_admission_number'
         })
         self.fields['date_of_birth'].required = False
@@ -121,7 +121,7 @@ class StudentEditForm(forms.ModelForm):
         self.current_enrollment = current_enrollment
         super().__init__(*args, **kwargs)
 
-        self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. ADM-2026-Class8-001)."
+        self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. 20268001)."
         self.fields['is_active'].label = "Active Student Status"
         self.fields['is_active'].help_text = "Check if this student is currently active in the school."
         self.fields['date_of_birth'].required = False
