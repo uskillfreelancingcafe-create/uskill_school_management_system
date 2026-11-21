@@ -239,6 +239,33 @@ class ExaminationViewsTests(TestCase):
         self.assertEqual(json_res['marks_obtained'], 80.0)
         self.assertEqual(json_res['grade'], 'A+')
 
+    def test_quick_mark_entry_single_ajax_save_absent(self):
+        post_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        ajax_data = {
+            'action': 'save_single',
+            'ajax': '1',
+            'roll_number': 1,
+            'is_absent': 'true',
+            'cq_marks': '',
+            'mcq_marks': '',
+            'practical_marks': '',
+        }
+        res = self.client.post(post_url, data=ajax_data, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 200)
+        json_res = res.json()
+        self.assertTrue(json_res['success'])
+        self.assertTrue(json_res['is_absent'])
+        self.assertEqual(json_res['grade'], 'Absent')
+
+    def test_marks_entry_template_absent_navigation_and_selection(self):
+        get_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        res = self.client.get(get_url)
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode('utf-8')
+        self.assertIn('focusAndSelect', content)
+        self.assertIn('attachSelectOnFocus', content)
+        self.assertIn('cell-absent', content)
+
     def test_quick_mark_entry_max_marks_validation(self):
         self.exam_subject.has_cq = True
         self.exam_subject.cq_full_marks = 50.00

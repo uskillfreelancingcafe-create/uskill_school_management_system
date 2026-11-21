@@ -604,6 +604,58 @@
         const hudSuccessAlert = document.getElementById('hudSuccessAlert');
         const btnSaveHud = document.getElementById('btnSaveHud');
 
+        // Helper to focus an input and select all text if existing data is present
+        function focusAndSelect(input) {
+            if (!input) return;
+            input.focus();
+            if (input.value !== undefined && input.value !== '') {
+                try {
+                    input.select();
+                } catch (e) {}
+                setTimeout(() => {
+                    try {
+                        input.select();
+                    } catch (e) {}
+                }, 0);
+            }
+        }
+
+        // Helper to ensure text remains highlighted even after mouseup on click
+        function attachSelectOnFocus(input) {
+            if (!input) return;
+            input.addEventListener('focus', function () {
+                if (this.value !== undefined && this.value !== '') {
+                    this.dataset.justFocused = 'true';
+                    try {
+                        this.select();
+                    } catch (e) {}
+                    setTimeout(() => {
+                        try {
+                            this.select();
+                        } catch (e) {}
+                    }, 0);
+                }
+            });
+
+            input.addEventListener('mouseup', function (e) {
+                if (this.dataset.justFocused === 'true') {
+                    this.dataset.justFocused = 'false';
+                    try {
+                        this.select();
+                    } catch (err) {}
+                }
+            });
+
+            input.addEventListener('blur', function () {
+                this.dataset.justFocused = 'false';
+            });
+        }
+
+        // Attach select-on-focus to HUD inputs
+        [hudRollInput, hudCqInput, hudMcqInput, hudPracticalInput].forEach(inp => {
+            if (inp) attachSelectOnFocus(inp);
+        });
+
         // Look up student by roll
         function updateHudStudent() {
             if (!hudRollInput) return null;
@@ -621,9 +673,18 @@
                     const pracVal = row.querySelector('.cell-practical')?.value || '';
                     const absVal = row.querySelector('.cell-absent')?.checked || false;
 
-                    if (hudCqInput) hudCqInput.value = cqVal;
-                    if (hudMcqInput) hudMcqInput.value = mcqVal;
-                    if (hudPracticalInput) hudPracticalInput.value = pracVal;
+                    if (hudCqInput) {
+                        hudCqInput.value = cqVal;
+                        hudCqInput.disabled = absVal;
+                    }
+                    if (hudMcqInput) {
+                        hudMcqInput.value = mcqVal;
+                        hudMcqInput.disabled = absVal;
+                    }
+                    if (hudPracticalInput) {
+                        hudPracticalInput.value = pracVal;
+                        hudPracticalInput.disabled = absVal;
+                    }
                     if (hudAbsentCheck) hudAbsentCheck.checked = absVal;
                 }
                 updateHudPreview();
@@ -664,9 +725,9 @@
                     e.preventDefault();
                     const s = updateHudStudent();
                     if (s) {
-                        if (hudCqInput) hudCqInput.focus();
-                        else if (hudMcqInput) hudMcqInput.focus();
-                        else if (hudPracticalInput) hudPracticalInput.focus();
+                        if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
+                        else if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
+                        else if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
                         else btnSaveHud.focus();
                     }
                 }
@@ -689,6 +750,22 @@
                     }
                 });
                 updateHudPreview();
+
+                if (isAbs) {
+                    saveHudEntry();
+                }
+            });
+
+            hudAbsentCheck.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!hudAbsentCheck.checked) {
+                        hudAbsentCheck.checked = true;
+                        hudAbsentCheck.dispatchEvent(new Event('change'));
+                    } else {
+                        saveHudEntry();
+                    }
+                }
             });
         }
 
@@ -697,8 +774,8 @@
             hudCqInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    if (hudMcqInput) hudMcqInput.focus();
-                    else if (hudPracticalInput) hudPracticalInput.focus();
+                    if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
+                    else if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
                     else saveHudEntry();
                 }
             });
@@ -708,7 +785,7 @@
             hudMcqInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    if (hudPracticalInput) hudPracticalInput.focus();
+                    if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
                     else saveHudEntry();
                 }
             });
@@ -733,7 +810,7 @@
             const student = studentsData[roll];
             if (!student) {
                 alert(`Please enter a valid roll number.`);
-                hudRollInput.focus();
+                focusAndSelect(hudRollInput);
                 return;
             }
 
@@ -780,9 +857,10 @@
                     if (data.next_roll) {
                         hudRollInput.value = data.next_roll;
                         updateHudStudent();
-                        if (hudCqInput) hudCqInput.focus();
-                        else if (hudMcqInput) hudMcqInput.focus();
-                        else hudRollInput.focus();
+                        if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
+                        else if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
+                        else if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
+                        else focusAndSelect(hudRollInput);
                     } else {
                         hudRollInput.value = '';
                         hudStudentName.value = 'End of roll list';
@@ -818,9 +896,18 @@
             const gradeCell = row.querySelector('.cell-grade');
             const statusCell = row.querySelector('.cell-status');
 
-            if (cqInp) cqInp.value = data.is_absent ? '' : (data.cq_marks || 0);
-            if (mcqInp) mcqInp.value = data.is_absent ? '' : (data.mcq_marks || 0);
-            if (pracInp) pracInp.value = data.is_absent ? '' : (data.practical_marks || 0);
+            if (cqInp) {
+                cqInp.value = data.is_absent ? '' : (data.cq_marks !== null && data.cq_marks !== undefined ? data.cq_marks : '');
+                cqInp.disabled = data.is_absent;
+            }
+            if (mcqInp) {
+                mcqInp.value = data.is_absent ? '' : (data.mcq_marks !== null && data.mcq_marks !== undefined ? data.mcq_marks : '');
+                mcqInp.disabled = data.is_absent;
+            }
+            if (pracInp) {
+                pracInp.value = data.is_absent ? '' : (data.practical_marks !== null && data.practical_marks !== undefined ? data.practical_marks : '');
+                pracInp.disabled = data.is_absent;
+            }
             if (absInp) absInp.checked = data.is_absent;
 
             if (data.is_absent) {
@@ -848,6 +935,8 @@
         const gridInputs = Array.from(document.querySelectorAll('#marksGridTable input.grid-cell'));
 
         gridInputs.forEach((input, index) => {
+            attachSelectOnFocus(input);
+
             // Live calculation on change
             input.addEventListener('input', () => {
                 const row = input.closest('tr');
@@ -859,36 +948,54 @@
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     if (e.shiftKey) {
-                        // Move backward
-                        if (index > 0) gridInputs[index - 1].focus();
+                        // Move backward to previous enabled input (skipping absent students)
+                        let prevIdx = index - 1;
+                        while (prevIdx >= 0 && gridInputs[prevIdx].disabled) {
+                            prevIdx--;
+                        }
+                        if (prevIdx >= 0) {
+                            focusAndSelect(gridInputs[prevIdx]);
+                        }
                     } else {
-                        // Move forward to next input
-                        if (index < gridInputs.length - 1) {
-                            gridInputs[index + 1].focus();
+                        // Move forward to next enabled input (skipping absent students)
+                        let nextIdx = index + 1;
+                        while (nextIdx < gridInputs.length && gridInputs[nextIdx].disabled) {
+                            nextIdx++;
+                        }
+                        if (nextIdx < gridInputs.length) {
+                            focusAndSelect(gridInputs[nextIdx]);
                         } else {
                             // Last input: focus save button
                             document.getElementById('btnSaveAllBottom')?.focus();
                         }
                     }
                 } else if (e.key === 'ArrowDown') {
-                    // Jump down one row for the same column
+                    // Jump down to the same column in the next non-absent row
                     e.preventDefault();
                     const currentType = input.dataset.type;
                     const row = input.closest('tr');
-                    const nextRow = row.nextElementSibling;
-                    if (nextRow) {
+                    let nextRow = row.nextElementSibling;
+                    while (nextRow) {
                         const target = nextRow.querySelector(`.cell-${currentType}`);
-                        if (target) target.focus();
+                        if (target && !target.disabled) {
+                            focusAndSelect(target);
+                            break;
+                        }
+                        nextRow = nextRow.nextElementSibling;
                     }
                 } else if (e.key === 'ArrowUp') {
-                    // Jump up one row for the same column
+                    // Jump up to the same column in the previous non-absent row
                     e.preventDefault();
                     const currentType = input.dataset.type;
                     const row = input.closest('tr');
-                    const prevRow = row.previousElementSibling;
-                    if (prevRow) {
+                    let prevRow = row.previousElementSibling;
+                    while (prevRow) {
                         const target = prevRow.querySelector(`.cell-${currentType}`);
-                        if (target) target.focus();
+                        if (target && !target.disabled) {
+                            focusAndSelect(target);
+                            break;
+                        }
+                        prevRow = prevRow.previousElementSibling;
                     }
                 }
             });
@@ -904,6 +1011,58 @@
                     if (isAbs) inp.value = '';
                 });
                 recalcGridRow(row);
+
+                const roll = row.dataset.roll;
+                if (roll && studentsData[roll]) {
+                    studentsData[roll].is_absent = isAbs;
+                    if (isAbs) {
+                        studentsData[roll].cq = null;
+                        studentsData[roll].mcq = null;
+                        studentsData[roll].practical = null;
+                    }
+                }
+                if (hudRollInput && hudRollInput.value === roll) {
+                    updateHudStudent();
+                }
+
+                if (isAbs) {
+                    // Skip this roll and navigate to the next roll's first available mark input
+                    let nextRow = row.nextElementSibling;
+                    let targetInput = null;
+                    while (nextRow) {
+                        const nextAbs = nextRow.querySelector('.cell-absent');
+                        if (!nextAbs || !nextAbs.checked) {
+                            const firstInput = nextRow.querySelector('.grid-cell:not([disabled])');
+                            if (firstInput) {
+                                targetInput = firstInput;
+                                break;
+                            }
+                        }
+                        nextRow = nextRow.nextElementSibling;
+                    }
+
+                    if (targetInput) {
+                        focusAndSelect(targetInput);
+                    } else {
+                        // End of table reached
+                        document.getElementById('btnSaveAllBottom')?.focus();
+                    }
+                } else {
+                    // If unchecked, focus this row's first input
+                    const firstInput = row.querySelector('.grid-cell');
+                    if (firstInput) {
+                        focusAndSelect(firstInput);
+                    }
+                }
+            });
+
+            // Allow pressing Enter on the Absent checkbox to toggle and advance
+            chk.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    chk.checked = !chk.checked;
+                    chk.dispatchEvent(new Event('change'));
+                }
             });
         });
 
