@@ -147,3 +147,39 @@ class CoreViewsTests(TestCase):
         self.assertEqual(res_act.status_code, 200)
         ses.refresh_from_db()
         self.assertTrue(ses.is_current)
+
+    def test_reset_school_aborts_without_correct_keyword(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'reset_school',
+            'confirm_text': 'NOPE',
+            'new_school_name': 'Hogwarts',
+        }
+        res = self.client.post(reverse('school_settings'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Confirmation keyword did not match RESET")
+        # Verify student not deleted
+        self.assertTrue(Student.objects.filter(id=self.student.id).exists())
+
+    def test_reset_school_successful_execution(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'reset_school',
+            'confirm_text': 'RESET',
+            'new_school_name': 'Sunflower International School',
+        }
+        res = self.client.post(reverse('school_settings'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "School reset complete")
+        self.assertContains(res, "Sunflower International School")
+
+        # Verify school setting updated
+        setting = SchoolSetting.objects.first()
+        self.assertEqual(setting.school_name, 'Sunflower International School')
+
+        # Verify students wiped
+        self.assertEqual(Student.objects.count(), 0)
+
+        # Verify admin user remains
+        self.assertTrue(User.objects.filter(id=self.admin.id).exists())
+
