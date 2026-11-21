@@ -240,3 +240,32 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "Attendance QR Code")
         self.assertIn('qr_svg', res.context)
+
+    def test_student_list_session_filter(self):
+        # Create second session and enroll student in higher grade
+        session2 = AcademicSession.objects.create(
+            name="2027-2028",
+            start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31),
+            is_current=False
+        )
+        grade9 = ClassLevel.objects.create(name="Grade 9", numeric_order=9)
+        sec_a = Section.objects.create(class_level=grade9, name="A")
+        StudentEnrollment.objects.create(
+            student=self.student,
+            session=session2,
+            class_level=grade9,
+            section=sec_a,
+            roll_number=1
+        )
+
+        # Default query shows current session (Grade 8)
+        res_def = self.client.get(reverse('student_list'))
+        self.assertEqual(res_def.status_code, 200)
+        self.assertContains(res_def, "Grade 8")
+
+        # Explicit filter by session 2 shows Grade 9
+        res_s2 = self.client.get(reverse('student_list'), {'session': session2.id})
+        self.assertEqual(res_s2.status_code, 200)
+        self.assertContains(res_s2, "Grade 9")
+        self.assertContains(res_s2, "2027-2028")

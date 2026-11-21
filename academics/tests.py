@@ -249,10 +249,15 @@ class AcademicsViewsTests(TestCase):
             f'action_{student.id}': 'PROMOTE',
             f'section_{student.id}': sec10.id,
             f'roll_{student.id}': '2',
+            'make_target_current': 'on',
         }
         res_post = self.client.post(post_url, data=post_data, follow=True)
         self.assertEqual(res_post.status_code, 200)
         self.assertContains(res_post, "Academic Transition Executed")
+
+        # Verify target session is now active current
+        s2.refresh_from_db()
+        self.assertTrue(s2.is_current)
 
         # Verify enrollments: historical s1 enrollment preserved, s2 target enrollment created
         self.assertEqual(StudentEnrollment.objects.filter(student=student).count(), 2)

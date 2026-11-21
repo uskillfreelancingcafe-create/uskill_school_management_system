@@ -195,11 +195,18 @@ def student_promotion(request):
                         enr.student.save()
                         graduated_count += 1
 
-            messages.success(
-                request,
+                make_target_current = request.POST.get('make_target_current') == 'on'
+                if make_target_current:
+                    to_session.is_current = True
+                    to_session.save()
+
+            msg = (
                 f"Academic Transition Executed: {promoted_count} students promoted to {to_class.name}, "
                 f"{retained_count} retained in {from_class.name}, {graduated_count} marked graduated."
             )
+            if make_target_current:
+                msg += f" (Session {to_session.name} is now the active current session)."
+            messages.success(request, msg)
             existing_targets = {
                 e.student_id: e for e in StudentEnrollment.objects.filter(
                     session=to_session,

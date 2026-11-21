@@ -17,13 +17,21 @@ from finance.models import FeeInvoice
 def student_list(request):
     query = request.GET.get('q', '')
     class_filter = request.GET.get('class_level', '')
+    session_filter = request.GET.get('session', '')
+
+    sessions = AcademicSession.objects.all().order_by('-start_date')
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+
+    selected_session = None
+    if session_filter and session_filter.isdigit():
+        selected_session = AcademicSession.objects.filter(id=int(session_filter)).first()
+    elif not session_filter and current_session:
+        selected_session = current_session
 
     enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
 
-    # Filter by current session by default if available
-    current_session = AcademicSession.objects.filter(is_current=True).first()
-    if current_session:
-        enrollments = enrollments.filter(session=current_session)
+    if selected_session:
+        enrollments = enrollments.filter(session=selected_session)
 
     selected_class_id = None
     if class_filter and class_filter.isdigit():
@@ -40,14 +48,17 @@ def student_list(request):
         )
 
     classes = ClassLevel.objects.all()
-    # Mark which class is selected in Python (no template operator needed!)
     for cl in classes:
         cl.is_selected = (cl.id == selected_class_id)
 
     context = {
         'enrollments': enrollments,
         'classes': classes,
+        'sessions': sessions,
+        'selected_session': selected_session,
+        'current_session': current_session,
         'query': query,
+        'class_filter': class_filter,
     }
     return render(request, 'students/student_list.html', context)
 
@@ -84,14 +95,47 @@ def student_admission(request):
 @login_required
 def student_detail(request, student_id):
     student = get_object_or_404(Student, id=student_id)
-    enrollments = student.enrollments.select_related('session', 'class_level', 'section')
-    current_enrollment = enrollments.filter(session__is_current=True).first() or enrollments.first()
+    enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
+
+    # Latest enrollment (most recent academic year)
+    latest_enrollment = enrollments.first()
+
+    # Active academic session enrollment (if any)
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+    active_session_enrollment = enrollments.filter(session=current_session).first() if current_session else None
+
+    # Primary enrollment to display: prefer active session if enrolled, otherwise latest
+    current_enrollment = active_session_enrollment or latest_enrollment
 
     # Fee history
     invoices = student.invoices.all().order_by('-due_date')
-    
-    # Exam marks history
-    marks = StudentMark.objects.filter(student=student).select_related('exam_subject__exam', 'exam_subject__subject')
+
+    # Exam marks history grouped by Examination event
+    marks = StudentMark.objects.filter(student=student).select_related(
+        'exam_subject__exam', 'exam_subject__subject'
+    ).order_by('exam_subject__exam__start_date', 'exam_subject__subject__name')
+
+    exam_groups = {}
+    for m in marks:
+        exam = m.exam_subject.exam
+        if exam not in exam_groups:
+            exam_groups[exam] = []
+        exam_groups[exam].append(m)
+
+    exams_data = []
+    for exam, exam_marks in exam_groups.items():
+        total_obt = sum(m.marks_obtained for m in exam_marks if not m.is_absent)
+        total_max = sum(m.exam_subject.full_marks for m in exam_marks)
+        pct = round((float(total_obt) / float(total_max) * 100), 2) if total_max > 0 else 0.0
+        all_pass = all(m.is_passed for m in exam_marks)
+        exams_data.append({
+            'exam': exam,
+            'marks': exam_marks,
+            'total_obtained': total_obt,
+            'total_full': total_max,
+            'percentage': pct,
+            'all_passed': all_pass,
+        })
 
     # Attendance history
     all_attendance = student.attendance_records.all()
@@ -105,9 +149,12 @@ def student_detail(request, student_id):
     context = {
         'student': student,
         'enrollments': enrollments,
+        'latest_enrollment': latest_enrollment,
+        'active_session_enrollment': active_session_enrollment,
         'current_enrollment': current_enrollment,
         'invoices': invoices,
         'marks': marks,
+        'exams_data': exams_data,
         'attendance_records': attendance_records,
         'attendance_rate': attendance_rate,
         'qr_svg': qr_svg,

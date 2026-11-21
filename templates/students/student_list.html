@@ -27,28 +27,44 @@
 <!-- Search & Filters -->
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-3">
-        <form method="get" class="row g-2">
-            <div class="col-md-5">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4">
                 <div class="input-group">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
-                    <input type="text" name="q" class="form-control border-start-0"
-                        placeholder="Search by name or admission no..." value="{{ query }}">
+                    <input type="text" name="q" class="form-control border-start-0" placeholder="Search by name or admission no..." value="{{ query }}">
                 </div>
             </div>
-            <div class="col-md-4">
-                <select name="class_level" class="form-select">
+            <div class="col-md-3">
+                <select name="session" class="form-select" onchange="this.form.submit()">
+                    {% for sess in sessions %}
+                    <option value="{{ sess.id }}" {% if selected_session and selected_session.id == sess.id %}selected{% endif %}>
+                        Session: {{ sess.name }} {% if sess.is_current %}(Current){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="class_level" class="form-select" onchange="this.form.submit()">
                     <option value="">All Classes</option>
                     {% for cl in classes %}
                     <option value="{{ cl.id }}" {% if cl.is_selected %}selected{% endif %}>{{ cl.name }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-3 d-flex gap-2">
+            <div class="col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-dark w-100">Filter</button>
-                <a href="{% url 'student_list' %}" class="btn btn-light border">Reset</a>
+                <a href="{% url 'student_list' %}" class="btn btn-light border" title="Reset Filters"><i class="bi bi-arrow-counterclockwise"></i></a>
             </div>
         </form>
     </div>
+</div>
+
+<div class="d-flex align-items-center justify-content-between mb-3 px-1">
+    <span class="small text-muted">
+        Academic Session: <strong>{{ selected_session.name }}</strong>
+        {% if selected_session and selected_session.is_current %}<span class="badge bg-success-subtle text-success ms-1">Active Current</span>{% elif selected_session %}<span class="badge bg-secondary-subtle text-secondary ms-1">Session Target</span>{% endif %}
+        &bull; <strong>{{ enrollments|length }}</strong> student{{ enrollments|length|pluralize }} enrolled
+    </span>
 </div>
 
 <!-- Table Card -->

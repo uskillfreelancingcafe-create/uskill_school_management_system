@@ -188,9 +188,19 @@
 
             <!-- Sticky / Footer Execution Button -->
             <div class="card-footer bg-light p-4 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
-                <div class="small text-muted">
-                    <i class="bi bi-info-circle me-1"></i>
-                    Executing transition will create new enrollments in <strong>{{ to_session.name }}</strong> while preserving all historical enrollment records in <strong>{{ from_session.name }}</strong>.
+                <div class="d-flex flex-column gap-1">
+                    <div class="small text-muted">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Creates new enrollments in <strong>{{ to_session.name }}</strong> while preserving historical records in <strong>{{ from_session.name }}</strong>.
+                    </div>
+                    {% if not to_session.is_current %}
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" name="make_target_current" id="makeTargetCurrent">
+                        <label class="form-check-label small fw-semibold text-dark" for="makeTargetCurrent">
+                            Set <strong>{{ to_session.name }}</strong> as the active current academic session for the school
+                        </label>
+                    </div>
+                    {% endif %}
                 </div>
                 <button type="submit" class="btn btn-success fw-bold px-4 py-2 shadow-sm"
                     onclick="return confirm('Are you sure you want to execute this batch promotion transition?');">
