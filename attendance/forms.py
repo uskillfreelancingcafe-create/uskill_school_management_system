@@ -27,6 +27,24 @@ class StudentAttendanceFilterForm(forms.Form):
     )
 
 
+class StudentAttendanceReportFilterForm(forms.Form):
+    session = forms.ModelChoiceField(
+        queryset=AcademicSession.objects.all(),
+        empty_label="Select Session",
+        required=True
+    )
+    class_level = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.all(),
+        empty_label="Select Class",
+        required=True
+    )
+    section = forms.ModelChoiceField(
+        queryset=Section.objects.all(),
+        empty_label="Select Section",
+        required=True
+    )
+
+
 class StaffAttendanceFilterForm(forms.Form):
     date = forms.DateField(
         initial=timezone.now().date,

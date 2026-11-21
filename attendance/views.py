@@ -6,7 +6,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 from .models import StudentAttendance, StaffAttendance
-from .forms import StudentAttendanceFilterForm, StaffAttendanceFilterForm
+from .forms import StudentAttendanceFilterForm, StudentAttendanceReportFilterForm, StaffAttendanceFilterForm
 from students.models import StudentEnrollment
 from staff.models import StaffProfile
 from academics.models import ClassLevel, Section
@@ -89,7 +89,7 @@ def student_attendance(request):
 
 @login_required
 def student_attendance_report(request):
-    form = StudentAttendanceFilterForm(request.GET or None)
+    form = StudentAttendanceReportFilterForm(request.GET or None)
     summary_rows = []
     class_level = None
     section = None

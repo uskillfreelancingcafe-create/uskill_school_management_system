@@ -1,3 +1,212 @@
-from django.test import TestCase
+from datetime import date
+from django.test import TestCase, Client
+from django.urls import reverse
+from django.contrib.auth import get_user_model
+from core.models import AcademicSession
+from academics.models import ClassLevel, Section, Subject
+from students.models import Student, StudentEnrollment
+from examinations.models import GradeScale, Exam, ExamSubject, StudentMark
 
-# Create your tests here.
+User = get_user_model()
+
+class ExaminationModelTests(TestCase):
+    def setUp(self):
+        # Setup grade scales
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=69.99, grade_point=3.00, remark='Good')
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00, remark='Fail')
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+        self.subject = Subject.objects.create(name="Mathematics", code="MTH10")
+        self.exam = Exam.objects.create(
+            name="Annual Exam 2026",
+            session=self.session,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 15)
+        )
+        self.exam_subject = ExamSubject.objects.create(
+            exam=self.exam,
+            class_level=self.class_level,
+            subject=self.subject,
+            full_marks=100.00,
+            pass_marks=50.00
+        )
+        self.student = Student.objects.create(
+            admission_number="ADM-EXAM-01",
+            first_name="Isaac",
+            last_name="Newton",
+            gender="M",
+            date_of_birth=date(2010, 1, 4),
+            parent_name="Isaac Newton Sr",
+            parent_phone="555-1643",
+            address="Woolsthorpe Manor"
+        )
+
+    def test_student_mark_passing_grade_and_point(self):
+        mark = StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=88.50
+        )
+        self.assertEqual(mark.percentage, 88.50)
+        self.assertTrue(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'A+')
+        self.assertEqual(float(mark.get_grade_point()), 5.00)
+
+    def test_student_mark_failing_grade(self):
+        mark = StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=42.00
+        )
+        self.assertEqual(mark.percentage, 42.00)
+        self.assertFalse(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'F')
+        self.assertEqual(float(mark.get_grade_point()), 0.00)
+
+    def test_student_mark_absent(self):
+        mark = StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=0.00,
+            is_absent=True
+        )
+        self.assertFalse(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'Absent')
+        self.assertEqual(float(mark.get_grade_point()), 0.00)
+
+
+class ExaminationViewsTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_exam', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=79.99, grade_point=3.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+        self.section = Section.objects.create(class_level=self.class_level, name="A")
+        self.subject = Subject.objects.create(name="Physics", code="PHY10")
+
+        self.exam = Exam.objects.create(
+            name="Mid-Term Exam",
+            session=self.session,
+            start_date=date(2026, 6, 1),
+            end_date=date(2026, 6, 10),
+            is_published=False
+        )
+        self.exam_subject = ExamSubject.objects.create(
+            exam=self.exam,
+            class_level=self.class_level,
+            subject=self.subject,
+            full_marks=100.00,
+            pass_marks=50.00
+        )
+        self.student = Student.objects.create(
+            admission_number="ADM-EXAM-02",
+            first_name="Galileo",
+            last_name="Galilei",
+            gender="M",
+            date_of_birth=date(2010, 2, 15),
+            parent_name="Vincenzo Galilei",
+            parent_phone="555-1564",
+            address="Pisa, Italy"
+        )
+        self.enrollment = StudentEnrollment.objects.create(
+            student=self.student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1
+        )
+
+    def test_exam_list_and_toggle_publish(self):
+        res = self.client.get(reverse('exam_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Mid-Term Exam")
+
+        # Toggle publish
+        toggle_url = reverse('toggle_publish_exam', args=[self.exam.id])
+        toggle_res = self.client.post(toggle_url, follow=True)
+        self.assertEqual(toggle_res.status_code, 200)
+        self.exam.refresh_from_db()
+        self.assertTrue(self.exam.is_published)
+
+    def test_marks_entry_get_and_post(self):
+        params = {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'subject': self.subject.id,
+        }
+        res_get = self.client.get(reverse('marks_entry'), params)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, "Galileo Galilei")
+
+        # Save marks via POST
+        post_url = f"{reverse('marks_entry')}?exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        post_data = {
+            f'marks_{self.student.id}': '92.50',
+            f'remarks_{self.student.id}': 'Top in class',
+        }
+        res_post = self.client.post(post_url, data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+
+        mark = StudentMark.objects.filter(exam_subject=self.exam_subject, student=self.student).first()
+        self.assertIsNotNone(mark)
+        self.assertEqual(float(mark.marks_obtained), 92.50)
+        self.assertEqual(mark.remarks, 'Top in class')
+
+    def test_report_card_view(self):
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=95.00
+        )
+        url = reverse('report_card', args=[self.student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/report_card.html')
+        self.assertContains(res, "Galileo Galilei")
+        self.assertContains(res, "Mid-Term Exam")
+        self.assertContains(res, "95.00")
+        self.assertContains(res, "5.00") # GPA
+
+    def test_tabulation_sheet_and_export_csv(self):
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=85.00
+        )
+        params = {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+        }
+        res_tab = self.client.get(reverse('tabulation_sheet'), params)
+        self.assertEqual(res_tab.status_code, 200)
+        self.assertContains(res_tab, "Galileo Galilei")
+        self.assertContains(res_tab, "85.00")
+
+        # Export CSV
+        res_csv = self.client.get(reverse('export_tabulation_csv'), params)
+        self.assertEqual(res_csv.status_code, 200)
+        self.assertEqual(res_csv['Content-Type'], 'text/csv')
+        content = res_csv.content.decode('utf-8')
+        self.assertIn("Galileo Galilei", content)
+        self.assertIn("85.0", content)

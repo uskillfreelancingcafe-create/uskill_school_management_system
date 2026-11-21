@@ -1,3 +1,132 @@
-from django.test import TestCase
+from datetime import date
+from django.test import TestCase, Client
+from django.urls import reverse
+from django.contrib.auth import get_user_model
+from staff.models import Department, Designation, StaffProfile
 
-# Create your tests here.
+User = get_user_model()
+
+class StaffModelTests(TestCase):
+    def setUp(self):
+        self.dept = Department.objects.create(name="Science", description="Science Faculty")
+        self.desig = Designation.objects.create(title="Senior Physics Teacher", department=self.dept)
+        self.user = User.objects.create_user(
+            username='dr_einstein',
+            password='password123',
+            first_name='Albert',
+            last_name='Einstein',
+            role=User.Role.TEACHER
+        )
+        self.staff = StaffProfile.objects.create(
+            user=self.user,
+            employee_id="EMP-101",
+            department=self.dept,
+            designation=self.desig,
+            gender="M",
+            date_of_joining=date(2025, 1, 15),
+            basic_salary=4500.00
+        )
+
+    def test_department_and_designation_str(self):
+        self.assertEqual(str(self.dept), "Science")
+        self.assertEqual(str(self.desig), "Senior Physics Teacher")
+
+    def test_staff_profile_str(self):
+        self.assertEqual(str(self.staff), "Albert Einstein (EMP-101)")
+
+
+class StaffViewsTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_staff', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        self.dept = Department.objects.create(name="Humanities")
+        self.desig = Designation.objects.create(title="Lecturer", department=self.dept)
+        self.teacher_user = User.objects.create_user(
+            username='john_keats',
+            first_name='John',
+            last_name='Keats',
+            password='password',
+            role=User.Role.TEACHER
+        )
+        self.staff = StaffProfile.objects.create(
+            user=self.teacher_user,
+            employee_id="EMP-202",
+            department=self.dept,
+            designation=self.desig,
+            gender="M",
+            date_of_joining=date(2025, 3, 1),
+            basic_salary=3200.00
+        )
+
+    def test_staff_list_get_and_filter(self):
+        # List all
+        res = self.client.get(reverse('staff_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "John Keats")
+        self.assertContains(res, "EMP-202")
+
+        # Department filter
+        res_dept = self.client.get(reverse('staff_list'), {'department': self.dept.id})
+        self.assertEqual(res_dept.status_code, 200)
+        self.assertContains(res_dept, "EMP-202")
+
+        # Search query
+        res_search = self.client.get(reverse('staff_list'), {'q': 'Keats'})
+        self.assertEqual(res_search.status_code, 200)
+        self.assertContains(res_search, "John Keats")
+
+    def test_staff_detail_view(self):
+        url = reverse('staff_detail', args=[self.staff.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'staff/staff_detail.html')
+        self.assertContains(res, "EMP-202")
+
+    def test_staff_create_post(self):
+        post_data = {
+            'first_name': 'Marie',
+            'last_name': 'Curie',
+            'username': 'm_curie',
+            'email': 'curie@school.edu',
+            'role': User.Role.TEACHER,
+            'password': 'safePassword99',
+            'employee_id': 'EMP-303',
+            'department': self.dept.id,
+            'designation': self.desig.id,
+            'gender': 'F',
+            'date_of_joining': '2026-01-10',
+            'basic_salary': '5000.00',
+            'is_active': True,
+        }
+        res = self.client.post(reverse('staff_create'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        new_staff = StaffProfile.objects.filter(employee_id='EMP-303').first()
+        self.assertIsNotNone(new_staff)
+        self.assertEqual(new_staff.user.username, 'm_curie')
+        self.assertTrue(new_staff.user.check_password('safePassword99'))
+
+    def test_department_list_get_and_post_actions(self):
+        # GET
+        res = self.client.get(reverse('department_list'))
+        self.assertEqual(res.status_code, 200)
+
+        # POST add department
+        res_dept = self.client.post(reverse('department_list'), data={
+            'action': 'add_department',
+            'name': 'Mathematics',
+            'description': 'Pure and Applied Mathematics'
+        }, follow=True)
+        self.assertEqual(res_dept.status_code, 200)
+        self.assertTrue(Department.objects.filter(name='Mathematics').exists())
+
+        # POST add designation
+        math_dept = Department.objects.get(name='Mathematics')
+        res_desig = self.client.post(reverse('department_list'), data={
+            'action': 'add_designation',
+            'title': 'Head of Mathematics',
+            'department': math_dept.id
+        }, follow=True)
+        self.assertEqual(res_desig.status_code, 200)
+        self.assertTrue(Designation.objects.filter(title='Head of Mathematics').exists())
