@@ -9,7 +9,7 @@ from .forms import StudentAdmissionForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required
-from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf
+from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
 
@@ -100,6 +100,8 @@ def student_detail(request, student_id):
     attendance_rate = round((present_att / total_att * 100), 1) if total_att > 0 else 0.0
     attendance_records = all_attendance.order_by('-date')[:30]
 
+    qr_svg = get_student_qr_svg(student.admission_number, size=110)
+
     context = {
         'student': student,
         'enrollments': enrollments,
@@ -108,6 +110,7 @@ def student_detail(request, student_id):
         'marks': marks,
         'attendance_records': attendance_records,
         'attendance_rate': attendance_rate,
+        'qr_svg': qr_svg,
     }
     return render(request, 'students/student_detail.html', context)
 
@@ -223,6 +226,7 @@ def student_portal(request):
         'attendance_records': attendance_records,
         'timetable_matrix': timetable_matrix,
         'timetable_periods': timetable_periods,
+        'qr_svg': get_student_qr_svg(student.admission_number, size=110),
     }
     return render(request, 'students/student_portal.html', context)
 
@@ -343,6 +347,10 @@ def bulk_id_cards_view(request):
             phone="+1 (555) 019-2834"
         )
 
+    enrollments_list = list(enrollments)
+    for enr in enrollments_list:
+        enr.qr_svg = get_student_qr_svg(enr.student.admission_number, size=52)
+
     context = {
         'sessions': sessions,
         'selected_session': selected_session,
@@ -350,8 +358,8 @@ def bulk_id_cards_view(request):
         'selected_class': selected_class,
         'sections': sections,
         'selected_section': selected_section,
-        'enrollments': enrollments,
-        'total_cards': enrollments.count(),
+        'enrollments': enrollments_list,
+        'total_cards': len(enrollments_list),
         'school': school,
     }
     return render(request, 'students/bulk_id_cards.html', context)

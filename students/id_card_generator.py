@@ -4,13 +4,33 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.pdfgen import canvas
+from reportlab.graphics.shapes import Drawing
 from reportlab.graphics.barcode import code128
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics import renderPDF, renderSVG
 
 from core.models import SchoolSetting, AcademicSession
 from students.models import StudentEnrollment
 
 CARD_WIDTH = 3.375 * inch
 CARD_HEIGHT = 2.125 * inch
+
+def get_student_qr_svg(admission_number, size=64):
+    """
+    Generates a clean inline SVG string representing the student's Attendance QR Code.
+    Can be rendered safely inside HTML templates with `|safe`.
+    """
+    qr = QrCodeWidget(str(admission_number))
+    bounds = qr.getBounds()
+    qw = bounds[2] - bounds[0]
+    qh = bounds[3] - bounds[1]
+    d = Drawing(size, size, transform=[size / qw, 0, 0, size / qh, 0, 0])
+    d.add(qr)
+    svg = renderSVG.drawToString(d)
+    svg_idx = svg.find('<svg')
+    if svg_idx != -1:
+        svg = svg[svg_idx:]
+    return svg
 
 def draw_id_card(c, x, y, student, enrollment=None, school=None):
     """
@@ -83,9 +103,9 @@ def draw_id_card(c, x, y, student, enrollment=None, school=None):
     c.rect(x, y + h - banner_height - 1.5, w, 1.5, fill=1, stroke=0)
 
     # 3. Student Photo Box (Left)
-    photo_x = x + 0.14 * inch
-    photo_y = y + 0.48 * inch
-    photo_w = 0.82 * inch
+    photo_x = x + 0.12 * inch
+    photo_y = y + 0.46 * inch
+    photo_w = 0.80 * inch
     photo_h = 1.05 * inch
 
     c.setFillColor(colors.HexColor('#F1F5F9'))
@@ -116,64 +136,93 @@ def draw_id_card(c, x, y, student, enrollment=None, school=None):
         c.setFont('Helvetica', 5)
         c.drawCentredString(photo_x + photo_w / 2.0, photo_y + 0.1 * inch, "PHOTO")
 
-    # 4. Student Information Fields (Right)
-    info_x = x + 1.06 * inch
+    # 4. Student Information Fields (Center)
+    info_x = x + 0.98 * inch
     start_y = y + h - banner_height - 0.18 * inch
 
     # Student Full Name
     c.setFillColor(colors.HexColor('#0F172A'))
-    c.setFont('Helvetica-Bold', 8.5)
-    full_name = student.full_name[:24]
+    c.setFont('Helvetica-Bold', 8)
+    full_name = student.full_name[:20]
     c.drawString(info_x, start_y, full_name)
 
     # Details rows
-    c.setFont('Helvetica-Bold', 6)
+    c.setFont('Helvetica-Bold', 5.5)
     c.setFillColor(colors.HexColor('#475569'))
-    val_x = info_x + 0.68 * inch
-    c.drawString(info_x, start_y - 0.16 * inch, "Admission No:")
-    c.drawString(info_x, start_y - 0.30 * inch, "Class & Sec:")
-    c.drawString(info_x, start_y - 0.44 * inch, "Roll Number:")
-    c.drawString(info_x, start_y - 0.58 * inch, "Blood Group:")
-    c.drawString(info_x, start_y - 0.72 * inch, "Emergency Tel:")
+    val_x = info_x + 0.58 * inch
+
+    c.drawString(info_x, start_y - 0.14 * inch, "Adm No:")
+    c.drawString(info_x, start_y - 0.28 * inch, "Class & Sec:")
+    c.drawString(info_x, start_y - 0.42 * inch, "Roll No:")
+    c.drawString(info_x, start_y - 0.56 * inch, "Blood Grp:")
+    c.drawString(info_x, start_y - 0.70 * inch, "Emergency:")
 
     # Values
-    c.setFont('Helvetica', 6)
+    c.setFont('Helvetica', 5.5)
     c.setFillColor(colors.HexColor('#0F172A'))
-    c.drawString(val_x, start_y - 0.16 * inch, student.admission_number)
+    c.drawString(val_x, start_y - 0.14 * inch, student.admission_number)
 
-    class_str = f"{enrollment.class_level.name} - Sec {enrollment.section.name}" if enrollment else "N/A"
-    c.drawString(val_x, start_y - 0.30 * inch, class_str)
+    class_str = f"{enrollment.class_level.name} - {enrollment.section.name}" if enrollment else "N/A"
+    c.drawString(val_x, start_y - 0.28 * inch, class_str[:15])
 
     roll_str = f"#{enrollment.roll_number}" if enrollment else "N/A"
-    c.drawString(val_x, start_y - 0.44 * inch, roll_str)
+    c.drawString(val_x, start_y - 0.42 * inch, roll_str)
 
     blood_str = student.blood_group or "N/A"
     c.setFillColor(colors.HexColor('#DC2626') if student.blood_group else colors.HexColor('#0F172A'))
-    c.drawString(val_x, start_y - 0.58 * inch, blood_str)
+    c.drawString(val_x, start_y - 0.56 * inch, blood_str)
 
     c.setFillColor(colors.HexColor('#0F172A'))
     phone_str = student.parent_phone or school.phone or "N/A"
-    c.drawString(val_x, start_y - 0.72 * inch, phone_str[:16])
+    c.drawString(val_x, start_y - 0.70 * inch, phone_str[:15])
 
-    # 5. Bottom Card Section: Barcode & Principal Sign
+    # 5. Dedicated Attendance QR Code (Right)
+    qr_size = 0.72 * inch
+    qr_x = x + w - 0.84 * inch
+    qr_y = y + 0.58 * inch
+
+    # Background card for QR
+    c.setFillColor(colors.white)
+    c.setStrokeColor(colors.HexColor('#E2E8F0'))
+    c.setLineWidth(0.5)
+    c.roundRect(qr_x - 3, qr_y - 3, qr_size + 6, qr_size + 6, 4, fill=1, stroke=1)
+
+    try:
+        qr = QrCodeWidget(student.admission_number)
+        bounds = qr.getBounds()
+        qw = bounds[2] - bounds[0]
+        qh = bounds[3] - bounds[1]
+        d = Drawing(qr_size, qr_size, transform=[qr_size / qw, 0, 0, qr_size / qh, 0, 0])
+        d.add(qr)
+        renderPDF.draw(d, c, qr_x, qr_y)
+    except Exception:
+        c.setFont('Helvetica', 5)
+        c.drawCentredString(qr_x + qr_size / 2.0, qr_y + qr_size / 2.0, "QR ERROR")
+
+    # QR Label badge
+    c.setFont('Helvetica-Bold', 4.5)
+    c.setFillColor(colors.HexColor('#1E3A8A'))
+    c.drawCentredString(qr_x + qr_size / 2.0, qr_y - 0.08 * inch, "ATTENDANCE QR")
+
+    # 6. Bottom Card Section: Barcode & Principal Sign
     # Code128 Barcode
     try:
         bc = code128.Code128(
             student.admission_number,
-            barHeight=13,
-            barWidth=0.60,
+            barHeight=12,
+            barWidth=0.58,
             humanReadable=False
         )
-        bc.drawOn(c, x + 0.14 * inch, y + 0.14 * inch)
+        bc.drawOn(c, x + 0.12 * inch, y + 0.14 * inch)
     except Exception:
         c.setFont('Helvetica', 6)
-        c.drawString(x + 0.14 * inch, y + 0.14 * inch, student.admission_number)
+        c.drawString(x + 0.12 * inch, y + 0.14 * inch, student.admission_number)
 
     # Principal Signature Box on bottom-right
     sig_x = x + w - 1.15 * inch
     c.setStrokeColor(colors.HexColor('#94A3B8'))
     c.setLineWidth(0.5)
-    c.line(sig_x, y + 0.18 * inch, x + w - 0.15 * inch, y + 0.18 * inch)
+    c.line(sig_x, y + 0.18 * inch, x + w - 0.12 * inch, y + 0.18 * inch)
     c.setFillColor(colors.HexColor('#64748B'))
     c.setFont('Helvetica', 5)
     c.drawCentredString(sig_x + 0.5 * inch, y + 0.08 * inch, "Principal / Headmaster")
@@ -185,7 +234,7 @@ def draw_id_card(c, x, y, student, enrollment=None, school=None):
         session_text = "Official Student ID"
     c.setFont('Helvetica-Oblique', 4.5)
     c.setFillColor(colors.HexColor('#64748B'))
-    c.drawString(x + 0.14 * inch, y + 0.05 * inch, session_text)
+    c.drawString(x + 0.12 * inch, y + 0.05 * inch, session_text)
 
     c.restoreState()
 

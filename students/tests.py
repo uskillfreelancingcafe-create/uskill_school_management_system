@@ -219,3 +219,24 @@ class StudentViewsTests(TestCase):
         res = self.client.get(reverse('bulk_id_cards_pdf') + '?class_level=9999', follow=True)
         self.assertRedirects(res, reverse('bulk_id_cards_view'))
         self.assertContains(res, "No students found")
+
+    def test_qr_code_svg_generation(self):
+        from students.id_card_generator import get_student_qr_svg
+        svg = get_student_qr_svg(self.student.admission_number, size=64)
+        self.assertTrue(svg.startswith('<svg'))
+        self.assertTrue(svg.endswith('</svg>\n') or svg.endswith('</svg>'))
+
+    def test_student_portal_attendance_qr_modal(self):
+        self.client.force_login(self.student_user)
+        res = self.client.get(reverse('student_portal'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Digital Attendance Badge")
+        self.assertContains(res, 'id="qrModal"')
+        self.assertIn('qr_svg', res.context)
+
+    def test_student_detail_attendance_qr(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('student_detail', args=[self.student.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Attendance QR Code")
+        self.assertIn('qr_svg', res.context)

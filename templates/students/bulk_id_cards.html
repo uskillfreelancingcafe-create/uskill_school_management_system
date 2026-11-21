@@ -5,8 +5,8 @@
 {% block extra_css %}
 <style>
     .id-card-preview {
-        width: 324px;
-        height: 204px;
+        width: 336px;
+        height: 212px;
         background: #ffffff;
         border: 1px solid #cbd5e1;
         border-radius: 8px;
@@ -36,16 +36,16 @@
         width: 100%;
     }
     .id-card-photo {
-        width: 76px;
-        height: 98px;
+        width: 72px;
+        height: 94px;
         border-radius: 4px;
         border: 1px solid #94a3b8;
         object-fit: cover;
         background: #f1f5f9;
     }
     .id-card-photo-placeholder {
-        width: 76px;
-        height: 98px;
+        width: 72px;
+        height: 94px;
         border-radius: 4px;
         border: 1px solid #94a3b8;
         background: #f1f5f9;
@@ -196,7 +196,7 @@
                     <div class="id-card-stripe"></div>
 
                     <!-- Body Content -->
-                    <div class="p-2 d-flex gap-2">
+                    <div class="p-2 d-flex gap-2 align-items-start">
                         <!-- Left: Photo -->
                         <div>
                             {% if enr.student.photo %}
@@ -209,33 +209,41 @@
                             {% endif %}
                         </div>
 
-                        <!-- Right: Details -->
-                        <div class="flex-grow-1" style="line-height: 1.25;">
-                            <div class="fw-bold text-dark text-truncate mb-1" style="font-size: 11.5px;">
+                        <!-- Center: Details -->
+                        <div class="flex-grow-1" style="line-height: 1.25; min-width: 0;">
+                            <div class="fw-bold text-dark text-truncate mb-1" style="font-size: 11px;">
                                 {{ enr.student.full_name }}
                             </div>
-                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8px;">
                                 <span class="fw-semibold">Adm No:</span>
                                 <span class="text-dark fw-bold">{{ enr.student.admission_number }}</span>
                             </div>
-                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8px;">
                                 <span class="fw-semibold">Class & Sec:</span>
-                                <span class="text-dark">{{ enr.class_level.name }} - {{ enr.section.name }}</span>
+                                <span class="text-dark text-truncate">{{ enr.class_level.name }} - {{ enr.section.name }}</span>
                             </div>
-                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8px;">
                                 <span class="fw-semibold">Roll No:</span>
                                 <span class="text-dark">#{{ enr.roll_number }}</span>
                             </div>
-                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8px;">
                                 <span class="fw-semibold">Blood Grp:</span>
                                 <span class="{% if enr.student.blood_group %}text-danger fw-bold{% else %}text-dark{% endif %}">
                                     {{ enr.student.blood_group|default:"N/A" }}
                                 </span>
                             </div>
-                            <div class="d-flex justify-content-between small text-muted" style="font-size: 8.5px;">
+                            <div class="d-flex justify-content-between small text-muted" style="font-size: 8px;">
                                 <span class="fw-semibold">Emergency:</span>
-                                <span class="text-dark">{% if enr.student.parent_phone %}{{ enr.student.parent_phone }}{% elif school and school.phone %}{{ school.phone }}{% else %}N/A{% endif %}</span>
+                                <span class="text-dark text-truncate">{% if enr.student.parent_phone %}{{ enr.student.parent_phone }}{% elif school and school.phone %}{{ school.phone }}{% else %}N/A{% endif %}</span>
                             </div>
+                        </div>
+
+                        <!-- Right: Attendance QR Code -->
+                        <div class="d-flex flex-column align-items-center justify-content-center text-center ps-1">
+                            <div class="bg-white border rounded p-1 shadow-2xs d-flex align-items-center justify-content-center" style="width: 58px; height: 58px;">
+                                {{ enr.qr_svg|safe }}
+                            </div>
+                            <span class="fw-bold text-primary text-nowrap mt-1" style="font-size: 6px; letter-spacing: 0.3px;">ATTENDANCE QR</span>
                         </div>
                     </div>
 

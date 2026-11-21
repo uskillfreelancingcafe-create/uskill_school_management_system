@@ -109,6 +109,24 @@
                 </ul>
             </div>
         </div>
+
+        <!-- Attendance QR Badge Card -->
+        <div class="card border-0 shadow-sm rounded-4 mt-4 text-center">
+            <div class="card-body p-4">
+                <h6 class="fw-bold text-dark mb-1">
+                    <i class="bi bi-qr-code text-primary me-1"></i> Attendance QR Code
+                </h6>
+                <p class="text-muted small mb-3">Scan this code at school entry or during roll-call.</p>
+                <div class="d-inline-flex bg-white p-2 rounded-3 border shadow-sm mb-3">
+                    {{ qr_svg|safe }}
+                </div>
+                <div>
+                    <span class="badge bg-light text-dark border font-monospace px-3 py-2">
+                        {{ student.admission_number }}
+                    </span>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Exam Marks & Fee History Tabs -->

@@ -47,8 +47,11 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-primary shadow-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#qrModal">
+                <i class="bi bi-qr-code-scan me-1"></i> Scan Attendance QR
+            </button>
             <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3">
-                <i class="bi bi-person-badge me-1"></i> Download ID Card (PDF)
+                <i class="bi bi-person-badge me-1"></i> ID Card (PDF)
             </a>
             <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
                 <i class="bi bi-mortarboard-fill me-1"></i> Student Portal
@@ -353,6 +356,47 @@
                 <p class="m-0">No active class timetable published for this class yet.</p>
             </div>
             {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Attendance QR Code Modal -->
+<div class="modal fade" id="qrModal" tabindex="-1" aria-labelledby="qrModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 380px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h6 class="modal-title fw-bold" id="qrModalLabel">
+                    <i class="bi bi-qr-code me-1"></i> Digital Attendance Badge
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center p-4">
+                <div class="mb-2">
+                    <h5 class="fw-bold text-dark m-0">{{ student.full_name }}</h5>
+                    <small class="text-muted">
+                        {% if current_enrollment %}{{ current_enrollment.class_level.name }} - Sec {{ current_enrollment.section.name }} &bull; Roll: #{{ current_enrollment.roll_number }}{% endif %}
+                    </small>
+                </div>
+
+                <div class="d-inline-flex bg-white p-3 rounded-4 border shadow-sm my-3">
+                    {{ qr_svg|safe }}
+                </div>
+
+                <div class="mb-3">
+                    <span class="badge bg-light text-dark border font-monospace fs-6 px-3 py-2">
+                        {{ student.admission_number }}
+                    </span>
+                </div>
+
+                <p class="text-muted small m-0">
+                    Hold this screen in front of the school attendance camera or handheld scanner to log your check-in.
+                </p>
+            </div>
+            <div class="modal-footer border-0 bg-light p-3 justify-content-center">
+                <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    <i class="bi bi-download me-1"></i> Download PVC Card (PDF)
+                </a>
+            </div>
         </div>
     </div>
 </div>
