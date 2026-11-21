@@ -109,6 +109,9 @@ def marks_entry(request):
         class_id = request.GET.get('class_level')
         if class_id:
             initial_data['class_level'] = class_id
+        group = request.GET.get('group')
+        if group:
+            initial_data['group'] = group
         form = MarksFilterForm(initial=initial_data)
 
     student_rows = []
@@ -365,17 +368,35 @@ def marks_entry(request):
                 'is_absent': m.is_absent if has_entry else False,
             }
 
+    def _get_subject_groups(subject_group, is_junior=False):
+        if is_junior or not subject_group:
+            return ['Science', 'Humanities', 'Business Studies', 'General']
+        s_grp = str(subject_group).lower()
+        if any(k in s_grp for k in ['general', 'islam', 'hindu', 'common', 'compulsory', 'religion']):
+            return ['Science', 'Humanities', 'Business Studies', 'General']
+        res = []
+        if 'science' in s_grp:
+            res.append('Science')
+        if 'humanities' in s_grp:
+            res.append('Humanities')
+        if 'business' in s_grp:
+            res.append('Business Studies')
+        return res or ['General']
+
     # Build class -> offered subjects map for real-time frontend filtering
     class_subjects_map = {}
     for cl in ClassLevel.objects.all().order_by('numeric_order'):
         subs = cl.offered_subjects.all().order_by('name')
         if not subs.exists():
             subs = Subject.objects.all().order_by('name')
+        is_junior = (cl.numeric_order is not None and cl.numeric_order < 9)
         class_subjects_map[str(cl.id)] = [
             {
                 'id': s.id,
                 'name': s.name,
                 'code': s.code,
+                'group': s.group or '',
+                'groups': _get_subject_groups(s.group, is_junior=is_junior),
                 'breakdown': s.breakdown_display,
                 'label': f"{s.name} ({s.breakdown_display})"
             }
@@ -412,8 +433,9 @@ def marks_entry(request):
 
 @login_required
 def api_class_subjects(request):
-    """API returning offered subjects and sections for a selected class level"""
+    """API returning offered subjects and sections for a selected class level and optional group"""
     class_id = request.GET.get('class_level')
+    group = request.GET.get('group', '').strip()
     if not class_id:
         return JsonResponse({'subjects': [], 'sections': []})
 
@@ -425,16 +447,38 @@ def api_class_subjects(request):
     if not subs.exists():
         subs = Subject.objects.all().order_by('name')
 
-    subjects_data = [
-        {
+    def _get_subject_groups(subject_group, is_junior=False):
+        if is_junior or not subject_group:
+            return ['Science', 'Humanities', 'Business Studies', 'General']
+        s_grp = str(subject_group).lower()
+        if any(k in s_grp for k in ['general', 'islam', 'hindu', 'common', 'compulsory', 'religion']):
+            return ['Science', 'Humanities', 'Business Studies', 'General']
+        res = []
+        if 'science' in s_grp:
+            res.append('Science')
+        if 'humanities' in s_grp:
+            res.append('Humanities')
+        if 'business' in s_grp:
+            res.append('Business Studies')
+        return res or ['General']
+
+    is_junior = (cl.numeric_order is not None and cl.numeric_order < 9)
+
+    subjects_data = []
+    for s in subs:
+        groups = _get_subject_groups(s.group, is_junior=is_junior)
+        if group and not is_junior:
+            if group not in groups and 'General' not in groups:
+                continue
+        subjects_data.append({
             'id': s.id,
             'name': s.name,
             'code': s.code,
+            'group': s.group or '',
+            'groups': groups,
             'breakdown': s.breakdown_display,
             'label': f"{s.name} ({s.breakdown_display})"
-        }
-        for s in subs
-    ]
+        })
 
     sections_data = [
         {'id': sec.id, 'name': sec.name}
@@ -444,6 +488,7 @@ def api_class_subjects(request):
     return JsonResponse({
         'class_id': cl.id,
         'class_name': cl.name,
+        'group': group,
         'subjects': subjects_data,
         'sections': sections_data
     })

@@ -59,8 +59,16 @@ class ExamForm(forms.ModelForm):
         return cleaned_data
 
 
+GROUP_CHOICES = [
+    ('', 'All Groups'),
+    ('Science', 'Science'),
+    ('Humanities', 'Humanities'),
+    ('Business Studies', 'Business Studies'),
+]
+
+
 class MarksFilterForm(forms.Form):
-    """Filter form to select session, exam, class, section, and subject for quick mark entry"""
+    """Filter form to select session, exam, class, group, section, and subject for quick mark entry"""
     session = forms.ModelChoiceField(
         queryset=AcademicSession.objects.all().order_by('-start_date'),
         empty_label="Select Session",
@@ -75,6 +83,12 @@ class MarksFilterForm(forms.Form):
         queryset=ClassLevel.objects.all().order_by('numeric_order'),
         empty_label="Select Class",
         required=True
+    )
+    group = forms.ChoiceField(
+        choices=GROUP_CHOICES,
+        required=False,
+        label="Group",
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_group'})
     )
     section = forms.ModelChoiceField(
         queryset=Section.objects.all(),
@@ -117,14 +131,42 @@ class MarksFilterForm(forms.Form):
             val = self.initial.get('class_level')
             class_id = val.id if hasattr(val, 'id') else val
 
+        group = None
+        if self.is_bound:
+            group = self.data.get('group')
+        elif 'group' in self.initial:
+            group = self.initial.get('group')
+
         if class_id:
             self.fields['section'].queryset = Section.objects.filter(class_level_id=class_id).order_by('name')
             # Filter subjects strictly to those offered for this class
             offered_subjects = Subject.objects.filter(classes__id=class_id).order_by('name')
-            if offered_subjects.exists():
-                self.fields['subject'].queryset = offered_subjects
-            else:
-                self.fields['subject'].queryset = Subject.objects.all().order_by('name')
+            if not offered_subjects.exists():
+                offered_subjects = Subject.objects.all().order_by('name')
+
+            # If a specific group is chosen, filter subjects by group
+            if group:
+                cl_obj = ClassLevel.objects.filter(id=class_id).first()
+                if not cl_obj or cl_obj.numeric_order is None or cl_obj.numeric_order >= 9:
+                    from django.db.models import Q
+                    q_group = (
+                        Q(group__isnull=True) |
+                        Q(group='') |
+                        Q(group__icontains='General') |
+                        Q(group__icontains='Islam') |
+                        Q(group__icontains='Hindu') |
+                        Q(group__icontains='Religion') |
+                        Q(group__icontains='Common')
+                    )
+                    if group == 'Science':
+                        q_group |= Q(group__icontains='Science')
+                    elif group == 'Humanities':
+                        q_group |= Q(group__icontains='Humanities')
+                    elif group == 'Business Studies':
+                        q_group |= Q(group__icontains='Business')
+                    offered_subjects = offered_subjects.filter(q_group)
+
+            self.fields['subject'].queryset = offered_subjects
         else:
             if not self.is_bound:
                 self.fields['subject'].empty_label = "Select Subject (Choose Class First)"
@@ -132,12 +174,29 @@ class MarksFilterForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
         class_level = cleaned_data.get('class_level')
+        group = cleaned_data.get('group')
         subject = cleaned_data.get('subject')
 
         if class_level and subject:
             if class_level.offered_subjects.exists():
                 if not class_level.offered_subjects.filter(id=subject.id).exists():
                     self.add_error('subject', f"'{subject.name}' is not an offered subject for {class_level.name}.")
+
+            if group and (class_level.numeric_order is None or class_level.numeric_order >= 9):
+                s_grp = (subject.group or '').lower()
+                is_general = any(k in s_grp for k in ['general', 'islam', 'hindu', 'common', 'compulsory', 'religion']) or not s_grp
+                grp_match = False
+                if is_general:
+                    grp_match = True
+                elif group == 'Science' and 'science' in s_grp:
+                    grp_match = True
+                elif group == 'Humanities' and 'humanities' in s_grp:
+                    grp_match = True
+                elif group == 'Business Studies' and 'business' in s_grp:
+                    grp_match = True
+
+                if not grp_match:
+                    self.add_error('subject', f"'{subject.name}' does not belong to the '{group}' group in {class_level.name}.")
 
         return cleaned_data
 

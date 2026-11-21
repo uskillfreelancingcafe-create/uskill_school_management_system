@@ -101,7 +101,7 @@ class ExaminationViewsTests(TestCase):
         )
         self.class_level = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
         self.section = Section.objects.create(class_level=self.class_level, name="A")
-        self.subject = Subject.objects.create(name="Physics", code="PHY10")
+        self.subject = Subject.objects.create(name="Physics", code="PHY10", group="Science only")
         self.subject.classes.add(self.class_level)
 
         self.exam = Exam.objects.create(
@@ -441,5 +441,65 @@ class ExaminationViewsTests(TestCase):
         sub_ids = [s['id'] for s in data['subjects']]
         self.assertIn(sub_general_science.id, sub_ids)
         self.assertNotIn(self.subject.id, sub_ids)
+
+    def test_marks_filter_form_filters_by_group(self):
+        from examinations.forms import MarksFilterForm
+        sub_accounting = Subject.objects.create(name="Accounting", code="ACC10", group="Business Studies only")
+        sub_accounting.classes.add(self.class_level)
+
+        sub_history = Subject.objects.create(name="History", code="HIS10", group="Humanities only")
+        sub_history.classes.add(self.class_level)
+
+        sub_math = Subject.objects.create(name="General Math", code="MTH10", group="General")
+        sub_math.classes.add(self.class_level)
+
+        # 1. Filter by Science
+        form_sci = MarksFilterForm(data={'class_level': self.class_level.id, 'group': 'Science'})
+        sci_subs = list(form_sci.fields['subject'].queryset)
+        self.assertIn(self.subject, sci_subs) # Physics
+        self.assertIn(sub_math, sci_subs) # General compulsory
+        self.assertNotIn(sub_accounting, sci_subs) # Accounting excluded
+        self.assertNotIn(sub_history, sci_subs) # History excluded
+
+        # 2. Filter by Business Studies
+        form_bus = MarksFilterForm(data={'class_level': self.class_level.id, 'group': 'Business Studies'})
+        bus_subs = list(form_bus.fields['subject'].queryset)
+        self.assertIn(sub_accounting, bus_subs)
+        self.assertIn(sub_math, bus_subs)
+        self.assertNotIn(self.subject, bus_subs) # Physics excluded
+        self.assertNotIn(sub_history, bus_subs) # History excluded
+
+        # 3. Filter by Humanities
+        form_hum = MarksFilterForm(data={'class_level': self.class_level.id, 'group': 'Humanities'})
+        hum_subs = list(form_hum.fields['subject'].queryset)
+        self.assertIn(sub_history, hum_subs)
+        self.assertIn(sub_math, hum_subs)
+        self.assertNotIn(self.subject, hum_subs)
+        self.assertNotIn(sub_accounting, hum_subs)
+
+        # 4. Rejection when submitting subject not matching group
+        invalid_post = {
+            'session': self.session.id,
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'group': 'Science',
+            'subject': sub_accounting.id,
+        }
+        form_inv = MarksFilterForm(data=invalid_post)
+        self.assertFalse(form_inv.is_valid())
+        self.assertIn('subject', form_inv.errors)
+
+    def test_api_class_subjects_with_group_filter(self):
+        sub_accounting = Subject.objects.create(name="Accounting", code="ACC10B", group="Business Studies only")
+        sub_accounting.classes.add(self.class_level)
+
+        url = f"{reverse('api_class_subjects')}?class_level={self.class_level.id}&group=Business Studies"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        sub_ids = [s['id'] for s in data['subjects']]
+        self.assertIn(sub_accounting.id, sub_ids)
+        self.assertNotIn(self.subject.id, sub_ids) # Physics excluded
+
 
 
