@@ -596,6 +596,209 @@ class ExaminationViewsTests(TestCase):
         self.assertNotIn(grade7.id, classes_with_groups)
         self.assertNotIn(grade8.id, classes_with_groups)
 
+    def test_junior_cq_mcq_passes_not_mandatory_while_senior_remains_mandatory(self):
+        grade6 = ClassLevel.objects.create(name="Class 6 Test", numeric_order=6)
+        grade10 = ClassLevel.objects.create(name="Class 10 Test", numeric_order=10)
+
+        sub_math = Subject.objects.create(
+            name="Mathematics Junior",
+            code="MATH_JR",
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+
+        es_jr = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade6, subject=sub_math,
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_sr = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade10, subject=sub_math,
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+
+        # Student scores CQ=15 (failed CQ < 23) and MCQ=25 (passed MCQ), Total=40 >= 33
+        mark_jr = StudentMark.objects.create(
+            exam_subject=es_jr, student=self.student,
+            cq_marks=15.00, mcq_marks=25.00
+        )
+        # For junior class (Grade 6), separate CQ/MCQ pass is NOT mandatory -> Must PASS
+        self.assertTrue(mark_jr.is_passed)
+        self.assertNotEqual(mark_jr.get_grade(), 'F')
+        self.assertGreater(float(mark_jr.get_grade_point()), 0.00)
+        self.assertEqual(mark_jr.failure_reasons, [])
+
+        # For senior class (Grade 10), separate CQ pass IS mandatory -> Must FAIL
+        mark_sr = StudentMark.objects.create(
+            exam_subject=es_sr, student=self.student,
+            cq_marks=15.00, mcq_marks=25.00
+        )
+        self.assertFalse(mark_sr.is_passed)
+        self.assertEqual(mark_sr.get_grade(), 'F')
+        self.assertEqual(float(mark_sr.get_grade_point()), 0.00)
+        self.assertIn("Failed CQ", mark_sr.failure_reasons[0])
+
+    def test_junior_bangla_combined_pass_and_fail(self):
+        grade7 = ClassLevel.objects.create(name="Class 7 Test", numeric_order=7)
+
+        sub_b1 = Subject.objects.create(
+            name="BANGLA 1ST PAPER", code="BAN101_T",
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        sub_b2 = Subject.objects.create(
+            name="BANGLA 2ND PAPER", code="BAN102J_T",
+            has_cq=True, cq_full_marks=30.00, cq_pass_marks=10.00,
+            has_mcq=True, mcq_full_marks=20.00, mcq_pass_marks=7.00,
+            full_marks=50.00, pass_marks=16.50
+        )
+
+        es_b1 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade7, subject=sub_b1,
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_b2 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade7, subject=sub_b2,
+            has_cq=True, cq_full_marks=30.00, cq_pass_marks=10.00,
+            has_mcq=True, mcq_full_marks=20.00, mcq_pass_marks=7.00,
+            full_marks=50.00, pass_marks=16.50
+        )
+
+        # Student 1: Bangla 1st = 30 (fails individual 33), Bangla 2nd = 25
+        # Total = 55 >= 49.50 -> Both must PASS combined
+        mark1_b1 = StudentMark.objects.create(
+            exam_subject=es_b1, student=self.student,
+            cq_marks=20.00, mcq_marks=10.00
+        )
+        mark1_b2 = StudentMark.objects.create(
+            exam_subject=es_b2, student=self.student,
+            cq_marks=15.00, mcq_marks=10.00
+        )
+
+        self.assertTrue(mark1_b1.is_passed)
+        self.assertTrue(mark1_b2.is_passed)
+        self.assertEqual(mark1_b1.percentage, 36.67) # 55 / 150 * 100
+        self.assertEqual(mark1_b2.percentage, 36.67)
+        self.assertNotEqual(mark1_b1.get_grade(), 'F')
+        self.assertNotEqual(mark1_b2.get_grade(), 'F')
+        self.assertGreater(float(mark1_b1.get_grade_point()), 0.00)
+        self.assertGreater(float(mark1_b2.get_grade_point()), 0.00)
+        self.assertEqual(mark1_b1.failure_reasons, [])
+
+        # Student 2: Bangla 1st = 30, Bangla 2nd = 10
+        # Total = 40 < 49.50 -> Both must FAIL combined
+        student2 = Student.objects.create(
+            admission_number="ADM-EXAM-03", first_name="Albert", last_name="Einstein",
+            gender="M", date_of_birth=date(2011, 3, 14),
+            parent_name="Hermann Einstein", parent_phone="555-1879"
+        )
+        mark2_b1 = StudentMark.objects.create(
+            exam_subject=es_b1, student=student2,
+            cq_marks=20.00, mcq_marks=10.00
+        )
+        mark2_b2 = StudentMark.objects.create(
+            exam_subject=es_b2, student=student2,
+            cq_marks=5.00, mcq_marks=5.00
+        )
+
+        self.assertFalse(mark2_b1.is_passed)
+        self.assertFalse(mark2_b2.is_passed)
+        self.assertEqual(mark2_b1.get_grade(), 'F')
+        self.assertEqual(mark2_b2.get_grade(), 'F')
+        self.assertEqual(float(mark2_b1.get_grade_point()), 0.00)
+        self.assertIn("Failed Combined Bangla", mark2_b1.failure_reasons[0])
+        self.assertIn("Failed Combined Bangla", mark2_b2.failure_reasons[0])
+
+    def test_junior_english_combined_pass(self):
+        grade8 = ClassLevel.objects.create(name="Class 8 Test", numeric_order=8)
+
+        sub_e1 = Subject.objects.create(
+            name="ENGLISH 1ST PAPER", code="ENG101_T",
+            has_cq=True, cq_full_marks=100.00, cq_pass_marks=33.00,
+            has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        sub_e2 = Subject.objects.create(
+            name="ENGLISH 2ND PAPER", code="ENG102J_T",
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=16.50,
+            has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
+            full_marks=50.00, pass_marks=16.50
+        )
+
+        es_e1 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade8, subject=sub_e1,
+            has_cq=True, cq_full_marks=100.00, cq_pass_marks=33.00,
+            has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_e2 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade8, subject=sub_e2,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=16.50,
+            has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
+            full_marks=50.00, pass_marks=16.50
+        )
+
+        # 50 in 1st Paper + 35 in 2nd Paper = 85 / 150 = 56.67%
+        mark_e1 = StudentMark.objects.create(
+            exam_subject=es_e1, student=self.student, marks_obtained=50.00
+        )
+        mark_e2 = StudentMark.objects.create(
+            exam_subject=es_e2, student=self.student, marks_obtained=35.00
+        )
+
+        self.assertTrue(mark_e1.is_passed)
+        self.assertTrue(mark_e2.is_passed)
+        self.assertEqual(mark_e1.percentage, 56.67)
+        self.assertEqual(mark_e2.percentage, 56.67)
+        self.assertEqual(mark_e1.get_grade(), 'B')
+        self.assertEqual(mark_e2.get_grade(), 'B')
+        self.assertEqual(float(mark_e1.get_grade_point()), 3.00)
+
+    def test_junior_gpa_deduplicates_combined_subjects_in_report_card(self):
+        grade6 = ClassLevel.objects.create(name="Class 6 GPA Test", numeric_order=6)
+        sec = Section.objects.create(class_level=grade6, name="A")
+        jr_student = Student.objects.create(
+            admission_number="ADM-JR-01", first_name="Junior", last_name="Student",
+            gender="M", date_of_birth=date(2012, 1, 1),
+            parent_name="Parent", parent_phone="555-0000"
+        )
+        enr = StudentEnrollment.objects.create(
+            student=jr_student, session=self.session, class_level=grade6, section=sec, roll_number=10
+        )
+
+        sub_b1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="BAN101_G", full_marks=100.00, pass_marks=33.00)
+        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_G", full_marks=50.00, pass_marks=16.50)
+        sub_m = Subject.objects.create(name="MATHEMATICS", code="MATH_G", full_marks=100.00, pass_marks=33.00)
+
+        es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_b1, full_marks=100.00, pass_marks=33.00)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_b2, full_marks=50.00, pass_marks=16.50)
+        es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_m, full_marks=100.00, pass_marks=33.00)
+
+        # Bangla 1st: 70, Bangla 2nd: 35 -> Combined 105 / 150 = 70.0% -> GradeScale 'A' / GP 4.00
+        # Math: 85 -> GradeScale 'A+' / GP 5.00
+        StudentMark.objects.create(exam_subject=es_b1, student=jr_student, marks_obtained=70.00)
+        StudentMark.objects.create(exam_subject=es_b2, student=jr_student, marks_obtained=35.00)
+        StudentMark.objects.create(exam_subject=es_m, student=jr_student, marks_obtained=85.00)
+
+        url = reverse('report_card', args=[jr_student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        # With test grade scale (A+=5.0 for >=80%, B=3.0 for 50-79.99%):
+        # Bangla (70%) -> GP 3.00, Math (85%) -> GP 5.00
+        # GPA must be averaged over 2 unique curriculum subjects: (3.00 + 5.00) / 2 = 4.00
+        # (If Bangla were not deduplicated, it would be (3.00 + 3.00 + 5.00) / 3 = 3.67)
+        self.assertEqual(res.context['gpa'], 4.00)
+        self.assertContains(res, "Combined Bangla")
+
+
 
 
 

@@ -105,15 +105,28 @@
             <tbody>
                 {% for m in marks %}
                 <tr class="text-center">
-                    <td class="text-start ps-3 fw-semibold">{{ m.exam_subject.subject.name }}</td>
-                    <td>{{ m.exam_subject.full_marks }}</td>
-                    <td>{{ m.exam_subject.pass_marks }}</td>
+                    <td class="text-start ps-3 fw-semibold">
+                        {{ m.exam_subject.subject.name }}
+                        {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
+                        <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
+                            Combined {{ m.get_combined_context.family|title }} ({{ m.get_combined_context.combined_score|floatformat }}/150)
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td>{{ m.exam_subject.full_marks|floatformat }}</td>
+                    <td>
+                        {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
+                        <span title="Combined Pass Mark: 49.50/150">{{ m.exam_subject.pass_marks|floatformat }}</span>
+                        {% else %}
+                        {{ m.exam_subject.pass_marks|floatformat }}
+                        {% endif %}
+                    </td>
                     <td>
                         {% if m.is_absent %}
                         <span class="badge bg-secondary">Absent</span>
                         {% else %}
                         <strong class="{% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
-                            {{ m.marks_obtained }}
+                            {{ m.marks_obtained|floatformat:2 }}
                         </strong>
                         {% endif %}
                     </td>
@@ -122,7 +135,7 @@
                             {{ m.get_grade }}
                         </span>
                     </td>
-                    <td>{{ m.get_grade_point }}</td>
+                    <td>{{ m.get_grade_point|floatformat:2 }}</td>
                 </tr>
                 {% empty %}
                 <tr>

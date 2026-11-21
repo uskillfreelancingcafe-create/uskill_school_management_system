@@ -12,7 +12,9 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from core.models import SchoolSetting
 from students.models import StudentEnrollment
-from examinations.models import StudentMark, GradeScale
+from examinations.models import (
+    StudentMark, GradeScale, link_combined_marks, get_curriculum_subject_grade_points
+)
 
 def generate_report_card_pdf(student, exam, school=None):
     """
@@ -35,19 +37,22 @@ def generate_report_card_pdf(student, exam, school=None):
         session=exam.session
     ).select_related('class_level', 'section', 'session').first()
 
-    marks = StudentMark.objects.filter(
+    marks = list(StudentMark.objects.filter(
         student=student,
         exam_subject__exam=exam
-    ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name')
+    ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
+
+    cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
+    link_combined_marks(marks, cl)
 
     total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
     total_full = sum(m.exam_subject.full_marks for m in marks)
     total_pass = sum(m.exam_subject.pass_marks for m in marks)
 
     overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
-    all_passed = all(m.is_passed for m in marks) if marks.exists() else False
+    all_passed = all(m.is_passed for m in marks) if marks else False
 
-    grade_points = [float(m.get_grade_point()) for m in marks if not m.is_absent]
+    grade_points = get_curriculum_subject_grade_points(marks, cl)
     gpa = round(sum(grade_points) / len(grade_points), 2) if grade_points else 0.00
 
     overall_scale = GradeScale.objects.filter(
@@ -251,6 +256,11 @@ def generate_report_card_pdf(student, exam, school=None):
     ]
 
     for m in marks:
+        comb = m.get_combined_context()
+        subj_display = m.exam_subject.subject.name
+        if comb and not comb.get('standalone_fallback'):
+            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6.5' color='#4338CA'>Combined: {comb['combined_score']:g}/150 (Pass &ge; 49.5)</font>"
+
         if m.is_absent:
             obt_str = "Absent"
             pct_str = "-"
@@ -264,7 +274,7 @@ def generate_report_card_pdf(student, exam, school=None):
         gp_str = f"{float(m.get_grade_point()):.2f}"
 
         marks_table_data.append([
-            Paragraph(m.exam_subject.subject.name, style_cell_left),
+            Paragraph(subj_display, style_cell_left),
             Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
             Paragraph(f"{m.exam_subject.pass_marks:g}", style_cell_body),
             Paragraph(obt_str, style_cell_body),

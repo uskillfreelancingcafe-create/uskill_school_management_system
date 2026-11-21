@@ -103,6 +103,181 @@ class ExamSubject(models.Model):
         return " + ".join(parts) if parts else f"{int(self.full_marks)} marks"
 
 
+def is_junior_class(class_level):
+    """
+    Returns True for junior secondary classes (Grades 6 to 8)
+    where separate CQ/MCQ passing is not mandatory and Bangla/English papers are combined.
+    """
+    if not class_level:
+        return False
+    if hasattr(class_level, 'numeric_order') and class_level.numeric_order is not None:
+        if class_level.numeric_order in [6, 7, 8]:
+            return True
+        if class_level.numeric_order in [9, 10]:
+            return False
+    if hasattr(class_level, 'has_groups'):
+        return not class_level.has_groups
+    return False
+
+
+def get_combined_subject_type(subject_code, subject_name=""):
+    """
+    Identifies whether a subject is Bangla 1st/2nd Paper or English 1st/2nd Paper.
+    Returns:
+        ('BANGLA', 1) for Bangla 1st Paper
+        ('BANGLA', 2) for Bangla 2nd Paper
+        ('ENGLISH', 1) for English 1st Paper
+        ('ENGLISH', 2) for English 2nd Paper
+        None for other subjects
+    """
+    code = (subject_code or '').strip().upper()
+    name = (subject_name or '').strip().upper()
+
+    if code == 'BAN101' or 'BANGLA 1' in name or 'BANGLA 1ST' in name or 'BENGALI 1ST' in name:
+        return ('BANGLA', 1)
+    if code in ('BAN102J', 'BAN102') or 'BANGLA 2' in name or 'BANGLA 2ND' in name or 'BENGALI 2ND' in name:
+        return ('BANGLA', 2)
+    if code == 'ENG101' or 'ENGLISH 1' in name or 'ENGLISH 1ST' in name:
+        return ('ENGLISH', 1)
+    if code in ('ENG102J', 'ENG102') or 'ENGLISH 2' in name or 'ENGLISH 2ND' in name:
+        return ('ENGLISH', 2)
+    return None
+
+
+def _resolve_grade_and_gp(percentage, is_passed):
+    if not is_passed:
+        return "F", Decimal('0.00')
+    scale = GradeScale.objects.filter(min_score__lte=percentage, max_score__gte=percentage).exclude(grade_name__iexact='F').first()
+    if scale:
+        return scale.grade_name, scale.grade_point
+    # Standard NCTB secondary grade thresholds fallback
+    if percentage >= 80:
+        return 'A+', Decimal('5.00')
+    elif percentage >= 70:
+        return 'A', Decimal('4.00')
+    elif percentage >= 60:
+        return 'A-', Decimal('3.50')
+    elif percentage >= 50:
+        return 'B', Decimal('3.00')
+    elif percentage >= 40:
+        return 'C', Decimal('2.00')
+    elif percentage >= 33:
+        return 'D', Decimal('1.00')
+    return 'F', Decimal('0.00')
+
+
+def _compute_combined_context(p1_mark, p2_mark, family):
+    """
+    Computes combined marks, pass/fail, percentage, grade, and GP for 150-mark combined papers.
+    Pass mark is 49.50 (33% of 150). CQ/MCQ separate passes are not mandatory.
+    """
+    p1_absent = p1_mark.is_absent if p1_mark else False
+    p2_absent = p2_mark.is_absent if p2_mark else False
+
+    p1_score = Decimal('0.00') if p1_absent or not p1_mark else Decimal(str(p1_mark.marks_obtained or '0.00'))
+    p2_score = Decimal('0.00') if p2_absent or not p2_mark else Decimal(str(p2_mark.marks_obtained or '0.00'))
+
+    combined_score = round(p1_score + p2_score, 2)
+    combined_full = Decimal('150.00')
+    combined_pass = Decimal('49.50')
+
+    # Pass condition: combined score >= 49.50 and not absent in both papers
+    is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
+
+    pct = round((float(combined_score) / float(combined_full)) * 100, 2)
+    grade, gp = _resolve_grade_and_gp(pct, is_passed)
+
+    reasons = []
+    if not is_passed:
+        if p1_absent and p2_absent:
+            reasons.append(f"Absent in both {family.title()} papers")
+        else:
+            reasons.append(f"Failed Combined {family.title()} ({combined_score:g} / {combined_pass:g})")
+
+    return {
+        'family': family,
+        'paper1_mark': p1_mark,
+        'paper2_mark': p2_mark,
+        'combined_score': combined_score,
+        'combined_full': combined_full,
+        'combined_pass': combined_pass,
+        'is_passed': is_passed,
+        'percentage': pct,
+        'grade': grade,
+        'grade_point': gp,
+        'failure_reasons': reasons,
+        'standalone_fallback': False,
+    }
+
+
+def link_combined_marks(marks_list, class_level=None):
+    """
+    Links companion marks in memory for junior classes to avoid N+1 queries.
+    Pre-populates `_combined_cache` across all provided StudentMark instances.
+    """
+    if not marks_list:
+        return
+
+    cl = class_level or (marks_list[0].exam_subject.class_level if hasattr(marks_list[0], 'exam_subject') else None)
+    if not is_junior_class(cl):
+        for m in marks_list:
+            m._combined_cache = None
+        return
+
+    grouped = {}
+    for m in marks_list:
+        if not hasattr(m, 'exam_subject') or not m.exam_subject:
+            continue
+        sub = m.exam_subject.subject
+        comb_type = get_combined_subject_type(sub.code, sub.name)
+        if comb_type:
+            family, p_num = comb_type
+            key = (m.student_id, family)
+            grouped.setdefault(key, {})[p_num] = m
+
+    for (sid, family), papers in grouped.items():
+        if 1 in papers and 2 in papers:
+            ctx = _compute_combined_context(papers[1], papers[2], family)
+            papers[1]._combined_cache = ctx
+            papers[2]._combined_cache = ctx
+
+
+def get_curriculum_subject_grade_points(marks, class_level=None):
+    """
+    Calculates grade points for GPA:
+    For junior classes (Grades 6 to 8), combined subjects (Bangla and English)
+    count as 1 curriculum subject each with their combined grade point.
+    For senior classes (Grades 9 to 10), each paper counts separately.
+    """
+    if not marks:
+        return []
+
+    cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
+    if not is_junior_class(cl):
+        return [float(m.get_grade_point()) for m in marks if not m.is_absent]
+
+    # Pre-link combined marks if needed
+    link_combined_marks(marks, cl)
+
+    gps = []
+    handled_families = set()
+
+    for m in marks:
+        if m.is_absent:
+            continue
+        comb = m.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            family = comb['family']
+            if family in handled_families:
+                continue
+            handled_families.add(family)
+            gps.append(float(comb['grade_point']))
+        else:
+            gps.append(float(m.get_grade_point()))
+
+    return gps
+
+
 class StudentMark(models.Model):
     """
     The marks scored by a student in an ExamSubject across CQ, MCQ, and Practical components.
@@ -166,68 +341,170 @@ class StudentMark(models.Model):
                 self.marks_obtained = Decimal(str(self.marks_obtained or '0.00'))
         super().save(*args, **kwargs)
 
+    def get_combined_context(self):
+        """
+        Returns the combined evaluation context if this mark belongs to a combined
+        junior subject (Bangla 1st/2nd or English 1st/2nd in Grades 6-8).
+        Returns None for senior classes or non-combined subjects.
+        """
+        if not hasattr(self, 'exam_subject') or not self.exam_subject:
+            return None
+
+        cl = self.exam_subject.class_level
+        if not is_junior_class(cl):
+            return None
+
+        sub = self.exam_subject.subject
+        comb_type = get_combined_subject_type(sub.code, sub.name)
+        if not comb_type:
+            return None
+
+        if hasattr(self, '_combined_cache') and self._combined_cache is not None:
+            return self._combined_cache
+
+        family, p_num = comb_type
+        companion_p_num = 2 if p_num == 1 else 1
+
+        # Look up companion mark in database
+        companion_mark = None
+        if self.student_id and self.exam_subject.exam_id:
+            all_marks = StudentMark.objects.filter(
+                student_id=self.student_id,
+                exam_subject__exam_id=self.exam_subject.exam_id,
+                exam_subject__class_level_id=self.exam_subject.class_level_id
+            ).select_related('exam_subject__subject')
+
+            for m in all_marks:
+                if m.id == self.id:
+                    continue
+                m_sub = m.exam_subject.subject
+                m_type = get_combined_subject_type(m_sub.code, m_sub.name)
+                if m_type == (family, companion_p_num):
+                    companion_mark = m
+                    break
+
+        if companion_mark:
+            p1 = self if p_num == 1 else companion_mark
+            p2 = companion_mark if p_num == 1 else self
+            ctx = _compute_combined_context(p1, p2, family)
+            self._combined_cache = ctx
+            companion_mark._combined_cache = ctx
+            return ctx
+        else:
+            # Companion mark not entered yet in system - fallback to standalone evaluation
+            standalone_passed = (self.marks_obtained >= self.exam_subject.pass_marks) and not self.is_absent
+            pct = round((float(self.marks_obtained) / float(self.exam_subject.full_marks)) * 100, 2) if self.exam_subject.full_marks > 0 else 0.00
+            grade, gp = _resolve_grade_and_gp(pct, standalone_passed)
+            ctx = {
+                'family': family,
+                'paper1_mark': self if p_num == 1 else None,
+                'paper2_mark': self if p_num == 2 else None,
+                'combined_score': self.marks_obtained,
+                'combined_full': self.exam_subject.full_marks,
+                'combined_pass': self.exam_subject.pass_marks,
+                'is_passed': standalone_passed,
+                'percentage': pct,
+                'grade': grade,
+                'grade_point': gp,
+                'failure_reasons': [f"Below Pass Mark ({self.marks_obtained:g} / {self.exam_subject.pass_marks:g})"] if not standalone_passed and not self.is_absent else [],
+                'standalone_fallback': True,
+            }
+            self._combined_cache = ctx
+            return ctx
+
     @property
     def percentage(self):
-        if self.exam_subject.full_marks > 0 and not self.is_absent:
+        if self.is_absent:
+            return 0.00
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['percentage']
+        if self.exam_subject.full_marks > 0:
             return round((float(self.marks_obtained) / float(self.exam_subject.full_marks)) * 100, 2)
         return 0.00
 
     @property
     def is_passed(self):
         """
-        Pass criteria: A student must pass CQ, MCQ, and Practical separately (if required),
-        as well as meet the overall pass mark.
+        Pass criteria:
+        - For senior classes (Grades 9 & 10): Board rules strictly enforced (CQ, MCQ, Practical passed separately + overall pass mark).
+        - For junior classes (Grades 6 to 8): CQ and MCQ passes are NOT mandatory.
+          Bangla 1st + 2nd and English 1st + 2nd are combined out of 150 (Pass >= 49.50).
         """
         if self.is_absent:
             return False
 
         es = self.exam_subject
-        has_components = (self.cq_marks is not None or self.mcq_marks is not None or self.practical_marks is not None)
+        cl = es.class_level
 
-        if has_components:
+        # Senior classes (Grades 9 and 10): separate CQ, MCQ, and Practical passing is mandatory
+        if not is_junior_class(cl):
+            has_components = (self.cq_marks is not None or self.mcq_marks is not None or self.practical_marks is not None)
+            if has_components:
+                cq = Decimal(str(self.cq_marks or '0.00'))
+                mcq = Decimal(str(self.mcq_marks or '0.00'))
+                prac = Decimal(str(self.practical_marks or '0.00'))
+
+                # 1. CQ separate pass check
+                if es.has_cq and cq < es.cq_pass_marks:
+                    return False
+
+                # 2. MCQ separate pass check
+                if es.has_mcq and mcq < es.mcq_pass_marks:
+                    return False
+
+                # 3. Practical separate pass check
+                if es.has_practical and prac < es.practical_pass_marks:
+                    return False
+
+            # Overall total pass mark check for senior classes
+            if self.marks_obtained < es.pass_marks:
+                return False
+
+            return True
+
+        # Junior classes (Grades 6 to 8): CQ and MCQ passes are NOT mandatory
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['is_passed']
+
+        # Standalone junior subject (or companion mark not yet entered)
+        return self.marks_obtained >= es.pass_marks
+
+    @property
+    def failure_reasons(self):
+        """Returns human-readable failure details if any"""
+        if self.is_absent:
+            return ["Absent"]
+
+        es = self.exam_subject
+        cl = es.class_level
+
+        # Senior classes
+        if not is_junior_class(cl):
+            reasons = []
             cq = Decimal(str(self.cq_marks or '0.00'))
             mcq = Decimal(str(self.mcq_marks or '0.00'))
             prac = Decimal(str(self.practical_marks or '0.00'))
 
-            # 1. CQ separate pass check
             if es.has_cq and cq < es.cq_pass_marks:
-                return False
-
-            # 2. MCQ separate pass check
+                reasons.append(f"Failed CQ ({cq:g} / {es.cq_pass_marks:g})")
             if es.has_mcq and mcq < es.mcq_pass_marks:
-                return False
-
-            # 3. Practical separate pass check
+                reasons.append(f"Failed MCQ ({mcq:g} / {es.mcq_pass_marks:g})")
             if es.has_practical and prac < es.practical_pass_marks:
-                return False
+                reasons.append(f"Failed Practical ({prac:g} / {es.practical_pass_marks:g})")
+            if self.marks_obtained < es.pass_marks and not reasons:
+                reasons.append(f"Below Pass Mark ({self.marks_obtained:g} / {es.pass_marks:g})")
+            return reasons
 
-        # Overall total pass mark check
+        # Junior classes (Grades 6 to 8)
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['failure_reasons']
+
         if self.marks_obtained < es.pass_marks:
-            return False
-
-        return True
-
-    @property
-    def failure_reasons(self):
-        """Returns human-readable component failure details if any"""
-        if self.is_absent:
-            return ["Absent"]
-        from decimal import Decimal
-        reasons = []
-        es = self.exam_subject
-        cq = Decimal(str(self.cq_marks or '0.00'))
-        mcq = Decimal(str(self.mcq_marks or '0.00'))
-        prac = Decimal(str(self.practical_marks or '0.00'))
-
-        if es.has_cq and cq < es.cq_pass_marks:
-            reasons.append(f"Failed CQ ({cq:g} / {es.cq_pass_marks:g})")
-        if es.has_mcq and mcq < es.mcq_pass_marks:
-            reasons.append(f"Failed MCQ ({mcq:g} / {es.mcq_pass_marks:g})")
-        if es.has_practical and prac < es.practical_pass_marks:
-            reasons.append(f"Failed Practical ({prac:g} / {es.practical_pass_marks:g})")
-        if self.marks_obtained < es.pass_marks and not reasons:
-            reasons.append(f"Below Pass Mark ({self.marks_obtained:g} / {es.pass_marks:g})")
-        return reasons
+            return [f"Below Pass Mark ({self.marks_obtained:g} / {es.pass_marks:g})"]
+        return []
 
     def get_grade(self):
         """Looks up the grade scale automatically based on score percentage"""
@@ -235,13 +512,25 @@ class StudentMark(models.Model):
             return "Absent"
         if not self.is_passed:
             return "F"
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['grade']
         pct = self.percentage
-        scale = GradeScale.objects.filter(min_score__lte=pct, max_score__gte=pct).first()
-        return scale.grade_name if scale else "N/A"
+        scale = GradeScale.objects.filter(min_score__lte=pct, max_score__gte=pct).exclude(grade_name__iexact='F').first()
+        if scale:
+            return scale.grade_name
+        grade, _ = _resolve_grade_and_gp(pct, True)
+        return grade
 
     def get_grade_point(self):
         if self.is_absent or not self.is_passed:
-            return 0.00
+            return Decimal('0.00')
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['grade_point']
         pct = self.percentage
-        scale = GradeScale.objects.filter(min_score__lte=pct, max_score__gte=pct).first()
-        return scale.grade_point if scale else 0.00
+        scale = GradeScale.objects.filter(min_score__lte=pct, max_score__gte=pct).exclude(grade_name__iexact='F').first()
+        if scale:
+            return scale.grade_point
+        _, gp = _resolve_grade_and_gp(pct, True)
+        return gp

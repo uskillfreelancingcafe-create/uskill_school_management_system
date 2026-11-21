@@ -93,11 +93,21 @@
         <div class="alert alert-warning py-2 px-3 small border-0 shadow-sm mb-0 d-flex align-items-center gap-2">
             <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
             <div>
+                {% if is_junior_class %}
+                <strong>Junior Secondary (Grades 6–8) Passing Rule:</strong> Separate CQ and MCQ passes are <em>not mandatory</em>.
+                Students pass if their total score meets the passing threshold.
+                {% if is_combined_subject %}
+                <span class="d-block mt-1 text-primary fw-semibold">
+                    <i class="bi bi-info-circle me-1"></i>Combined Paper Scheme: 1st Paper (100) and 2nd Paper (50) are combined into 150 marks. Pass mark is &ge; 49.50 (33%).
+                </span>
+                {% endif %}
+                {% else %}
                 <strong>Mandatory Board Passing Rule:</strong> To pass this subject, a student must score &ge; pass marks
                 in <strong>CQ (&ge; {{ exam_subject.cq_pass_marks|floatformat }})</strong>{% if exam_subject.has_mcq %},
                 <strong>MCQ (&ge; {{ exam_subject.mcq_pass_marks|floatformat }})</strong>{% endif %}{% if exam_subject.has_practical %},
                 and <strong>Practical (&ge; {{ exam_subject.practical_pass_marks|floatformat }})</strong>{% endif %}
                 <em>separately</em>. Failing any single component results in Grade <strong>F (GPA 0.00)</strong> regardless of total score.
+                {% endif %}
             </div>
         </div>
     </div>
@@ -328,6 +338,8 @@
 
     const totalFull = {% if exam_subject %}{{ exam_subject.full_marks }}{% else %}100{% endif %};
     const totalPass = {% if exam_subject %}{{ exam_subject.pass_marks }}{% else %}33{% endif %};
+    const isJuniorClass = {% if is_junior_class %}true{% else %}false{% endif %};
+    const isCombinedSubject = {% if is_combined_subject %}true{% else %}false{% endif %};
 
     // Client-side students JSON map
     const studentsData = {{ students_json|safe|default:"{}" }};
@@ -561,17 +573,20 @@
         const reasons = [];
         let isPassed = true;
 
-        if (hasCq && c < cqPass) {
-            isPassed = false;
-            reasons.push(`Failed CQ (${c}/${cqPass})`);
-        }
-        if (hasMcq && m < mcqPass) {
-            isPassed = false;
-            reasons.push(`Failed MCQ (${m}/${mcqPass})`);
-        }
-        if (hasPractical && p < practicalPass) {
-            isPassed = false;
-            reasons.push(`Failed Practical (${p}/${practicalPass})`);
+        // Separate component pass checks apply only to senior classes (Grades 9 & 10)
+        if (!isJuniorClass) {
+            if (hasCq && c < cqPass) {
+                isPassed = false;
+                reasons.push(`Failed CQ (${c}/${cqPass})`);
+            }
+            if (hasMcq && m < mcqPass) {
+                isPassed = false;
+                reasons.push(`Failed MCQ (${m}/${mcqPass})`);
+            }
+            if (hasPractical && p < practicalPass) {
+                isPassed = false;
+                reasons.push(`Failed Practical (${p}/${practicalPass})`);
+            }
         }
         if (total < totalPass) {
             isPassed = false;
