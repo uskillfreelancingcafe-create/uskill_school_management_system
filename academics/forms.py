@@ -35,3 +35,61 @@ class ClassSubjectForm(forms.ModelForm):
     class Meta:
         model = ClassSubject
         fields = ['class_level', 'section', 'subject', 'teacher']
+
+
+class PromotionFilterForm(forms.Form):
+    from_session = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.none(),
+        label="From Academic Session",
+        empty_label="Select Current / Source Session",
+        required=True
+    )
+    from_class = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.all(),
+        label="From Class / Grade",
+        empty_label="Select Source Class",
+        required=True
+    )
+    from_section = forms.ModelChoiceField(
+        queryset=Section.objects.all(),
+        label="From Section",
+        empty_label="All Sections",
+        required=False
+    )
+    to_session = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.none(),
+        label="To Academic Session",
+        empty_label="Select Target / Next Session",
+        required=True
+    )
+    to_class = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.all(),
+        label="Promote To Class",
+        empty_label="Select Target Class",
+        required=True
+    )
+    to_section = forms.ModelChoiceField(
+        queryset=Section.objects.all(),
+        label="Default Target Section",
+        empty_label="Select Default Section (Optional)",
+        required=False
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from core.models import AcademicSession
+        self.fields['from_session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        self.fields['to_session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+
+        # Set initial from_session to current session if available
+        curr = AcademicSession.objects.filter(is_current=True).first()
+        if curr and not self.is_bound:
+            self.fields['from_session'].initial = curr
+
+    def clean(self):
+        cleaned_data = super().clean()
+        from_session = cleaned_data.get('from_session')
+        to_session = cleaned_data.get('to_session')
+        if from_session and to_session and from_session == to_session:
+            raise forms.ValidationError("Destination Academic Session must be different from Source Session.")
+        return cleaned_data

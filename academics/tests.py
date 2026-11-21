@@ -1,7 +1,11 @@
+from datetime import date
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
+from core.models import AcademicSession
 from academics.models import ClassLevel, Section, Subject, ClassSubject
+from academics.forms import PromotionFilterForm
+from students.models import Student, StudentEnrollment
 
 User = get_user_model()
 
@@ -106,3 +110,100 @@ class AcademicsViewsTests(TestCase):
         del_res = self.client.post(del_url, follow=True)
         self.assertEqual(del_res.status_code, 200)
         self.assertFalse(ClassSubject.objects.filter(id=cs.id).exists())
+
+    def test_promotion_filter_form_validation(self):
+        s1 = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        s2 = AcademicSession.objects.create(name="2027-2028", start_date=date(2027, 1, 1), end_date=date(2027, 12, 31))
+        cl1 = self.class_level
+        cl2 = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+
+        # Same session must fail validation
+        form_invalid = PromotionFilterForm(data={
+            'from_session': s1.id,
+            'from_class': cl1.id,
+            'to_session': s1.id,
+            'to_class': cl2.id,
+        })
+        self.assertFalse(form_invalid.is_valid())
+        self.assertIn("Destination Academic Session must be different", str(form_invalid.errors))
+
+        # Different session must pass
+        form_valid = PromotionFilterForm(data={
+            'from_session': s1.id,
+            'from_class': cl1.id,
+            'to_session': s2.id,
+            'to_class': cl2.id,
+        })
+        self.assertTrue(form_valid.is_valid())
+
+    def test_student_promotion_view_permissions_and_execution(self):
+        s1 = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        s2 = AcademicSession.objects.create(name="2027-2028", start_date=date(2027, 1, 1), end_date=date(2027, 12, 31))
+        
+        c9 = self.class_level # Grade 9
+        c10 = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+        sec9 = Section.objects.create(class_level=c9, name="A")
+        sec10 = Section.objects.create(class_level=c10, name="A")
+
+        student = Student.objects.create(
+            admission_number="ADM-PROMO-01",
+            first_name="Charles",
+            last_name="Darwin",
+            gender="M",
+            date_of_birth=date(2011, 2, 12),
+            parent_name="Robert Darwin",
+            parent_phone="555-1809",
+            address="Shrewsbury"
+        )
+        StudentEnrollment.objects.create(
+            student=student,
+            session=s1,
+            class_level=c9,
+            section=sec9,
+            roll_number=1
+        )
+
+        # 1. Non-admin access check
+        self.client.force_login(self.teacher)
+        res_teacher = self.client.get(reverse('student_promotion'))
+        self.assertEqual(res_teacher.status_code, 302) # Redirected
+
+        # 2. Admin access check & GET with params
+        self.client.force_login(self.admin)
+        get_params = {
+            'from_session': s1.id,
+            'from_class': c9.id,
+            'from_section': sec9.id,
+            'to_session': s2.id,
+            'to_class': c10.id,
+            'to_section': sec10.id,
+        }
+        res_get = self.client.get(reverse('student_promotion'), get_params)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertTemplateUsed(res_get, 'academics/promotion.html')
+        self.assertContains(res_get, "Charles Darwin")
+        self.assertContains(res_get, "ADM-PROMO-01")
+
+        # 3. POST execution: Promote student to Grade 10
+        post_url = f"{reverse('student_promotion')}?from_session={s1.id}&from_class={c9.id}&from_section={sec9.id}&to_session={s2.id}&to_class={c10.id}&to_section={sec10.id}"
+        post_data = {
+            f'action_{student.id}': 'PROMOTE',
+            f'section_{student.id}': sec10.id,
+            f'roll_{student.id}': '2',
+        }
+        res_post = self.client.post(post_url, data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, "Academic Transition Executed")
+
+        # Verify enrollments: historical s1 enrollment preserved, s2 target enrollment created
+        self.assertEqual(StudentEnrollment.objects.filter(student=student).count(), 2)
+        
+        enr_s1 = StudentEnrollment.objects.get(student=student, session=s1)
+        self.assertEqual(enr_s1.class_level, c9)
+        self.assertEqual(enr_s1.roll_number, 1)
+
+        enr_s2 = StudentEnrollment.objects.get(student=student, session=s2)
+        self.assertEqual(enr_s2.class_level, c10)
+        self.assertEqual(enr_s2.section, sec10)
+        self.assertEqual(enr_s2.roll_number, 2)
+
