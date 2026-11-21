@@ -29,7 +29,7 @@ class Student(models.Model):
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
-    date_of_birth = models.DateField()
+    date_of_birth = models.DateField(blank=True, null=True)
     blood_group = models.CharField(max_length=5, choices=BLOOD_GROUPS, blank=True, null=True)
     religion = models.CharField(max_length=50, blank=True, null=True)
     photo = models.ImageField(upload_to='students/', blank=True, null=True)

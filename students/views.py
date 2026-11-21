@@ -918,9 +918,11 @@ def bulk_student_admission(request):
                 if not lname:
                     row_errors.append("Last name is required")
 
-                dob = _parse_dob(dob_str)
-                if not dob:
-                    row_errors.append("Valid Date of Birth is required (YYYY-MM-DD)")
+                dob = None
+                if dob_str:
+                    dob = _parse_dob(dob_str)
+                    if not dob:
+                        row_errors.append(f"Invalid Date of Birth '{dob_str}' (expected YYYY-MM-DD)")
 
                 if not p_name:
                     row_errors.append("Parent / Guardian name is required")
@@ -1123,9 +1125,11 @@ def bulk_student_admission(request):
                     if not lname:
                         line_errors.append("Last name is required")
 
-                    dob = _parse_dob(dob_str)
-                    if not dob:
-                        line_errors.append(f"Invalid Date of Birth '{dob_str}' (expected YYYY-MM-DD)")
+                    dob = None
+                    if dob_str:
+                        dob = _parse_dob(dob_str)
+                        if not dob:
+                            line_errors.append(f"Invalid Date of Birth '{dob_str}' (expected YYYY-MM-DD)")
 
                     if not p_name:
                         line_errors.append("Parent name is required")

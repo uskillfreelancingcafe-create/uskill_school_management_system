@@ -237,8 +237,8 @@
                             {% if form.gender.errors %}<div class="text-danger small mt-1">{{ form.gender.errors.0 }}</div>{% endif %}
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark">Date of Birth *</label>
-                            <input type="date" name="date_of_birth" class="form-control" value="{{ form.date_of_birth.value|date:'Y-m-d'|default:student.date_of_birth|date:'Y-m-d' }}" required>
+                            <label class="form-label small fw-semibold text-dark">Date of Birth</label>
+                            <input type="date" name="date_of_birth" id="id_date_of_birth" class="form-control" value="{% if form.date_of_birth.value %}{% if form.date_of_birth.value.year %}{{ form.date_of_birth.value|date:'Y-m-d' }}{% else %}{{ form.date_of_birth.value }}{% endif %}{% elif student.date_of_birth %}{{ student.date_of_birth|date:'Y-m-d' }}{% endif %}">
                             {% if form.date_of_birth.errors %}<div class="text-danger small mt-1">{{ form.date_of_birth.errors.0 }}</div>{% endif %}
                         </div>
                         <div class="col-md-3">

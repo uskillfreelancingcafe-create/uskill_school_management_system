@@ -48,6 +48,8 @@ class StudentAdmissionForm(forms.ModelForm):
             'placeholder': 'Auto-generated e.g. ADM-2026-Class6-001',
             'id': 'id_admission_number'
         })
+        self.fields['date_of_birth'].required = False
+        self.fields['date_of_birth'].widget = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
         # Pre-select current academic session if available
         current_session = AcademicSession.objects.filter(is_current=True).first()
         if current_session:
@@ -122,6 +124,8 @@ class StudentEditForm(forms.ModelForm):
         self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. ADM-2026-Class8-001)."
         self.fields['is_active'].label = "Active Student Status"
         self.fields['is_active'].help_text = "Check if this student is currently active in the school."
+        self.fields['date_of_birth'].required = False
+        self.fields['date_of_birth'].widget = forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d')
 
         # If not bound to POST and current_enrollment exists, pre-populate enrollment fields
         if not self.is_bound and self.current_enrollment:

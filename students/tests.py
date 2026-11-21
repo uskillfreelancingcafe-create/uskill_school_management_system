@@ -657,6 +657,43 @@ class StudentViewsTests(TestCase):
         self.assertTemplateUsed(res, 'students/student_edit.html')
         self.assertContains(res, self.student.full_name)
         self.assertContains(res, self.student.admission_number)
+        expected_dob_val = f'value="{self.student.date_of_birth.strftime("%Y-%m-%d")}"'
+        self.assertIn(expected_dob_val, res.content.decode())
+
+    def test_bulk_student_admission_without_date_of_birth(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'row_id': ['1'],
+            'roll_number': ['88'],
+            'admission_number': ['ADM-NO-DOB-01'],
+            'first_name': ['Nabil'],
+            'last_name': ['Hasan'],
+            'gender': ['M'],
+            'date_of_birth': [''],  # Left empty
+            'blood_group': ['B+'],
+            'religion': ['Islam'],
+            'parent_name': ['M. Hasan'],
+            'parent_phone': ['01711998877'],
+            'parent_email': [''],
+            'parent_relation': ['Father'],
+            'address': ['Dhaka'],
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Successfully admitted and enrolled 1 students")
+
+        st = Student.objects.filter(admission_number='ADM-NO-DOB-01').first()
+        self.assertIsNotNone(st)
+        self.assertIsNone(st.date_of_birth)
+
+        # Now check edit record for this student
+        edit_res = self.client.get(reverse('student_edit', kwargs={'student_id': st.id}))
+        self.assertEqual(edit_res.status_code, 200)
+        self.assertIn('<input type="date" name="date_of_birth" id="id_date_of_birth" class="form-control" value="">', edit_res.content.decode())
 
     def test_student_edit_post_success(self):
         self.client.force_login(self.admin)
