@@ -6,6 +6,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from .models import Exam, ExamSubject, StudentMark, GradeScale
 from .forms import MarksFilterForm, TabulationFilterForm
+from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
 from academics.models import ClassLevel, Section
 
@@ -158,6 +159,27 @@ def report_card(request, student_id, exam_id):
         'grade_scales': grade_scales,
     }
     return render(request, 'examinations/report_card.html', context)
+
+
+@login_required
+def report_card_pdf(request, student_id, exam_id):
+    student = get_object_or_404(Student, id=student_id)
+    exam = get_object_or_404(Exam, id=exam_id)
+
+    # Permission check: students can only access their own published report cards
+    if getattr(request.user, 'is_student', False):
+        if not exam.is_published:
+            messages.error(request, "This examination result has not been published yet.")
+            return redirect('student_portal')
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == student):
+            messages.error(request, "You do not have permission to access this report card.")
+            return redirect('student_portal')
+
+    pdf_bytes = generate_report_card_pdf(student, exam)
+    safe_name = f"report_card_{student.admission_number}_{exam.name}".replace(' ', '_')
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'inline; filename="{safe_name}.pdf"'
+    return response
 
 
 @login_required

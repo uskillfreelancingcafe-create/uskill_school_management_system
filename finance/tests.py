@@ -199,3 +199,12 @@ class FinanceViewsTests(TestCase):
         res_exp = self.client.post(reverse('cashflow_list'), data=exp_data, follow=True)
         self.assertEqual(res_exp.status_code, 200)
         self.assertTrue(Expense.objects.filter(title='Electricity Bill Jan 2026').exists())
+
+    def test_invoice_pdf_view(self):
+        url = reverse('invoice_pdf', args=[self.invoice.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertIn(f"receipt_{self.invoice.invoice_number}", res['Content-Disposition'])
+        self.assertTrue(res.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res.content), 1000)

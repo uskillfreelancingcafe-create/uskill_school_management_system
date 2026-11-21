@@ -116,10 +116,14 @@
                                 {% endif %}
                             </td>
                             <td class="text-end pe-3">
-                                <a href="{% url 'report_card' student.id m.exam_subject.exam.id %}"
-                                    class="btn btn-sm btn-outline-primary" target="_blank">
-                                    <i class="bi bi-file-earmark-text me-1"></i> View Report Card
-                                </a>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'report_card' student.id m.exam_subject.exam.id %}" class="btn btn-outline-secondary" target="_blank">
+                                        <i class="bi bi-eye"></i> View
+                                    </a>
+                                    <a href="{% url 'report_card_pdf' student.id m.exam_subject.exam.id %}" class="btn btn-outline-primary" target="_blank">
+                                        <i class="bi bi-file-earmark-pdf"></i> PDF
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% empty %}
@@ -215,9 +219,14 @@
                                 {% endif %}
                             </td>
                             <td class="text-end pe-3">
-                                <a href="{% url 'invoice_detail' inv.id %}" class="btn btn-sm btn-outline-primary" target="_blank">
-                                    <i class="bi bi-receipt me-1"></i> View Receipt
-                                </a>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'invoice_detail' inv.id %}" class="btn btn-outline-secondary" target="_blank">
+                                        <i class="bi bi-eye"></i> View
+                                    </a>
+                                    <a href="{% url 'invoice_pdf' inv.id %}" class="btn btn-outline-success" target="_blank">
+                                        <i class="bi bi-file-earmark-pdf"></i> PDF
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% empty %}

@@ -34,6 +34,9 @@
         <h4 class="fw-bold m-0 text-dark mt-1">Fee Invoice & Receipt</h4>
     </div>
     <div class="d-flex gap-2">
+        <a href="{% url 'invoice_pdf' invoice.id %}" target="_blank" class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-file-earmark-pdf-fill me-1"></i> Download PDF Receipt
+        </a>
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Receipt
         </button>

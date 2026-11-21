@@ -1,9 +1,11 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.http import HttpResponse
 from django.db.models import Sum, Q
 from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment
 from .forms import FeeInvoiceForm, FeePaymentForm, IncomeForm, ExpenseForm, SalaryPaymentForm
+from .pdf_generator import generate_invoice_pdf
 
 @login_required
 def invoice_list(request):
@@ -61,6 +63,26 @@ def invoice_detail(request, invoice_id):
         'payment_form': payment_form,
     }
     return render(request, 'finance/invoice_detail.html', context)
+
+
+@login_required
+def invoice_pdf(request, invoice_id):
+    invoice = get_object_or_404(
+        FeeInvoice.objects.select_related('student', 'session').prefetch_related('payments__received_by'),
+        id=invoice_id
+    )
+
+    # Permission check: students can only access their own invoices
+    if getattr(request.user, 'is_student', False):
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == invoice.student):
+            messages.error(request, "You do not have permission to view that invoice.")
+            return redirect('student_portal')
+
+    pdf_bytes = generate_invoice_pdf(invoice)
+    safe_name = f"receipt_{invoice.invoice_number}".replace(' ', '_')
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'inline; filename="{safe_name}.pdf"'
+    return response
 
 
 @login_required

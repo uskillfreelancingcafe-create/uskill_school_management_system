@@ -210,3 +210,17 @@ class ExaminationViewsTests(TestCase):
         content = res_csv.content.decode('utf-8')
         self.assertIn("Galileo Galilei", content)
         self.assertIn("85.0", content)
+
+    def test_report_card_pdf_view(self):
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=95.00
+        )
+        url = reverse('report_card_pdf', args=[self.student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertIn(f"report_card_{self.student.admission_number}", res['Content-Disposition'])
+        self.assertTrue(res.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res.content), 1000)
