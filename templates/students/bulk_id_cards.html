@@ -1,0 +1,280 @@
+{% extends 'base.html' %}
+
+{% block title %}Student Identity Cards - {{ school.school_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .id-card-preview {
+        width: 324px;
+        height: 204px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .id-card-preview:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+    }
+    .id-card-header {
+        background: #1e3a8a;
+        height: 42px;
+        color: #ffffff;
+        padding: 4px 10px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+    .id-card-stripe {
+        height: 3px;
+        background: #f59e0b;
+        width: 100%;
+    }
+    .id-card-photo {
+        width: 76px;
+        height: 98px;
+        border-radius: 4px;
+        border: 1px solid #94a3b8;
+        object-fit: cover;
+        background: #f1f5f9;
+    }
+    .id-card-photo-placeholder {
+        width: 76px;
+        height: 98px;
+        border-radius: 4px;
+        border: 1px solid #94a3b8;
+        background: #f1f5f9;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #64748b;
+    }
+    .id-card-barcode {
+        letter-spacing: -1.5px;
+        font-size: 14px;
+        line-height: 1;
+        color: #0f172a;
+        font-family: monospace;
+        font-weight: 900;
+        transform: scaleY(1.3);
+        display: inline-block;
+    }
+    @media print {
+        body * {
+            visibility: hidden;
+        }
+        #printableArea, #printableArea * {
+            visibility: visible;
+        }
+        #printableArea {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+        }
+        .no-print {
+            display: none !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Header & Action Bar -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4 no-print">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-decoration-none text-muted">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'student_list' %}" class="text-decoration-none text-muted">Students</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">ID Card Generator</li>
+                </ol>
+            </nav>
+            <h3 class="fw-bold text-dark m-0">Official Student ID Cards</h3>
+            <p class="text-muted small m-0">Standard CR80 PVC identity cards with barcodes, batch filtering, and printable 8-card A4 sheets.</p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            {% if total_cards > 0 %}
+            <a href="{% url 'bulk_id_cards_pdf' %}?session={{ selected_session.id|default:'' }}&class_level={{ selected_class.id|default:'' }}&section={{ selected_section.id|default:'' }}" target="_blank" class="btn btn-primary d-inline-flex align-items-center gap-2 shadow-sm">
+                <i class="bi bi-file-earmark-pdf-fill"></i> Download A4 PDF Sheet ({{ total_cards }})
+            </a>
+            <button onclick="window.print()" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+                <i class="bi bi-printer-fill"></i> Print
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Filter Bar Card -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 no-print">
+        <div class="card-body p-3">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">Academic Session</label>
+                    <select name="session" class="form-select form-select-sm">
+                        {% for sess in sessions %}
+                        <option value="{{ sess.id }}" {% if selected_session and selected_session.id == sess.id %}selected{% endif %}>
+                            {{ sess.name }} {% if sess.is_current %}(Current){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">Class / Grade</label>
+                    <select name="class_level" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">-- All Classes --</option>
+                        {% for cl in classes %}
+                        <option value="{{ cl.id }}" {% if selected_class and selected_class.id == cl.id %}selected{% endif %}>
+                            {{ cl.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">Section</label>
+                    <select name="section" class="form-select form-select-sm">
+                        <option value="">-- All Sections --</option>
+                        {% for sec in sections %}
+                        <option value="{{ sec.id }}" {% if selected_section and selected_section.id == sec.id %}selected{% endif %}>
+                            Section {{ sec.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-dark btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1">
+                        <i class="bi bi-filter"></i> Apply Filter
+                    </button>
+                    <a href="{% url 'bulk_id_cards_view' %}" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Cards Display Area -->
+    <div id="printableArea">
+        {% if enrollments %}
+        <div class="d-flex align-items-center justify-content-between mb-3 no-print">
+            <span class="small text-muted">
+                Showing <strong>{{ total_cards }}</strong> student ID card{{ total_cards|pluralize }} for
+                <strong>{{ selected_session.name }}</strong>
+                {% if selected_class %} &bull; {{ selected_class.name }}{% endif %}
+                {% if selected_section %} (Section {{ selected_section.name }}){% endif %}
+            </span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                CR80 PVC Specification: 3.375" &times; 2.125" (85.6mm &times; 54mm)
+            </span>
+        </div>
+
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4 mb-4">
+            {% for enr in enrollments %}
+            <div class="col d-flex flex-column align-items-center">
+                <!-- ID Card Preview Box -->
+                <div class="id-card-preview">
+                    <!-- Top Blue Header -->
+                    <div class="id-card-header">
+                        <div class="fw-bold text-truncate w-100" style="font-size: 11px; line-height: 1.2;">
+                            {{ school.school_name|default:"EduManage International School" }}
+                        </div>
+                        <div class="text-uppercase fw-semibold" style="font-size: 7.5px; color: #93c5fd; letter-spacing: 0.5px;">
+                            Student Identity Card
+                        </div>
+                    </div>
+                    <div class="id-card-stripe"></div>
+
+                    <!-- Body Content -->
+                    <div class="p-2 d-flex gap-2">
+                        <!-- Left: Photo -->
+                        <div>
+                            {% if enr.student.photo %}
+                            <img src="{{ enr.student.photo.url }}" class="id-card-photo" alt="{{ enr.student.full_name }}">
+                            {% else %}
+                            <div class="id-card-photo-placeholder">
+                                <span class="fs-4 fw-bold">{{ enr.student.first_name|first|upper }}</span>
+                                <span style="font-size: 7px;">PHOTO</span>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Right: Details -->
+                        <div class="flex-grow-1" style="line-height: 1.25;">
+                            <div class="fw-bold text-dark text-truncate mb-1" style="font-size: 11.5px;">
+                                {{ enr.student.full_name }}
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                                <span class="fw-semibold">Adm No:</span>
+                                <span class="text-dark fw-bold">{{ enr.student.admission_number }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                                <span class="fw-semibold">Class & Sec:</span>
+                                <span class="text-dark">{{ enr.class_level.name }} - {{ enr.section.name }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                                <span class="fw-semibold">Roll No:</span>
+                                <span class="text-dark">#{{ enr.roll_number }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-0" style="font-size: 8.5px;">
+                                <span class="fw-semibold">Blood Grp:</span>
+                                <span class="{% if enr.student.blood_group %}text-danger fw-bold{% else %}text-dark{% endif %}">
+                                    {{ enr.student.blood_group|default:"N/A" }}
+                                </span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted" style="font-size: 8.5px;">
+                                <span class="fw-semibold">Emergency:</span>
+                                <span class="text-dark">{% if enr.student.parent_phone %}{{ enr.student.parent_phone }}{% elif school and school.phone %}{{ school.phone }}{% else %}N/A{% endif %}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Bar: Barcode & Signature -->
+                    <div class="position-absolute bottom-0 start-0 w-100 px-2 pb-1 d-flex justify-content-between align-items-end" style="background: #ffffff;">
+                        <div>
+                            <div class="id-card-barcode">|||||||||||||||||||||||||||||||||</div>
+                            <div class="text-muted" style="font-size: 6px; margin-top: -2px;">
+                                Valid: {{ enr.session.name }}
+                            </div>
+                        </div>
+                        <div class="text-center" style="width: 100px;">
+                            <div style="border-bottom: 0.5px solid #94a3b8; height: 10px;"></div>
+                            <div class="text-muted" style="font-size: 6.5px; margin-top: 1px;">Principal / Head</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Individual Card Action Button -->
+                <div class="mt-2 no-print">
+                    <a href="{% url 'student_id_card_pdf' enr.student.id %}?session_id={{ enr.session.id }}" target="_blank" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1" style="font-size: 11.5px;">
+                        <i class="bi bi-file-earmark-pdf"></i> Download PDF
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <!-- Empty State -->
+        <div class="card border-0 shadow-sm rounded-4 p-5 text-center">
+            <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mx-auto mb-3" style="width: 72px; height: 72px;">
+                <i class="bi bi-person-badge text-muted fs-1"></i>
+            </div>
+            <h5 class="fw-bold text-dark">No Students Found</h5>
+            <p class="text-muted small mx-auto" style="max-width: 420px;">
+                There are no active student enrollments matching the selected academic session, class, or section. Adjust your filters above to generate ID cards.
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

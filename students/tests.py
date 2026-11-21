@@ -154,3 +154,68 @@ class StudentViewsTests(TestCase):
         content = res.content.decode('utf-8')
         self.assertIn("Admission No,Full Name,Class Level", content)
         self.assertIn("ADM-8001,Leo Tolstoy", content)
+
+    def test_student_id_card_pdf_by_admin(self):
+        self.client.force_login(self.admin)
+        url = reverse('student_id_card_pdf', args=[self.student.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertIn('student_id_ADM-8001.pdf', res['Content-Disposition'])
+        self.assertTrue(res.content.startswith(b'%PDF'))
+
+    def test_student_id_card_pdf_by_student_owner(self):
+        self.client.force_login(self.student_user)
+        url = reverse('student_id_card_pdf', args=[self.student.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertTrue(res.content.startswith(b'%PDF'))
+
+    def test_student_id_card_pdf_unauthorized_student(self):
+        other_user = User.objects.create_user(username='other_stu', password='password', role=User.Role.STUDENT)
+        other_student = Student.objects.create(
+            user=other_user,
+            admission_number="ADM-8099",
+            first_name="Other",
+            last_name="Student",
+            gender="M",
+            date_of_birth=date(2012, 1, 1),
+            parent_name="Parent",
+            parent_phone="555-0000",
+            address="Other St"
+        )
+        StudentEnrollment.objects.create(
+            student=other_student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=99
+        )
+        self.client.force_login(other_user)
+        url = reverse('student_id_card_pdf', args=[self.student.id])
+        res = self.client.get(url, follow=True)
+        self.assertRedirects(res, reverse('student_portal'))
+        self.assertContains(res, "You do not have permission")
+
+    def test_bulk_id_cards_view(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('bulk_id_cards_view'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'students/bulk_id_cards.html')
+        self.assertContains(res, "Official Student ID Cards")
+        self.assertContains(res, "Leo Tolstoy")
+        self.assertContains(res, "ADM-8001")
+
+    def test_bulk_id_cards_pdf(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('bulk_id_cards_pdf'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertTrue(res.content.startswith(b'%PDF'))
+
+    def test_bulk_id_cards_pdf_empty_redirect(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('bulk_id_cards_pdf') + '?class_level=9999', follow=True)
+        self.assertRedirects(res, reverse('bulk_id_cards_view'))
+        self.assertContains(res, "No students found")

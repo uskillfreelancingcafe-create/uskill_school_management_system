@@ -46,7 +46,10 @@
                 </p>
             </div>
         </div>
-        <div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'student_id_card_pdf' student.id %}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3">
+                <i class="bi bi-person-badge me-1"></i> Download ID Card (PDF)
+            </a>
             <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
                 <i class="bi bi-mortarboard-fill me-1"></i> Student Portal
             </span>

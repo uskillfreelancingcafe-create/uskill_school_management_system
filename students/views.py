@@ -6,8 +6,10 @@ from django.db import transaction
 from django.http import HttpResponse
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm
-from academics.models import ClassLevel, ClassPeriod, TimetableEntry
-from core.models import AcademicSession
+from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
+from core.models import AcademicSession, SchoolSetting
+from accounts.decorators import teacher_required
+from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
 
@@ -129,6 +131,8 @@ def student_portal(request):
 
     if not student:
         messages.warning(request, "No student profile is linked to this account.")
+        if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
+            return render(request, 'students/no_profile.html')
         return redirect('dashboard')
 
     enrollments = student.enrollments.select_related('session', 'class_level', 'section')
@@ -258,5 +262,144 @@ def export_students_csv(request):
             'Active' if st.is_active else 'Inactive',
         ])
 
+    return response
+
+
+@login_required
+def student_id_card_pdf(request, student_id):
+    student = get_object_or_404(Student, id=student_id)
+
+    # Permission check: Admin, Teacher, or Student viewing their own card
+    is_authorized = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['ADMIN', 'TEACHER']
+        or (hasattr(request.user, 'student_profile') and request.user.student_profile == student)
+    )
+    if not is_authorized:
+        messages.error(request, "You do not have permission to view or download this ID card.")
+        return redirect('student_portal')
+
+    session_id = request.GET.get('session_id')
+    session = None
+    if session_id and session_id.isdigit():
+        session = AcademicSession.objects.filter(id=int(session_id)).first()
+
+    school = SchoolSetting.objects.first()
+    if not school:
+        school = SchoolSetting(
+            school_name="EduManage International School",
+            school_motto="Excellence in Education",
+            phone="+1 (555) 019-2834"
+        )
+    pdf_content = generate_single_id_card_pdf(student, session=session, school=school)
+
+    response = HttpResponse(pdf_content, content_type='application/pdf')
+    filename = f"student_id_{student.admission_number}.pdf"
+    response['Content-Disposition'] = f'inline; filename="{filename}"'
+    return response
+
+
+@teacher_required
+def bulk_id_cards_view(request):
+    sessions = AcademicSession.objects.all().order_by('-start_date')
+    classes = ClassLevel.objects.all().order_by('numeric_order')
+
+    session_id = request.GET.get('session')
+    if session_id and session_id.isdigit():
+        selected_session = AcademicSession.objects.filter(id=int(session_id)).first()
+    else:
+        selected_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
+
+    class_id = request.GET.get('class_level')
+    selected_class = None
+    sections = []
+    if class_id and class_id.isdigit():
+        selected_class = ClassLevel.objects.filter(id=int(class_id)).first()
+        if selected_class:
+            sections = selected_class.sections.all().order_by('name')
+
+    section_id = request.GET.get('section')
+    selected_section = None
+    if section_id and section_id.isdigit():
+        selected_section = Section.objects.filter(id=int(section_id)).first()
+
+    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    if selected_session:
+        enrollments = enrollments.filter(session=selected_session)
+    if selected_class:
+        enrollments = enrollments.filter(class_level=selected_class)
+    if selected_section:
+        enrollments = enrollments.filter(section=selected_section)
+
+    enrollments = enrollments.filter(student__is_active=True).order_by(
+        'class_level__numeric_order', 'section__name', 'roll_number'
+    )
+
+    school = SchoolSetting.objects.first()
+    if not school:
+        school = SchoolSetting(
+            school_name="EduManage International School",
+            school_motto="Excellence in Education",
+            phone="+1 (555) 019-2834"
+        )
+
+    context = {
+        'sessions': sessions,
+        'selected_session': selected_session,
+        'classes': classes,
+        'selected_class': selected_class,
+        'sections': sections,
+        'selected_section': selected_section,
+        'enrollments': enrollments,
+        'total_cards': enrollments.count(),
+        'school': school,
+    }
+    return render(request, 'students/bulk_id_cards.html', context)
+
+
+@teacher_required
+def bulk_id_cards_pdf(request):
+    session_id = request.GET.get('session')
+    class_id = request.GET.get('class_level')
+    section_id = request.GET.get('section')
+
+    session = None
+    if session_id and session_id.isdigit():
+        session = AcademicSession.objects.filter(id=int(session_id)).first()
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+
+    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    if session:
+        enrollments = enrollments.filter(session=session)
+    if class_id and class_id.isdigit():
+        enrollments = enrollments.filter(class_level_id=int(class_id))
+    if section_id and section_id.isdigit():
+        enrollments = enrollments.filter(section_id=int(section_id))
+
+    enrollments = enrollments.filter(student__is_active=True).order_by(
+        'class_level__numeric_order', 'section__name', 'roll_number'
+    )
+
+    if not enrollments.exists():
+        messages.warning(request, "No students found matching the selected criteria to generate ID cards.")
+        return redirect('bulk_id_cards_view')
+
+    school = SchoolSetting.objects.first()
+    if not school:
+        school = SchoolSetting(
+            school_name="EduManage International School",
+            school_motto="Excellence in Education",
+            phone="+1 (555) 019-2834"
+        )
+    pdf_content = generate_bulk_id_cards_pdf(enrollments, session=session, school=school)
+
+    response = HttpResponse(pdf_content, content_type='application/pdf')
+    class_label = "all"
+    if class_id:
+        target_cl = ClassLevel.objects.filter(id=int(class_id)).first()
+        if target_cl:
+            class_label = target_cl.name.replace(' ', '_')
+    response['Content-Disposition'] = f'inline; filename="id_cards_sheet_{class_label}.pdf"'
     return response
 
