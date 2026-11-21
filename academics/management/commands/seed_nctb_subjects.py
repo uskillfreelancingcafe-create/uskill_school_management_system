@@ -1,0 +1,282 @@
+from decimal import Decimal
+from django.core.management.base import BaseCommand
+from academics.models import ClassLevel, Subject
+
+class Command(BaseCommand):
+    help = "Seeds standard NCTB high school classes and subjects with CQ/MCQ/Practical mark schemes"
+
+    def handle(self, *args, **options):
+        # 1. Ensure Classes 6 through 10 exist
+        class_data = [
+            ("Class 6", 6),
+            ("Class 7", 7),
+            ("Class 8", 8),
+            ("Class 9", 9),
+            ("Class 10", 10),
+        ]
+        classes_map = {}
+        for name, order in class_data:
+            # Check by name or numeric_order
+            cl = ClassLevel.objects.filter(numeric_order=order).first()
+            if not cl:
+                cl = ClassLevel.objects.create(name=name, numeric_order=order)
+                self.stdout.write(self.style.SUCCESS(f"Created {name}"))
+            classes_map[order] = cl
+
+        # Also map Grade 6 / Grade 7 if they existed
+        for cl in ClassLevel.objects.all():
+            if cl.numeric_order in classes_map:
+                # Include them as valid target classes
+                pass
+
+        # 2. Define the 21 Subjects
+        all_classes = [classes_map[6], classes_map[7], classes_map[8], classes_map[9], classes_map[10]]
+        senior_classes = [classes_map[9], classes_map[10]]
+
+        subjects_data = [
+            {
+                "name": "BANGLA 1ST PAPER",
+                "code": "BAN101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "BANGLA 2ND PAPER",
+                "code": "BAN102",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "ENGLISH 1ST PAPER",
+                "code": "ENG101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('100.00'), "cq_pass_marks": Decimal('33.00'), # WRITTEN 100
+                "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "ENGLISH 2ND PAPER",
+                "code": "ENG102",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('100.00'), "cq_pass_marks": Decimal('33.00'), # WRITTEN 100
+                "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "MATHEMATICS",
+                "code": "MATH101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "ISLAM AND MORALITY EDUCATION",
+                "code": "ISL101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Islam only",
+                "is_optional": False,
+            },
+            {
+                "name": "HINDU AND MORALITY EDUCATION",
+                "code": "HIN101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Hindu only",
+                "is_optional": False,
+            },
+            {
+                "name": "ICT",
+                "code": "ICT101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('25.00'), "cq_pass_marks": Decimal('8.25'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('50.00'), "pass_marks": Decimal('16.50'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "SCIENCE",
+                "code": "SCI101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Humanities and Business Studies only",
+                "is_optional": False,
+            },
+            {
+                "name": "BANGLADESH AND GLOBAL STUDIES",
+                "code": "BGS101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Science only",
+                "is_optional": False,
+            },
+            {
+                "name": "PHYSICS",
+                "code": "PHY101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Science only",
+                "is_optional": False,
+            },
+            {
+                "name": "HISTORY OF BANGLADESH AND WORLD CIVILIZATION",
+                "code": "HIS101",
+                "classes": all_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Humanities only",
+                "is_optional": False,
+            },
+            {
+                "name": "ACCOUNTING",
+                "code": "ACC101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Business Studies only",
+                "is_optional": False,
+            },
+            {
+                "name": "CHEMISTRY",
+                "code": "CHE101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Science only",
+                "is_optional": False,
+            },
+            {
+                "name": "GEOGRAPHY",
+                "code": "GEO101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Humanities only",
+                "is_optional": False,
+            },
+            {
+                "name": "FINANCE AND BANKING",
+                "code": "FIN101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Business Studies only",
+                "is_optional": False,
+            },
+            {
+                "name": "BIOLOGY",
+                "code": "BIO101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Science only",
+                "is_optional": False,
+            },
+            {
+                "name": "CIVICS AND CITIZENSHIP",
+                "code": "CIV101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Humanities only",
+                "is_optional": False,
+            },
+            {
+                "name": "BUSINESS ENTREPRENEURSHIP",
+                "code": "BUE101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Business Studies only",
+                "is_optional": False,
+            },
+            {
+                "name": "HIGHER MATHS",
+                "code": "HMATH101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Science only",
+                "is_optional": True, # 4th subject
+            },
+            {
+                "name": "AGRICULTURE",
+                "code": "AGR101",
+                "classes": senior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
+                "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
+                "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
+                "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "Humanities and Business Studies only",
+                "is_optional": True, # 4th subject
+            },
+        ]
+
+        count = 0
+        for s_data in subjects_data:
+            target_classes = s_data.pop("classes")
+            subject, created = Subject.objects.update_or_create(
+                code=s_data["code"],
+                defaults=s_data
+            )
+            subject.classes.set(target_classes)
+            count += 1
+            action = "Created" if created else "Updated"
+            self.stdout.write(f"  {action} {subject.name} ({subject.code}): {subject.breakdown_display}")
+
+        self.stdout.write(self.style.SUCCESS(f"Successfully configured {count} NCTB subjects!"))

@@ -34,9 +34,44 @@ class Subject(models.Model):
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20, unique=True, help_text="e.g. MATH101")
     is_optional = models.BooleanField(default=False)
+    classes = models.ManyToManyField('ClassLevel', blank=True, related_name='offered_subjects')
+
+    # Component Marks Breakdown
+    has_cq = models.BooleanField(default=True, help_text="Creative / Written section")
+    cq_full_marks = models.DecimalField(max_digits=5, decimal_places=2, default=70.00)
+    cq_pass_marks = models.DecimalField(max_digits=5, decimal_places=2, default=23.00)
+
+    has_mcq = models.BooleanField(default=True, help_text="Multiple Choice Questions section")
+    mcq_full_marks = models.DecimalField(max_digits=5, decimal_places=2, default=30.00)
+    mcq_pass_marks = models.DecimalField(max_digits=5, decimal_places=2, default=10.00)
+
+    has_practical = models.BooleanField(default=False, help_text="Practical laboratory or field work")
+    practical_full_marks = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
+    practical_pass_marks = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
+
+    full_marks = models.DecimalField(max_digits=5, decimal_places=2, default=100.00)
+    pass_marks = models.DecimalField(max_digits=5, decimal_places=2, default=33.00)
+    
+    group = models.CharField(
+        max_length=50, blank=True, null=True,
+        help_text="e.g. Science, Humanities, Business Studies, General"
+    )
 
     def __str__(self):
         return f"{self.name} ({self.code})"
+
+    @property
+    def breakdown_display(self):
+        parts = []
+        if self.has_cq:
+            label = "WRITTEN" if not self.has_mcq and not self.has_practical else "CQ"
+            parts.append(f"{label} {int(self.cq_full_marks) if self.cq_full_marks % 1 == 0 else self.cq_full_marks}")
+        if self.has_mcq:
+            parts.append(f"MCQ {int(self.mcq_full_marks) if self.mcq_full_marks % 1 == 0 else self.mcq_full_marks}")
+        if self.has_practical:
+            parts.append(f"PRACTICAL {int(self.practical_full_marks) if self.practical_full_marks % 1 == 0 else self.practical_full_marks}")
+        return " + ".join(parts) if parts else f"{int(self.full_marks)} marks"
+
 
 
 class ClassSubject(models.Model):

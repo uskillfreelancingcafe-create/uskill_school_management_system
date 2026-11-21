@@ -149,6 +149,7 @@ class ExaminationViewsTests(TestCase):
 
     def test_marks_entry_get_and_post(self):
         params = {
+            'session': self.session.id,
             'exam': self.exam.id,
             'class_level': self.class_level.id,
             'section': self.section.id,
@@ -159,7 +160,7 @@ class ExaminationViewsTests(TestCase):
         self.assertContains(res_get, "Galileo Galilei")
 
         # Save marks via POST
-        post_url = f"{reverse('marks_entry')}?exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        post_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
         post_data = {
             f'marks_{self.student.id}': '92.50',
             f'remarks_{self.student.id}': 'Top in class',
@@ -171,6 +172,90 @@ class ExaminationViewsTests(TestCase):
         self.assertIsNotNone(mark)
         self.assertEqual(float(mark.marks_obtained), 92.50)
         self.assertEqual(mark.remarks, 'Top in class')
+
+    def test_separate_component_pass_fail_cq_mcq_practical(self):
+        # Configure Physics: CQ 50 (pass 16.5), MCQ 25 (pass 8.25), Practical 25 (pass 8.25)
+        self.exam_subject.has_cq = True
+        self.exam_subject.cq_full_marks = 50.00
+        self.exam_subject.cq_pass_marks = 16.50
+        self.exam_subject.has_mcq = True
+        self.exam_subject.mcq_full_marks = 25.00
+        self.exam_subject.mcq_pass_marks = 8.25
+        self.exam_subject.has_practical = True
+        self.exam_subject.practical_full_marks = 25.00
+        self.exam_subject.practical_pass_marks = 8.25
+        self.exam_subject.full_marks = 100.00
+        self.exam_subject.pass_marks = 33.00
+        self.exam_subject.save()
+
+        # Case A: Passes all components separately
+        mark = StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            cq_marks=42.00,
+            mcq_marks=20.00,
+            practical_marks=22.00
+        )
+        self.assertEqual(float(mark.marks_obtained), 84.00)
+        self.assertTrue(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'A+')
+        self.assertEqual(float(mark.get_grade_point()), 5.00)
+
+        # Case B: High total (72/100) but fails practical (7 < 8.25) -> Must Fail (Grade F)
+        mark.cq_marks = 45.00
+        mark.mcq_marks = 20.00
+        mark.practical_marks = 7.00 # FAILED practical
+        mark.save()
+        self.assertFalse(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'F')
+        self.assertEqual(float(mark.get_grade_point()), 0.00)
+        self.assertIn("Failed Practical", mark.failure_reasons[0])
+
+        # Case C: High practical & MCQ but fails CQ (15 < 16.5) -> Must Fail (Grade F)
+        mark.cq_marks = 15.00 # FAILED CQ
+        mark.mcq_marks = 22.00
+        mark.practical_marks = 23.00
+        mark.save()
+        self.assertFalse(mark.is_passed)
+        self.assertEqual(mark.get_grade(), 'F')
+        self.assertEqual(float(mark.get_grade_point()), 0.00)
+        self.assertIn("Failed CQ", mark.failure_reasons[0])
+
+    def test_quick_mark_entry_single_ajax_save(self):
+        post_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        ajax_data = {
+            'action': 'save_single',
+            'ajax': '1',
+            'roll_number': 1,
+            'cq_marks': '40.00',
+            'mcq_marks': '20.00',
+            'practical_marks': '20.00',
+        }
+        res = self.client.post(post_url, data=ajax_data, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 200)
+        json_res = res.json()
+        self.assertTrue(json_res['success'])
+        self.assertEqual(json_res['marks_obtained'], 80.0)
+        self.assertEqual(json_res['grade'], 'A+')
+
+    def test_quick_mark_entry_max_marks_validation(self):
+        self.exam_subject.has_cq = True
+        self.exam_subject.cq_full_marks = 50.00
+        self.exam_subject.save()
+
+        post_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        ajax_data = {
+            'action': 'save_single',
+            'ajax': '1',
+            'roll_number': 1,
+            'cq_marks': '65.00', # Exceeds 50
+        }
+        res = self.client.post(post_url, data=ajax_data, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 400)
+        json_res = res.json()
+        self.assertFalse(json_res['success'])
+        self.assertIn("exceeds full marks", json_res['error'])
+
 
     def test_report_card_view(self):
         StudentMark.objects.create(

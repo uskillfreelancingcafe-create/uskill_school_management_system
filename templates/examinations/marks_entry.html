@@ -1,95 +1,293 @@
 {% extends 'base.html' %}
 {% load crispy_forms_tags %}
 
-{% block title %}Bulk Marks Entry - EduManage{% endblock %}
+{% block title %}Quick Marks Entry & Assessment - EduManage{% endblock %}
+
+{% block extra_css %}
+<style>
+    .mark-input:focus {
+        background-color: #fffbeb !important;
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 0 0.2rem rgba(245, 158, 11, 0.25) !important;
+    }
+    .hud-card {
+        background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+        border: 1px solid #c7d2fe !important;
+    }
+    .status-badge-pass {
+        background-color: #dcfce7;
+        color: #15803d;
+        border: 1px solid #bbf7d0;
+    }
+    .status-badge-fail {
+        background-color: #fee2e2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="mb-4">
-    <a href="{% url 'exam_list' %}" class="text-muted text-decoration-none small">
-        <i class="bi bi-arrow-left me-1"></i> Back to Examinations
-    </a>
-    <h3 class="fw-bold m-0 mt-2 text-dark">Bulk Marks Entry</h3>
-    <p class="text-muted small">Select class and subject to input marks for all enrolled students</p>
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <a href="{% url 'exam_list' %}" class="text-muted text-decoration-none small">
+                <i class="bi bi-arrow-left me-1"></i> Back to Examinations
+            </a>
+            <h3 class="fw-bold m-0 mt-2 text-dark">Quick Marks Entry & Assessment</h3>
+            <p class="text-muted small m-0">Rapid mark input across CQ, MCQ, and Practical with Enter-key navigation and separate pass validation</p>
+        </div>
+        <a href="{% url 'tabulation_sheet' %}" class="btn btn-outline-secondary btn-sm fw-semibold">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Tabulation Sheet
+        </a>
+    </div>
 </div>
 
 <!-- Filter Selection Card -->
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-4">
-        <form method="get" class="row g-3 align-items-end">
+        <form method="get" id="filterForm" class="row g-3 align-items-end">
+            <div class="col-md-2">{{ form.session|as_crispy_field }}</div>
             <div class="col-md-3">{{ form.exam|as_crispy_field }}</div>
-            <div class="col-md-3">{{ form.class_level|as_crispy_field }}</div>
-            <div class="col-md-3">{{ form.section|as_crispy_field }}</div>
+            <div class="col-md-2">{{ form.class_level|as_crispy_field }}</div>
+            <div class="col-md-2">{{ form.section|as_crispy_field }}</div>
             <div class="col-md-3">{{ form.subject|as_crispy_field }}</div>
             <div class="col-12 text-end">
-                <button type="submit" class="btn btn-dark px-4 fw-semibold">
-                    <i class="bi bi-funnel-fill me-1"></i> Load Students
+                <button type="submit" class="btn btn-dark px-4 fw-semibold shadow-sm">
+                    <i class="bi bi-funnel-fill me-1"></i> Load Marks Sheet
                 </button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Student Marks Table Card -->
 {% if exam_subject %}
-<form method="post">
+<!-- Subject Details & Passing Rules Banner -->
+<div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold text-dark m-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-journal-check text-primary"></i>
+                    {{ exam_subject.subject.name }}
+                    <span class="badge bg-secondary-subtle text-secondary fs-6 border">{{ exam_subject.class_level.name }}</span>
+                </h4>
+                <small class="text-muted">Code: <strong>{{ exam_subject.subject.code }}</strong> | Exam: <strong>{{ exam_subject.exam.name }}</strong></small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-dark py-2 px-3 fs-6">Full Marks: {{ exam_subject.full_marks|floatformat }}</span>
+                <span class="badge bg-primary py-2 px-3 fs-6">Overall Pass: {{ exam_subject.pass_marks|floatformat }}</span>
+                {% if exam_subject.has_cq %}
+                <span class="badge bg-info text-dark py-2 px-3 fs-6">CQ: Max {{ exam_subject.cq_full_marks|floatformat }} (Pass &ge; {{ exam_subject.cq_pass_marks|floatformat }})</span>
+                {% endif %}
+                {% if exam_subject.has_mcq %}
+                <span class="badge bg-warning text-dark py-2 px-3 fs-6">MCQ: Max {{ exam_subject.mcq_full_marks|floatformat }} (Pass &ge; {{ exam_subject.mcq_pass_marks|floatformat }})</span>
+                {% endif %}
+                {% if exam_subject.has_practical %}
+                <span class="badge bg-success py-2 px-3 fs-6">Practical: Max {{ exam_subject.practical_full_marks|floatformat }} (Pass &ge; {{ exam_subject.practical_pass_marks|floatformat }})</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="alert alert-warning py-2 px-3 small border-0 shadow-sm mb-0 d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
+            <div>
+                <strong>Mandatory Board Passing Rule:</strong> To pass this subject, a student must score &ge; pass marks
+                in <strong>CQ (&ge; {{ exam_subject.cq_pass_marks|floatformat }})</strong>{% if exam_subject.has_mcq %},
+                <strong>MCQ (&ge; {{ exam_subject.mcq_pass_marks|floatformat }})</strong>{% endif %}{% if exam_subject.has_practical %},
+                and <strong>Practical (&ge; {{ exam_subject.practical_pass_marks|floatformat }})</strong>{% endif %}
+                <em>separately</em>. Failing any single component results in Grade <strong>F (GPA 0.00)</strong> regardless of total score.
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Entry HUD (High-Speed Single Roll Input Bar) -->
+<div class="card hud-card rounded-4 p-3 mb-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold text-primary m-0 d-flex align-items-center gap-2">
+            <i class="bi bi-lightning-charge-fill text-warning fs-5"></i> Rapid Entry Station (Press "Enter" to Navigate & Save)
+        </h6>
+        <span class="badge bg-primary text-white px-2 py-1 small">
+            Keyboard Workflow Enabled
+        </span>
+    </div>
+
+    <div class="row g-2 align-items-center">
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">Roll Number</label>
+            <input type="number" id="hudRollInput" class="form-control form-control-sm fw-bold border-primary" placeholder="Roll #" autofocus>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Student Name</label>
+            <input type="text" id="hudStudentName" class="form-control form-control-sm bg-white" placeholder="Student will appear..." readonly>
+        </div>
+        {% if exam_subject.has_cq %}
+        <div class="col-4 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">CQ (Max {{ exam_subject.cq_full_marks|floatformat }})</label>
+            <input type="number" step="0.01" min="0" max="{{ exam_subject.cq_full_marks }}" id="hudCqInput"
+                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.cq_full_marks|floatformat }}">
+        </div>
+        {% endif %}
+        {% if exam_subject.has_mcq %}
+        <div class="col-4 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">MCQ (Max {{ exam_subject.mcq_full_marks|floatformat }})</label>
+            <input type="number" step="0.01" min="0" max="{{ exam_subject.mcq_full_marks }}" id="hudMcqInput"
+                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.mcq_full_marks|floatformat }}">
+        </div>
+        {% endif %}
+        {% if exam_subject.has_practical %}
+        <div class="col-4 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">Practical (Max {{ exam_subject.practical_full_marks|floatformat }})</label>
+            <input type="number" step="0.01" min="0" max="{{ exam_subject.practical_full_marks }}" id="hudPracticalInput"
+                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.practical_full_marks|floatformat }}">
+        </div>
+        {% endif %}
+        <div class="col-6 col-md-1 text-center">
+            <label class="form-label small fw-semibold text-muted mb-1 d-block">Absent?</label>
+            <input class="form-check-input mt-1" type="checkbox" id="hudAbsentCheck">
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top border-light-subtle">
+        <div class="small">
+            <span id="hudLivePreview" class="fw-semibold text-dark"></span>
+            <span id="hudSuccessAlert" class="badge bg-success ms-2" style="display: none;">Saved!</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" id="btnSaveHud" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm">
+                <i class="bi bi-check-circle me-1"></i> Save & Next (Enter)
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Marks Table Card -->
+<form id="bulkMarksForm" method="post">
     {% csrf_token %}
-    <div class="card border-0 shadow-sm rounded-3">
+    <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
             <div>
-                <h5 class="fw-bold text-dark m-0">
-                    {{ exam_subject.subject.name }} &bull; {{ exam_subject.class_level.name }}
-                </h5>
-                <small class="text-muted">Full Marks: <strong>{{ exam_subject.full_marks }}</strong> | Pass Marks:
-                    <strong>{{ exam_subject.pass_marks }}</strong></small>
+                <h5 class="fw-bold text-dark m-0">Student Marks Register ({{ student_rows|length }} Students)</h5>
+                <small class="text-muted">Use Enter key inside the table to move between fields and rows</small>
             </div>
-            <button type="submit" class="btn btn-success px-4 fw-semibold shadow-sm">
-                <i class="bi bi-check-circle-fill me-1"></i> Save Marks
+            <button type="submit" id="btnSaveAllTop" class="btn btn-success px-4 fw-semibold shadow-sm">
+                <i class="bi bi-save2 me-1"></i> Save All Marks
             </button>
         </div>
 
         <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+            <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
+                <table class="table table-hover align-middle mb-0" id="marksGridTable">
+                    <thead class="table-light sticky-top">
                         <tr>
-                            <th class="ps-4" style="width: 100px;">Roll No</th>
+                            <th class="ps-3 text-center" style="width: 70px;">Roll</th>
                             <th>Student Name</th>
-                            <th>Admission No</th>
-                            <th style="width: 160px;">Marks Obtained</th>
-                            <th style="width: 120px;">Absent?</th>
-                            <th style="width: 100px;">Current Grade</th>
+                            <th style="width: 80px;" class="text-center">Section</th>
+                            {% if exam_subject.has_cq %}
+                            <th style="width: 130px;" class="text-center text-primary">CQ ({{ exam_subject.cq_full_marks|floatformat }})</th>
+                            {% endif %}
+                            {% if exam_subject.has_mcq %}
+                            <th style="width: 130px;" class="text-center text-warning-emphasis">MCQ ({{ exam_subject.mcq_full_marks|floatformat }})</th>
+                            {% endif %}
+                            {% if exam_subject.has_practical %}
+                            <th style="width: 130px;" class="text-center text-success">Practical ({{ exam_subject.practical_full_marks|floatformat }})</th>
+                            {% endif %}
+                            <th style="width: 90px;" class="text-center">Total</th>
+                            <th style="width: 80px;" class="text-center">Grade</th>
+                            <th style="width: 160px;" class="text-center">Status</th>
+                            <th style="width: 70px;" class="text-center">Absent?</th>
                             <th>Remarks</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in student_rows %}
-                        <tr>
-                            <td class="ps-4"><span class="badge bg-secondary">{{ row.roll_number }}</span></td>
-                            <td class="fw-semibold">{{ row.student.full_name }}</td>
-                            <td><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span>
-                            </td>
+                        <tr id="row-student-{{ row.student.id }}" data-student-id="{{ row.student.id }}" data-roll="{{ row.roll_number }}">
+                            <td class="ps-3 text-center font-monospace fw-bold">#{{ row.roll_number }}</td>
                             <td>
-                                <input type="number" step="0.01" min="0" max="{{ exam_subject.full_marks }}"
-                                    name="marks_{{ row.student.id }}" value="{{ row.marks_obtained }}"
-                                    class="form-control form-control-sm text-center fw-bold"
-                                    placeholder="0 - {{ exam_subject.full_marks }}">
+                                <strong>{{ row.student.full_name }}</strong>
+                                <small class="text-muted d-block font-monospace">{{ row.student.admission_number }}</small>
+                            </td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">{{ row.section_name }}</span></td>
+                            
+                            {% if exam_subject.has_cq %}
+                            <td>
+                                <input type="number" step="0.01" min="0" max="{{ exam_subject.cq_full_marks }}"
+                                    name="cq_{{ row.student.id }}" value="{{ row.cq_marks }}"
+                                    class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-cq"
+                                    data-sid="{{ row.student.id }}" data-type="cq"
+                                    placeholder="0 - {{ exam_subject.cq_full_marks|floatformat }}"
+                                    {% if row.is_absent %}disabled{% endif %}>
+                            </td>
+                            {% endif %}
+
+                            {% if exam_subject.has_mcq %}
+                            <td>
+                                <input type="number" step="0.01" min="0" max="{{ exam_subject.mcq_full_marks }}"
+                                    name="mcq_{{ row.student.id }}" value="{{ row.mcq_marks }}"
+                                    class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-mcq"
+                                    data-sid="{{ row.student.id }}" data-type="mcq"
+                                    placeholder="0 - {{ exam_subject.mcq_full_marks|floatformat }}"
+                                    {% if row.is_absent %}disabled{% endif %}>
+                            </td>
+                            {% endif %}
+
+                            {% if exam_subject.has_practical %}
+                            <td>
+                                <input type="number" step="0.01" min="0" max="{{ exam_subject.practical_full_marks }}"
+                                    name="practical_{{ row.student.id }}" value="{{ row.practical_marks }}"
+                                    class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-practical"
+                                    data-sid="{{ row.student.id }}" data-type="practical"
+                                    placeholder="0 - {{ exam_subject.practical_full_marks|floatformat }}"
+                                    {% if row.is_absent %}disabled{% endif %}>
+                            </td>
+                            {% endif %}
+
+                            <td class="text-center fw-bold text-dark cell-total">
+                                {% if row.is_absent %}Abs{% elif row.marks_obtained %}{{ row.marks_obtained|floatformat }}{% else %}-{% endif %}
+                            </td>
+                            <td class="text-center cell-grade">
+                                {% if row.is_absent %}
+                                <span class="badge bg-secondary">Abs</span>
+                                {% elif row.grade == 'F' %}
+                                <span class="badge bg-danger">F</span>
+                                {% elif row.grade and row.grade != '-' %}
+                                <span class="badge bg-primary">{{ row.grade }}</span>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center cell-status">
+                                {% if row.is_absent %}
+                                <span class="badge bg-secondary">Absent</span>
+                                {% elif row.is_passed == True %}
+                                <span class="badge status-badge-pass px-2 py-1"><i class="bi bi-check-circle me-1"></i> PASS</span>
+                                {% elif row.is_passed == False %}
+                                <span class="badge status-badge-fail px-2 py-1" title="{{ row.failure_reasons|join:', ' }}">
+                                    <i class="bi bi-x-circle me-1"></i> FAIL
+                                    {% if row.failure_reasons %}<small class="d-block text-truncate" style="max-width: 130px;">{{ row.failure_reasons.0 }}</small>{% endif %}
+                                </span>
+                                {% else %}
+                                <span class="text-muted small">Pending</span>
+                                {% endif %}
                             </td>
                             <td class="text-center">
-                                <div class="form-check d-inline-block">
-                                    <input class="form-check-input" type="checkbox" name="absent_{{ row.student.id }}"
-                                        id="absent_{{ row.student.id }}" {% if row.is_absent %}checked{% endif %}>
-                                </div>
+                                <input class="form-check-input cell-absent" type="checkbox"
+                                    name="absent_{{ row.student.id }}" id="absent_{{ row.student.id }}"
+                                    data-sid="{{ row.student.id }}" {% if row.is_absent %}checked{% endif %}>
                             </td>
-                            <td><span class="badge bg-primary">{{ row.grade }}</span></td>
                             <td>
                                 <input type="text" name="remarks_{{ row.student.id }}" value="{{ row.remarks }}"
-                                    class="form-control form-control-sm" placeholder="Optional remark">
+                                    class="form-control form-control-sm border-0 bg-transparent cell-remarks"
+                                    placeholder="Optional note">
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">No students enrolled in this section and
-                                session.</td>
+                            <td colspan="11" class="text-center py-5 text-muted">
+                                <i class="bi bi-people fs-1 d-block mb-2"></i>
+                                No students enrolled in this class and academic session.
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -98,13 +296,473 @@
         </div>
 
         {% if student_rows %}
-        <div class="card-footer bg-light p-3 text-end border-0">
-            <button type="submit" class="btn btn-success px-5 fw-semibold shadow-sm">
-                <i class="bi bi-check-circle-fill me-1"></i> Save Marks
+        <div class="card-footer bg-light p-3 d-flex justify-content-between align-items-center border-0">
+            <span class="small text-muted">
+                <i class="bi bi-keyboard me-1"></i> Press <strong>Enter</strong> to jump to next input field, or <strong>Shift + Enter</strong> to go back.
+            </span>
+            <button type="submit" id="btnSaveAllBottom" class="btn btn-success px-5 fw-semibold shadow-sm">
+                <i class="bi bi-save2 me-1"></i> Save All Marks
             </button>
         </div>
         {% endif %}
     </div>
 </form>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Configuration from backend
+    const hasCq = {% if exam_subject and exam_subject.has_cq %}true{% else %}false{% endif %};
+    const cqFull = {% if exam_subject and exam_subject.has_cq %}{{ exam_subject.cq_full_marks }}{% else %}0{% endif %};
+    const cqPass = {% if exam_subject and exam_subject.has_cq %}{{ exam_subject.cq_pass_marks }}{% else %}0{% endif %};
+
+    const hasMcq = {% if exam_subject and exam_subject.has_mcq %}true{% else %}false{% endif %};
+    const mcqFull = {% if exam_subject and exam_subject.has_mcq %}{{ exam_subject.mcq_full_marks }}{% else %}0{% endif %};
+    const mcqPass = {% if exam_subject and exam_subject.has_mcq %}{{ exam_subject.mcq_pass_marks }}{% else %}0{% endif %};
+
+    const hasPractical = {% if exam_subject and exam_subject.has_practical %}true{% else %}false{% endif %};
+    const practicalFull = {% if exam_subject and exam_subject.has_practical %}{{ exam_subject.practical_full_marks }}{% else %}0{% endif %};
+    const practicalPass = {% if exam_subject and exam_subject.has_practical %}{{ exam_subject.practical_pass_marks }}{% else %}0{% endif %};
+
+    const totalFull = {% if exam_subject %}{{ exam_subject.full_marks }}{% else %}100{% endif %};
+    const totalPass = {% if exam_subject %}{{ exam_subject.pass_marks }}{% else %}33{% endif %};
+
+    // Client-side students JSON map
+    const studentsData = {{ students_json|safe|default:"{}" }};
+
+    // Audio synthesizer chimes via Web Audio API
+    function playChime(success = true) {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (success) {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now); // D5
+                osc.frequency.setValueAtTime(880.00, now + 0.08); // A5
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220.00, now);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+        } catch (e) {
+            // Audio context not allowed or failed
+        }
+    }
+
+    // Pass / Fail & Grade Calculation Helper
+    function calculateResult(cq, mcq, practical, isAbsent) {
+        if (isAbsent) {
+            return { total: 0, isPassed: false, grade: 'Absent', reasons: ['Absent'] };
+        }
+
+        const c = parseFloat(cq) || 0.0;
+        const m = parseFloat(mcq) || 0.0;
+        const p = parseFloat(practical) || 0.0;
+        const total = Math.round((c + m + p) * 100) / 100;
+
+        const reasons = [];
+        let isPassed = true;
+
+        if (hasCq && c < cqPass) {
+            isPassed = false;
+            reasons.push(`Failed CQ (${c}/${cqPass})`);
+        }
+        if (hasMcq && m < mcqPass) {
+            isPassed = false;
+            reasons.push(`Failed MCQ (${m}/${mcqPass})`);
+        }
+        if (hasPractical && p < practicalPass) {
+            isPassed = false;
+            reasons.push(`Failed Practical (${p}/${practicalPass})`);
+        }
+        if (total < totalPass) {
+            isPassed = false;
+            if (reasons.length === 0) reasons.push(`Below pass mark (${total}/${totalPass})`);
+        }
+
+        let grade = 'F';
+        if (isPassed) {
+            const pct = (total / totalFull) * 100;
+            if (pct >= 80) grade = 'A+';
+            else if (pct >= 70) grade = 'A';
+            else if (pct >= 60) grade = 'A-';
+            else if (pct >= 50) grade = 'B';
+            else if (pct >= 40) grade = 'C';
+            else if (pct >= 33) grade = 'D';
+            else grade = 'F';
+        }
+
+        return { total, isPassed, grade, reasons };
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const hudRollInput = document.getElementById('hudRollInput');
+        const hudStudentName = document.getElementById('hudStudentName');
+        const hudCqInput = document.getElementById('hudCqInput');
+        const hudMcqInput = document.getElementById('hudMcqInput');
+        const hudPracticalInput = document.getElementById('hudPracticalInput');
+        const hudAbsentCheck = document.getElementById('hudAbsentCheck');
+        const hudLivePreview = document.getElementById('hudLivePreview');
+        const hudSuccessAlert = document.getElementById('hudSuccessAlert');
+        const btnSaveHud = document.getElementById('btnSaveHud');
+
+        // Look up student by roll
+        function updateHudStudent() {
+            if (!hudRollInput) return null;
+            const roll = hudRollInput.value.trim();
+            const student = studentsData[roll];
+            if (student) {
+                hudStudentName.value = student.name + (student.section ? ` (Sec ${student.section})` : '');
+                hudStudentName.classList.remove('is-invalid');
+
+                // If not already filled, prefill with existing mark
+                const row = document.getElementById(`row-student-${student.id}`);
+                if (row) {
+                    const cqVal = row.querySelector('.cell-cq')?.value || '';
+                    const mcqVal = row.querySelector('.cell-mcq')?.value || '';
+                    const pracVal = row.querySelector('.cell-practical')?.value || '';
+                    const absVal = row.querySelector('.cell-absent')?.checked || false;
+
+                    if (hudCqInput) hudCqInput.value = cqVal;
+                    if (hudMcqInput) hudMcqInput.value = mcqVal;
+                    if (hudPracticalInput) hudPracticalInput.value = pracVal;
+                    if (hudAbsentCheck) hudAbsentCheck.checked = absVal;
+                }
+                updateHudPreview();
+                return student;
+            } else {
+                hudStudentName.value = roll ? 'Student not found in this class' : '';
+                if (roll) hudStudentName.classList.add('is-invalid');
+                if (hudLivePreview) hudLivePreview.textContent = '';
+                return null;
+            }
+        }
+
+        function updateHudPreview() {
+            if (!hudLivePreview) return;
+            const cq = hudCqInput?.value || 0;
+            const mcq = hudMcqInput?.value || 0;
+            const prac = hudPracticalInput?.value || 0;
+            const isAbs = hudAbsentCheck?.checked || false;
+
+            if (isAbs) {
+                hudLivePreview.innerHTML = '<span class="badge bg-secondary">Marked as Absent</span>';
+                return;
+            }
+
+            const res = calculateResult(cq, mcq, prac, isAbs);
+            const statusHtml = res.isPassed
+                ? `<span class="badge status-badge-pass"><i class="bi bi-check-circle me-1"></i>PASS (${res.grade})</span>`
+                : `<span class="badge status-badge-fail"><i class="bi bi-x-circle me-1"></i>FAIL (${res.reasons.join(', ')})</span>`;
+
+            hudLivePreview.innerHTML = `Total: <strong>${res.total}</strong> / ${totalFull} &bull; ${statusHtml}`;
+        }
+
+        // Event listeners for HUD inputs
+        if (hudRollInput) {
+            hudRollInput.addEventListener('input', updateHudStudent);
+            hudRollInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const s = updateHudStudent();
+                    if (s) {
+                        if (hudCqInput) hudCqInput.focus();
+                        else if (hudMcqInput) hudMcqInput.focus();
+                        else if (hudPracticalInput) hudPracticalInput.focus();
+                        else btnSaveHud.focus();
+                    }
+                }
+            });
+        }
+
+        [hudCqInput, hudMcqInput, hudPracticalInput].forEach(inp => {
+            if (inp) {
+                inp.addEventListener('input', updateHudPreview);
+            }
+        });
+
+        if (hudAbsentCheck) {
+            hudAbsentCheck.addEventListener('change', () => {
+                const isAbs = hudAbsentCheck.checked;
+                [hudCqInput, hudMcqInput, hudPracticalInput].forEach(inp => {
+                    if (inp) {
+                        inp.disabled = isAbs;
+                        if (isAbs) inp.value = '';
+                    }
+                });
+                updateHudPreview();
+            });
+        }
+
+        // Enter key flow inside HUD inputs
+        if (hudCqInput) {
+            hudCqInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (hudMcqInput) hudMcqInput.focus();
+                    else if (hudPracticalInput) hudPracticalInput.focus();
+                    else saveHudEntry();
+                }
+            });
+        }
+
+        if (hudMcqInput) {
+            hudMcqInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (hudPracticalInput) hudPracticalInput.focus();
+                    else saveHudEntry();
+                }
+            });
+        }
+
+        if (hudPracticalInput) {
+            hudPracticalInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveHudEntry();
+                }
+            });
+        }
+
+        if (btnSaveHud) {
+            btnSaveHud.addEventListener('click', saveHudEntry);
+        }
+
+        // Save single entry from HUD via AJAX
+        async function saveHudEntry() {
+            const roll = hudRollInput.value.trim();
+            const student = studentsData[roll];
+            if (!student) {
+                alert(`Please enter a valid roll number.`);
+                hudRollInput.focus();
+                return;
+            }
+
+            const cq = hudCqInput ? hudCqInput.value.trim() : '';
+            const mcq = hudMcqInput ? hudMcqInput.value.trim() : '';
+            const prac = hudPracticalInput ? hudPracticalInput.value.trim() : '';
+            const isAbs = hudAbsentCheck ? hudAbsentCheck.checked : false;
+
+            btnSaveHud.disabled = true;
+            btnSaveHud.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+
+            const formData = new FormData();
+            formData.append('action', 'save_single');
+            formData.append('ajax', '1');
+            formData.append('student_id', student.id);
+            formData.append('roll_number', roll);
+            formData.append('cq_marks', cq);
+            formData.append('mcq_marks', mcq);
+            formData.append('practical_marks', prac);
+            formData.append('is_absent', isAbs ? 'true' : 'false');
+
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+            formData.append('csrfmiddlewaretoken', csrfToken);
+
+            try {
+                const res = await fetch(window.location.href, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: formData
+                });
+                const data = await res.json();
+                if (data.success) {
+                    playChime(true);
+
+                    // Update corresponding row in grid
+                    updateGridRowFromData(data);
+
+                    // Show success indicator
+                    hudSuccessAlert.textContent = `Saved Roll #${data.roll_number} (${data.grade})`;
+                    hudSuccessAlert.style.display = 'inline-block';
+                    setTimeout(() => { hudSuccessAlert.style.display = 'none'; }, 3000);
+
+                    // Advance to next roll
+                    if (data.next_roll) {
+                        hudRollInput.value = data.next_roll;
+                        updateHudStudent();
+                        if (hudCqInput) hudCqInput.focus();
+                        else if (hudMcqInput) hudMcqInput.focus();
+                        else hudRollInput.focus();
+                    } else {
+                        hudRollInput.value = '';
+                        hudStudentName.value = 'End of roll list';
+                        hudRollInput.focus();
+                    }
+                } else {
+                    playChime(false);
+                    alert(data.error || 'Failed to save marks');
+                }
+            } catch (err) {
+                playChime(false);
+                alert(`Error saving: ${err.message}`);
+            } finally {
+                btnSaveHud.disabled = false;
+                btnSaveHud.innerHTML = '<i class="bi bi-check-circle me-1"></i> Save & Next (Enter)';
+            }
+        }
+
+        // Helper to update grid row after HUD save
+        function updateGridRowFromData(data) {
+            const row = document.getElementById(`row-student-${data.student_id}`);
+            if (!row) return;
+
+            // Flash row yellow
+            row.classList.add('table-warning');
+            setTimeout(() => row.classList.remove('table-warning'), 1500);
+
+            const cqInp = row.querySelector('.cell-cq');
+            const mcqInp = row.querySelector('.cell-mcq');
+            const pracInp = row.querySelector('.cell-practical');
+            const absInp = row.querySelector('.cell-absent');
+            const totalCell = row.querySelector('.cell-total');
+            const gradeCell = row.querySelector('.cell-grade');
+            const statusCell = row.querySelector('.cell-status');
+
+            if (cqInp) cqInp.value = data.is_absent ? '' : (data.cq_marks || 0);
+            if (mcqInp) mcqInp.value = data.is_absent ? '' : (data.mcq_marks || 0);
+            if (pracInp) pracInp.value = data.is_absent ? '' : (data.practical_marks || 0);
+            if (absInp) absInp.checked = data.is_absent;
+
+            if (data.is_absent) {
+                totalCell.textContent = 'Abs';
+                gradeCell.innerHTML = '<span class="badge bg-secondary">Abs</span>';
+                statusCell.innerHTML = '<span class="badge bg-secondary">Absent</span>';
+            } else {
+                totalCell.textContent = data.marks_obtained;
+                gradeCell.innerHTML = (data.grade === 'F')
+                    ? '<span class="badge bg-danger">F</span>'
+                    : `<span class="badge bg-primary">${data.grade}</span>`;
+
+                if (data.is_passed) {
+                    statusCell.innerHTML = '<span class="badge status-badge-pass px-2 py-1"><i class="bi bi-check-circle me-1"></i> PASS</span>';
+                } else {
+                    const failText = data.failure_reasons.length ? data.failure_reasons[0] : 'Failed';
+                    statusCell.innerHTML = `<span class="badge status-badge-fail px-2 py-1" title="${data.failure_reasons.join(', ')}"><i class="bi bi-x-circle me-1"></i> FAIL<small class="d-block text-truncate" style="max-width: 130px;">${failText}</small></span>`;
+                }
+            }
+        }
+
+        // ============================================
+        // Grid In-Table Real-Time Calculation & Enter Navigation
+        // ============================================
+        const gridInputs = Array.from(document.querySelectorAll('#marksGridTable input.grid-cell'));
+
+        gridInputs.forEach((input, index) => {
+            // Live calculation on change
+            input.addEventListener('input', () => {
+                const row = input.closest('tr');
+                recalcGridRow(row);
+            });
+
+            // Enter key navigation across grid
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (e.shiftKey) {
+                        // Move backward
+                        if (index > 0) gridInputs[index - 1].focus();
+                    } else {
+                        // Move forward to next input
+                        if (index < gridInputs.length - 1) {
+                            gridInputs[index + 1].focus();
+                        } else {
+                            // Last input: focus save button
+                            document.getElementById('btnSaveAllBottom')?.focus();
+                        }
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    // Jump down one row for the same column
+                    e.preventDefault();
+                    const currentType = input.dataset.type;
+                    const row = input.closest('tr');
+                    const nextRow = row.nextElementSibling;
+                    if (nextRow) {
+                        const target = nextRow.querySelector(`.cell-${currentType}`);
+                        if (target) target.focus();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    // Jump up one row for the same column
+                    e.preventDefault();
+                    const currentType = input.dataset.type;
+                    const row = input.closest('tr');
+                    const prevRow = row.previousElementSibling;
+                    if (prevRow) {
+                        const target = prevRow.querySelector(`.cell-${currentType}`);
+                        if (target) target.focus();
+                    }
+                }
+            });
+        });
+
+        // Absent toggles in table
+        document.querySelectorAll('.cell-absent').forEach(chk => {
+            chk.addEventListener('change', () => {
+                const row = chk.closest('tr');
+                const isAbs = chk.checked;
+                row.querySelectorAll('.grid-cell').forEach(inp => {
+                    inp.disabled = isAbs;
+                    if (isAbs) inp.value = '';
+                });
+                recalcGridRow(row);
+            });
+        });
+
+        function recalcGridRow(row) {
+            const cqInp = row.querySelector('.cell-cq');
+            const mcqInp = row.querySelector('.cell-mcq');
+            const pracInp = row.querySelector('.cell-practical');
+            const absInp = row.querySelector('.cell-absent');
+            const totalCell = row.querySelector('.cell-total');
+            const gradeCell = row.querySelector('.cell-grade');
+            const statusCell = row.querySelector('.cell-status');
+
+            const isAbs = absInp ? absInp.checked : false;
+            const cq = cqInp ? cqInp.value : 0;
+            const mcq = mcqInp ? mcqInp.value : 0;
+            const prac = pracInp ? pracInp.value : 0;
+
+            if (isAbs) {
+                totalCell.textContent = 'Abs';
+                gradeCell.innerHTML = '<span class="badge bg-secondary">Abs</span>';
+                statusCell.innerHTML = '<span class="badge bg-secondary">Absent</span>';
+                return;
+            }
+
+            const res = calculateResult(cq, mcq, prac, false);
+            totalCell.textContent = res.total;
+            gradeCell.innerHTML = (res.grade === 'F')
+                ? '<span class="badge bg-danger">F</span>'
+                : `<span class="badge bg-primary">${res.grade}</span>`;
+
+            if (res.isPassed) {
+                statusCell.innerHTML = '<span class="badge status-badge-pass px-2 py-1"><i class="bi bi-check-circle me-1"></i> PASS</span>';
+            } else {
+                const reasonText = res.reasons.length ? res.reasons[0] : 'Failed';
+                statusCell.innerHTML = `<span class="badge status-badge-fail px-2 py-1" title="${res.reasons.join(', ')}"><i class="bi bi-x-circle me-1"></i> FAIL<small class="d-block text-truncate" style="max-width: 130px;">${reasonText}</small></span>`;
+            }
+        }
+
+        // Prefill HUD with first roll on load if available
+        const firstRollKey = Object.keys(studentsData)[0];
+        if (firstRollKey && hudRollInput && !hudRollInput.value) {
+            hudRollInput.value = firstRollKey;
+            updateHudStudent();
+        }
+    });
+</script>
 {% endblock %}

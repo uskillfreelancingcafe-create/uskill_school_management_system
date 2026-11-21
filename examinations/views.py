@@ -1,9 +1,11 @@
 import csv
+import json
+from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from .models import Exam, ExamSubject, StudentMark, GradeScale
 from .forms import MarksFilterForm, TabulationFilterForm
 from .pdf_generator import generate_report_card_pdf
@@ -28,64 +30,224 @@ def toggle_publish_exam(request, exam_id):
 
 @login_required
 def marks_entry(request):
-    exam_id = request.GET.get('exam')
-    class_id = request.GET.get('class_level')
-    section_id = request.GET.get('section')
-    subject_id = request.GET.get('subject')
-
+    """
+    Quick Mark Entry View:
+    Allows high-speed mark input across CQ, MCQ, and Practical components
+    with Enter key navigation, separate component pass validation, and live calculations.
+    """
     form = MarksFilterForm(request.GET or None)
     student_rows = []
     exam_subject = None
+    students_dict = {}
 
     if form.is_valid():
+        session = form.cleaned_data['session']
         exam = form.cleaned_data['exam']
         class_level = form.cleaned_data['class_level']
-        section = form.cleaned_data['section']
+        section = form.cleaned_data.get('section')
         subject = form.cleaned_data['subject']
 
-        # Get or create the ExamSubject configuration
+        # Get or create the ExamSubject configuration with full component breakdown
         exam_subject, _ = ExamSubject.objects.get_or_create(
             exam=exam,
             class_level=class_level,
             subject=subject,
-            defaults={'full_marks': 100.00, 'pass_marks': 33.00}
+            defaults={
+                'has_cq': subject.has_cq,
+                'cq_full_marks': subject.cq_full_marks,
+                'cq_pass_marks': subject.cq_pass_marks,
+                'has_mcq': subject.has_mcq,
+                'mcq_full_marks': subject.mcq_full_marks,
+                'mcq_pass_marks': subject.mcq_pass_marks,
+                'has_practical': subject.has_practical,
+                'practical_full_marks': subject.practical_full_marks,
+                'practical_pass_marks': subject.practical_pass_marks,
+                'full_marks': subject.full_marks,
+                'pass_marks': subject.pass_marks,
+            }
         )
 
-        # Handle POST: Save marks in bulk
+        is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('ajax') == '1'
+
+        # Handle POST actions (Single AJAX Save or Bulk Save)
         if request.method == 'POST':
-            with transaction.atomic():
-                for key, val in request.POST.items():
-                    if key.startswith('marks_'):
-                        student_id = key.split('_')[1]
-                        student = get_object_or_404(Student, id=student_id)
-                        
-                        is_absent = f"absent_{student_id}" in request.POST
-                        remarks = request.POST.get(f"remarks_{student_id}", "").strip()
-                        
+            action = request.POST.get('action')
+
+            if action == 'save_single':
+                student_id = request.POST.get('student_id')
+                roll_number = request.POST.get('roll_number')
+
+                student = None
+                if student_id:
+                    student = Student.objects.filter(id=student_id).first()
+                elif roll_number:
+                    enr = StudentEnrollment.objects.filter(
+                        session=session, class_level=class_level, roll_number=roll_number
+                    ).first()
+                    if enr:
+                        student = enr.student
+
+                if not student:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Student with Roll #{roll_number or student_id} not found in this class/session."
+                    }, status=404)
+
+                is_absent = request.POST.get('is_absent') in ['true', '1', 'on']
+                cq_raw = request.POST.get('cq_marks', '').strip()
+                mcq_raw = request.POST.get('mcq_marks', '').strip()
+                prac_raw = request.POST.get('practical_marks', '').strip()
+                remarks = request.POST.get('remarks', '').strip()
+
+                try:
+                    cq = Decimal(str(cq_raw)) if cq_raw and not is_absent else Decimal('0.00')
+                except Exception:
+                    cq = Decimal('0.00')
+
+                try:
+                    mcq = Decimal(str(mcq_raw)) if mcq_raw and not is_absent else Decimal('0.00')
+                except Exception:
+                    mcq = Decimal('0.00')
+
+                try:
+                    prac = Decimal(str(prac_raw)) if prac_raw and not is_absent else Decimal('0.00')
+                except Exception:
+                    prac = Decimal('0.00')
+
+                # Constraints validation
+                if exam_subject.has_cq and cq > exam_subject.cq_full_marks:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"CQ marks ({cq:g}) exceeds full marks ({exam_subject.cq_full_marks:g})"
+                    }, status=400)
+
+                if exam_subject.has_mcq and mcq > exam_subject.mcq_full_marks:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"MCQ marks ({mcq:g}) exceeds full marks ({exam_subject.mcq_full_marks:g})"
+                    }, status=400)
+
+                if exam_subject.has_practical and prac > exam_subject.practical_full_marks:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Practical marks ({prac:g}) exceeds full marks ({exam_subject.practical_full_marks:g})"
+                    }, status=400)
+
+                mark, _ = StudentMark.objects.update_or_create(
+                    exam_subject=exam_subject,
+                    student=student,
+                    defaults={
+                        'cq_marks': cq,
+                        'mcq_marks': mcq,
+                        'practical_marks': prac,
+                        'is_absent': is_absent,
+                        'remarks': remarks,
+                    }
+                )
+
+                # Determine next roll number
+                curr_enr = StudentEnrollment.objects.filter(
+                    session=session, class_level=class_level, student=student
+                ).first()
+                curr_roll = curr_enr.roll_number if curr_enr else None
+
+                next_enr = StudentEnrollment.objects.filter(
+                    session=session, class_level=class_level, roll_number__gt=curr_roll
+                ).order_by('roll_number').first() if curr_roll is not None else None
+
+                return JsonResponse({
+                    'success': True,
+                    'message': f"Saved marks for {student.full_name} (Roll #{curr_roll})",
+                    'student_id': student.id,
+                    'roll_number': curr_roll,
+                    'student_name': student.full_name,
+                    'cq_marks': float(mark.cq_marks or Decimal('0.00')),
+                    'mcq_marks': float(mark.mcq_marks or Decimal('0.00')),
+                    'practical_marks': float(mark.practical_marks or Decimal('0.00')),
+                    'marks_obtained': float(mark.marks_obtained),
+                    'is_passed': mark.is_passed,
+                    'failure_reasons': mark.failure_reasons,
+                    'grade': mark.get_grade(),
+                    'grade_point': float(mark.get_grade_point()),
+                    'is_absent': mark.is_absent,
+                    'next_roll': next_enr.roll_number if next_enr else None,
+                    'next_student_name': next_enr.student.full_name if next_enr else None,
+                })
+
+            else:
+                # Bulk Save: iterate through all students submitted in form
+                with transaction.atomic():
+                    student_ids = set()
+                    for key in request.POST.keys():
+                        if key.startswith('cq_') or key.startswith('mcq_') or key.startswith('practical_') or key.startswith('marks_') or key.startswith('absent_'):
+                            parts = key.split('_')
+                            if len(parts) > 1 and parts[1].isdigit():
+                                student_ids.add(int(parts[1]))
+
+                    for sid in student_ids:
+                        student = Student.objects.filter(id=sid).first()
+                        if not student:
+                            continue
+
+                        is_absent = f"absent_{sid}" in request.POST
+                        remarks = request.POST.get(f"remarks_{sid}", "").strip()
+
+                        cq_raw = request.POST.get(f"cq_{sid}", "").strip()
+                        mcq_raw = request.POST.get(f"mcq_{sid}", "").strip()
+                        prac_raw = request.POST.get(f"practical_{sid}", "").strip()
+
+                        # Fallback for legacy marks_ field
+                        if not cq_raw and not mcq_raw and not prac_raw and f"marks_{sid}" in request.POST:
+                            cq_raw = request.POST.get(f"marks_{sid}", "").strip()
+
                         try:
-                            marks_obtained = float(val) if val and not is_absent else 0.00
-                        except ValueError:
-                            marks_obtained = 0.00
+                            cq = Decimal(str(cq_raw)) if cq_raw and not is_absent else Decimal('0.00')
+                        except Exception:
+                            cq = Decimal('0.00')
+
+                        try:
+                            mcq = Decimal(str(mcq_raw)) if mcq_raw and not is_absent else Decimal('0.00')
+                        except Exception:
+                            mcq = Decimal('0.00')
+
+                        try:
+                            prac = Decimal(str(prac_raw)) if prac_raw and not is_absent else Decimal('0.00')
+                        except Exception:
+                            prac = Decimal('0.00')
 
                         StudentMark.objects.update_or_create(
                             exam_subject=exam_subject,
                             student=student,
                             defaults={
-                                'marks_obtained': marks_obtained,
+                                'cq_marks': cq,
+                                'mcq_marks': mcq,
+                                'practical_marks': prac,
                                 'is_absent': is_absent,
                                 'remarks': remarks,
                             }
                         )
 
-            messages.success(request, f"Marks successfully saved for {subject.name} ({class_level.name} - {section.name})!")
-            return redirect(f"{request.path}?exam={exam.id}&class_level={class_level.id}&section={section.id}&subject={subject.id}")
+                if is_ajax:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f"Marks successfully saved for all students in {subject.name}!"
+                    })
 
-        # Fetch enrolled students for this session and section
+                sec_str = f" - {section.name}" if section else ""
+                messages.success(request, f"Marks successfully saved for {subject.name} ({class_level.name}{sec_str})!")
+                return redirect(request.get_full_path())
+
+        # Fetch enrolled students
+        enrollment_filter = {
+            'session': session,
+            'class_level': class_level,
+        }
+        if section:
+            enrollment_filter['section'] = section
+
         enrollments = StudentEnrollment.objects.filter(
-            session=exam.session,
-            class_level=class_level,
-            section=section
-        ).select_related('student').order_by('roll_number')
+            **enrollment_filter
+        ).select_related('student', 'section').order_by('roll_number')
 
         # Existing marks dictionary for fast lookup: {student_id: StudentMark}
         existing_marks = {
@@ -94,21 +256,48 @@ def marks_entry(request):
 
         for enr in enrollments:
             m = existing_marks.get(enr.student.id)
-            student_rows.append({
+            has_entry = (m is not None)
+            cq_val = m.cq_marks if has_entry and not m.is_absent else ''
+            mcq_val = m.mcq_marks if has_entry and not m.is_absent else ''
+            prac_val = m.practical_marks if has_entry and not m.is_absent else ''
+
+            row_data = {
                 'student': enr.student,
                 'roll_number': enr.roll_number,
-                'marks_obtained': m.marks_obtained if m else '',
-                'is_absent': m.is_absent if m else False,
-                'remarks': m.remarks if m else '',
-                'grade': m.get_grade() if m else '-',
-            })
+                'section_name': enr.section.name if enr.section else '-',
+                'cq_marks': cq_val,
+                'mcq_marks': mcq_val,
+                'practical_marks': prac_val,
+                'marks_obtained': m.marks_obtained if has_entry and not m.is_absent else '',
+                'is_absent': m.is_absent if has_entry else False,
+                'remarks': m.remarks if has_entry else '',
+                'grade': m.get_grade() if has_entry else '-',
+                'grade_point': m.get_grade_point() if has_entry else '-',
+                'is_passed': m.is_passed if has_entry else None,
+                'failure_reasons': m.failure_reasons if has_entry else [],
+            }
+            student_rows.append(row_data)
+
+            # Build student JSON map for instant client-side lookup
+            students_dict[str(enr.roll_number)] = {
+                'id': enr.student.id,
+                'name': enr.student.full_name,
+                'roll': enr.roll_number,
+                'section': enr.section.name if enr.section else '',
+                'cq': float(m.cq_marks or 0.0) if has_entry and not m.is_absent else None,
+                'mcq': float(m.mcq_marks or 0.0) if has_entry and not m.is_absent else None,
+                'practical': float(m.practical_marks or 0.0) if has_entry and not m.is_absent else None,
+                'is_absent': m.is_absent if has_entry else False,
+            }
 
     context = {
         'form': form,
         'student_rows': student_rows,
         'exam_subject': exam_subject,
+        'students_json': json.dumps(students_dict),
     }
     return render(request, 'examinations/marks_entry.html', context)
+
 
 
 @login_required
