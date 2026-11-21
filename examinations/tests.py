@@ -497,9 +497,78 @@ class ExaminationViewsTests(TestCase):
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
         data = res.json()
+        self.assertTrue(data['has_groups'])
+        self.assertEqual(data['group'], 'Business Studies')
         sub_ids = [s['id'] for s in data['subjects']]
         self.assertIn(sub_accounting.id, sub_ids)
         self.assertNotIn(self.subject.id, sub_ids) # Physics excluded
+
+    def test_groups_restricted_exclusively_to_grades_9_and_10(self):
+        from examinations.forms import MarksFilterForm
+
+        # 1. Verify ClassLevel.has_groups property
+        grade6 = ClassLevel.objects.create(name="Grade 6 Junior", numeric_order=6)
+        grade7 = ClassLevel.objects.create(name="Grade 7 Junior", numeric_order=7)
+        grade8 = ClassLevel.objects.create(name="Grade 8 Junior", numeric_order=8)
+        grade9 = ClassLevel.objects.create(name="Grade 9 Senior", numeric_order=9)
+        grade10 = ClassLevel.objects.create(name="Grade 10 Senior", numeric_order=10)
+
+        self.assertFalse(grade6.has_groups)
+        self.assertFalse(grade7.has_groups)
+        self.assertFalse(grade8.has_groups)
+        self.assertTrue(grade9.has_groups)
+        self.assertTrue(grade10.has_groups)
+
+        # 2. Form behavior for junior grades (Grade 6)
+        sub_accounting_jr = Subject.objects.create(name="Junior Commerce", code="JCOM6", group="Business Studies only")
+        sub_accounting_jr.classes.add(grade6)
+
+        sub_sci_jr = Subject.objects.create(name="Junior Science", code="JSCI6", group="Science only")
+        sub_sci_jr.classes.add(grade6)
+
+        form_jr = MarksFilterForm(data={'class_level': grade6.id, 'group': 'Science'})
+        self.assertTrue(form_jr.fields['group'].widget.attrs.get('disabled'))
+        jr_subs = list(form_jr.fields['subject'].queryset)
+        # For junior grades, group filtering is NOT applied, both subjects remain available
+        self.assertIn(sub_accounting_jr, jr_subs)
+        self.assertIn(sub_sci_jr, jr_subs)
+
+        # 3. Clean validation for junior grades ignores group and does not raise validation error
+        valid_jr_post = {
+            'session': self.session.id,
+            'exam': self.exam.id,
+            'class_level': grade6.id,
+            'group': 'Science', # Even if sent, it gets cleared
+            'subject': sub_accounting_jr.id,
+        }
+        form_jr_valid = MarksFilterForm(data=valid_jr_post)
+        self.assertTrue(form_jr_valid.is_valid(), form_jr_valid.errors)
+        self.assertEqual(form_jr_valid.cleaned_data['group'], '')
+
+        # 4. API endpoint behavior for junior grades
+        url_jr = f"{reverse('api_class_subjects')}?class_level={grade6.id}&group=Science"
+        res_jr = self.client.get(url_jr)
+        self.assertEqual(res_jr.status_code, 200)
+        data_jr = res_jr.json()
+        self.assertFalse(data_jr['has_groups'])
+        self.assertEqual(data_jr['group'], '')
+        jr_api_sub_ids = [s['id'] for s in data_jr['subjects']]
+        self.assertIn(sub_accounting_jr.id, jr_api_sub_ids)
+        self.assertIn(sub_sci_jr.id, jr_api_sub_ids)
+
+        # 5. marks_entry context includes classes_with_groups_json
+        res_marks = self.client.get(reverse('marks_entry'))
+        self.assertEqual(res_marks.status_code, 200)
+        self.assertIn('classes_with_groups_json', res_marks.context)
+        import json
+        classes_with_groups = json.loads(res_marks.context['classes_with_groups_json'])
+        self.assertIn(self.class_level.id, classes_with_groups) # numeric_order=10
+        self.assertIn(grade9.id, classes_with_groups)
+        self.assertIn(grade10.id, classes_with_groups)
+        self.assertNotIn(grade6.id, classes_with_groups)
+        self.assertNotIn(grade7.id, classes_with_groups)
+        self.assertNotIn(grade8.id, classes_with_groups)
+
 
 
 

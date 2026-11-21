@@ -11,7 +11,7 @@ from .forms import MarksFilterForm, TabulationFilterForm, ExamForm
 from core.models import AcademicTerm
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
-from academics.models import ClassLevel, Section
+from academics.models import ClassLevel, Section, Subject
 
 @login_required
 def exam_list(request):
@@ -385,11 +385,14 @@ def marks_entry(request):
 
     # Build class -> offered subjects map for real-time frontend filtering
     class_subjects_map = {}
+    classes_with_groups = []
     for cl in ClassLevel.objects.all().order_by('numeric_order'):
+        if cl.has_groups:
+            classes_with_groups.append(cl.id)
         subs = cl.offered_subjects.all().order_by('name')
         if not subs.exists():
             subs = Subject.objects.all().order_by('name')
-        is_junior = (cl.numeric_order is not None and cl.numeric_order < 9)
+        is_junior = not cl.has_groups
         class_subjects_map[str(cl.id)] = [
             {
                 'id': s.id,
@@ -425,6 +428,7 @@ def marks_entry(request):
         'exam_subject': exam_subject,
         'students_json': json.dumps(students_dict),
         'class_subjects_json': json.dumps(class_subjects_map),
+        'classes_with_groups_json': json.dumps(classes_with_groups),
         'class_sections_json': json.dumps(class_sections_map),
         'session_exams_json': json.dumps(session_exams_map),
     }
@@ -437,12 +441,13 @@ def api_class_subjects(request):
     class_id = request.GET.get('class_level')
     group = request.GET.get('group', '').strip()
     if not class_id:
-        return JsonResponse({'subjects': [], 'sections': []})
+        return JsonResponse({'subjects': [], 'sections': [], 'has_groups': False})
 
     cl = ClassLevel.objects.filter(id=class_id).first()
     if not cl:
-        return JsonResponse({'subjects': [], 'sections': []})
+        return JsonResponse({'subjects': [], 'sections': [], 'has_groups': False})
 
+    has_groups = cl.has_groups
     subs = cl.offered_subjects.all().order_by('name')
     if not subs.exists():
         subs = Subject.objects.all().order_by('name')
@@ -462,12 +467,10 @@ def api_class_subjects(request):
             res.append('Business Studies')
         return res or ['General']
 
-    is_junior = (cl.numeric_order is not None and cl.numeric_order < 9)
-
     subjects_data = []
     for s in subs:
-        groups = _get_subject_groups(s.group, is_junior=is_junior)
-        if group and not is_junior:
+        groups = _get_subject_groups(s.group, is_junior=(not has_groups))
+        if group and has_groups:
             if group not in groups and 'General' not in groups:
                 continue
         subjects_data.append({
@@ -488,7 +491,8 @@ def api_class_subjects(request):
     return JsonResponse({
         'class_id': cl.id,
         'class_name': cl.name,
-        'group': group,
+        'has_groups': has_groups,
+        'group': group if has_groups else '',
         'subjects': subjects_data,
         'sections': sections_data
     })

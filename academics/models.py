@@ -14,6 +14,11 @@ class ClassLevel(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def has_groups(self):
+        """Only Grades 9 and 10 have academic groups (Science, Humanities, Business Studies)."""
+        return self.numeric_order in [9, 10]
+
 
 class Section(models.Model):
     """E.g., Section A, Section B under a specific Class"""

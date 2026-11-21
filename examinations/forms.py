@@ -144,10 +144,12 @@ class MarksFilterForm(forms.Form):
             if not offered_subjects.exists():
                 offered_subjects = Subject.objects.all().order_by('name')
 
-            # If a specific group is chosen, filter subjects by group
-            if group:
-                cl_obj = ClassLevel.objects.filter(id=class_id).first()
-                if not cl_obj or cl_obj.numeric_order is None or cl_obj.numeric_order >= 9:
+            cl_obj = ClassLevel.objects.filter(id=class_id).first()
+            has_groups = cl_obj.has_groups if cl_obj else False
+
+            if has_groups:
+                # If a specific group is chosen, filter subjects by group
+                if group:
                     from django.db.models import Q
                     q_group = (
                         Q(group__isnull=True) |
@@ -165,11 +167,18 @@ class MarksFilterForm(forms.Form):
                     elif group == 'Business Studies':
                         q_group |= Q(group__icontains='Business')
                     offered_subjects = offered_subjects.filter(q_group)
+            else:
+                self.fields['group'].widget.attrs['disabled'] = True
+                self.fields['group'].widget.attrs['title'] = "Groups apply only to Grades 9 & 10"
+                if 'group' in self.initial:
+                    self.initial['group'] = ''
 
             self.fields['subject'].queryset = offered_subjects
         else:
             if not self.is_bound:
                 self.fields['subject'].empty_label = "Select Subject (Choose Class First)"
+            self.fields['group'].widget.attrs['disabled'] = True
+            self.fields['group'].widget.attrs['title'] = "Select a Class (Grades 9 & 10 only)"
 
     def clean(self):
         cleaned_data = super().clean()
@@ -182,7 +191,9 @@ class MarksFilterForm(forms.Form):
                 if not class_level.offered_subjects.filter(id=subject.id).exists():
                     self.add_error('subject', f"'{subject.name}' is not an offered subject for {class_level.name}.")
 
-            if group and (class_level.numeric_order is None or class_level.numeric_order >= 9):
+            if not class_level.has_groups:
+                cleaned_data['group'] = ''
+            elif group:
                 s_grp = (subject.group or '').lower()
                 is_general = any(k in s_grp for k in ['general', 'islam', 'hindu', 'common', 'compulsory', 'religion']) or not s_grp
                 grp_match = False

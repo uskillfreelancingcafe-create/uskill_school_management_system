@@ -334,6 +334,7 @@
 
     // Dynamic Cascading Filter Maps (Class -> Subjects, Class -> Sections, Session -> Exams)
     const classSubjectsMap = {{ class_subjects_json|safe|default:"{}" }};
+    const classesWithGroups = {{ classes_with_groups_json|safe|default:"[]" }};
     const classSectionsMap = {{ class_sections_json|safe|default:"{}" }};
     const sessionExamsMap = {{ session_exams_json|safe|default:"{}" }};
 
@@ -347,13 +348,48 @@
 
         if (!classSelect || !subjectSelect) return;
 
+        function updateGroupDropdown(keepSelection = true) {
+            if (!groupSelect) return;
+            const classId = classSelect.value ? parseInt(classSelect.value, 10) : null;
+            const hasGroups = classId && classesWithGroups.includes(classId);
+
+            if (hasGroups) {
+                const prevVal = groupSelect.value;
+                groupSelect.disabled = false;
+                groupSelect.classList.remove('bg-light', 'text-muted');
+                groupSelect.removeAttribute('title');
+                groupSelect.innerHTML = `
+                    <option value="">All Groups</option>
+                    <option value="Science">Science</option>
+                    <option value="Humanities">Humanities</option>
+                    <option value="Business Studies">Business Studies</option>
+                `;
+                if (keepSelection && prevVal) {
+                    groupSelect.value = prevVal;
+                }
+            } else {
+                groupSelect.disabled = true;
+                groupSelect.classList.add('bg-light', 'text-muted');
+                if (classId) {
+                    groupSelect.setAttribute('title', 'Academic groups are only applicable for Grades 9 & 10');
+                    groupSelect.innerHTML = '<option value="">N/A (Grades 9 & 10 only)</option>';
+                } else {
+                    groupSelect.setAttribute('title', 'Select Class first (Grades 9 & 10 only)');
+                    groupSelect.innerHTML = '<option value="">-- Choose Class First --</option>';
+                }
+                groupSelect.value = '';
+            }
+        }
+
         function updateSubjects(keepSelection = true) {
-            const classId = classSelect.value;
-            const selectedGroup = groupSelect ? groupSelect.value : '';
+            const rawClassId = classSelect.value;
+            const classId = rawClassId ? parseInt(rawClassId, 10) : null;
+            const hasGroups = classId && classesWithGroups.includes(classId);
+            const selectedGroup = (hasGroups && groupSelect) ? groupSelect.value : '';
             const currentSubVal = subjectSelect.value;
             subjectSelect.innerHTML = '';
 
-            if (!classId) {
+            if (!rawClassId) {
                 const opt = document.createElement('option');
                 opt.value = '';
                 opt.textContent = '-- Select Class First --';
@@ -361,9 +397,9 @@
                 return;
             }
 
-            let subjects = classSubjectsMap[classId] || [];
+            let subjects = classSubjectsMap[rawClassId] || [];
 
-            // Filter subjects by chosen group if specified
+            // Filter subjects by chosen group if specified and class has groups
             if (selectedGroup) {
                 subjects = subjects.filter(sub => {
                     if (!sub.groups || sub.groups.length === 0) return true;
@@ -446,6 +482,7 @@
         }
 
         classSelect.addEventListener('change', () => {
+            updateGroupDropdown(false);
             updateSubjects(false);
             updateSections(false);
         });
@@ -464,9 +501,11 @@
 
         // Initialize on load
         if (classSelect.value) {
+            updateGroupDropdown(true);
             updateSubjects(true);
             updateSections(true);
         } else {
+            updateGroupDropdown(false);
             updateSubjects(false);
             updateSections(false);
         }
