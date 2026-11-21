@@ -492,6 +492,53 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(period.name, 'Midday Meal & Recess')
         self.assertEqual(period.end_time, time(13, 0))
 
+    def test_bangla_and_english_second_paper_marks_scheme_by_grade(self):
+        from django.core.management import call_command
+        call_command('seed_nctb_subjects')
+
+        cl6 = ClassLevel.objects.get(numeric_order=6)
+        cl7 = ClassLevel.objects.get(numeric_order=7)
+        cl8 = ClassLevel.objects.get(numeric_order=8)
+        cl9 = ClassLevel.objects.get(numeric_order=9)
+        cl10 = ClassLevel.objects.get(numeric_order=10)
+
+        # Junior classes (Grades 6 to 8)
+        for cl in [cl6, cl7, cl8]:
+            ban2 = cl.offered_subjects.get(code='BAN102J')
+            self.assertEqual(ban2.name, 'BANGLA 2ND PAPER')
+            self.assertEqual(float(ban2.full_marks), 50.00)
+            self.assertEqual(float(ban2.pass_marks), 16.50)
+            self.assertEqual(float(ban2.cq_full_marks), 30.00)
+            self.assertEqual(float(ban2.mcq_full_marks), 20.00)
+            self.assertFalse(cl.offered_subjects.filter(code='BAN102').exists())
+
+            eng2 = cl.offered_subjects.get(code='ENG102J')
+            self.assertEqual(eng2.name, 'ENGLISH 2ND PAPER')
+            self.assertEqual(float(eng2.full_marks), 50.00)
+            self.assertEqual(float(eng2.pass_marks), 16.50)
+            self.assertEqual(float(eng2.cq_full_marks), 50.00)
+            self.assertFalse(eng2.has_mcq)
+            self.assertFalse(cl.offered_subjects.filter(code='ENG102').exists())
+
+        # Senior classes (Grades 9 & 10)
+        for cl in [cl9, cl10]:
+            ban2_sr = cl.offered_subjects.get(code='BAN102')
+            self.assertEqual(ban2_sr.name, 'BANGLA 2ND PAPER')
+            self.assertEqual(float(ban2_sr.full_marks), 100.00)
+            self.assertEqual(float(ban2_sr.pass_marks), 33.00)
+            self.assertEqual(float(ban2_sr.cq_full_marks), 70.00)
+            self.assertEqual(float(ban2_sr.mcq_full_marks), 30.00)
+            self.assertFalse(cl.offered_subjects.filter(code='BAN102J').exists())
+
+            eng2_sr = cl.offered_subjects.get(code='ENG102')
+            self.assertEqual(eng2_sr.name, 'ENGLISH 2ND PAPER')
+            self.assertEqual(float(eng2_sr.full_marks), 100.00)
+            self.assertEqual(float(eng2_sr.pass_marks), 33.00)
+            self.assertEqual(float(eng2_sr.cq_full_marks), 100.00)
+            self.assertFalse(eng2_sr.has_mcq)
+            self.assertFalse(cl.offered_subjects.filter(code='ENG102J').exists())
+
+
 
 
 

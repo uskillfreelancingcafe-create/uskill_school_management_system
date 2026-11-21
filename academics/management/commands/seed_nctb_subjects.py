@@ -29,9 +29,10 @@ class Command(BaseCommand):
                 # Include them as valid target classes
                 pass
 
-        # 2. Define the 21 Subjects
-        all_classes = [classes_map[6], classes_map[7], classes_map[8], classes_map[9], classes_map[10]]
+        # 2. Define the Subjects (Junior 6-8 and Senior 9-10)
+        junior_classes = [classes_map[6], classes_map[7], classes_map[8]]
         senior_classes = [classes_map[9], classes_map[10]]
+        all_classes = [classes_map[6], classes_map[7], classes_map[8], classes_map[9], classes_map[10]]
 
         subjects_data = [
             {
@@ -48,11 +49,22 @@ class Command(BaseCommand):
             {
                 "name": "BANGLA 2ND PAPER",
                 "code": "BAN102",
-                "classes": all_classes,
+                "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
                 "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
                 "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "BANGLA 2ND PAPER",
+                "code": "BAN102J",
+                "classes": junior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('30.00'), "cq_pass_marks": Decimal('10.00'),
+                "has_mcq": True, "mcq_full_marks": Decimal('20.00'), "mcq_pass_marks": Decimal('7.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('50.00'), "pass_marks": Decimal('16.50'),
                 "group": "General",
                 "is_optional": False,
             },
@@ -70,11 +82,22 @@ class Command(BaseCommand):
             {
                 "name": "ENGLISH 2ND PAPER",
                 "code": "ENG102",
-                "classes": all_classes,
+                "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('100.00'), "cq_pass_marks": Decimal('33.00'), # WRITTEN 100
                 "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
                 "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
                 "full_marks": Decimal('100.00'), "pass_marks": Decimal('33.00'),
+                "group": "General",
+                "is_optional": False,
+            },
+            {
+                "name": "ENGLISH 2ND PAPER",
+                "code": "ENG102J",
+                "classes": junior_classes,
+                "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'), # WRITTEN 50
+                "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
+                "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),
+                "full_marks": Decimal('50.00'), "pass_marks": Decimal('16.50'),
                 "group": "General",
                 "is_optional": False,
             },
@@ -278,5 +301,50 @@ class Command(BaseCommand):
             count += 1
             action = "Created" if created else "Updated"
             self.stdout.write(f"  {action} {subject.name} ({subject.code}): {subject.breakdown_display}")
+
+        # 3. Synchronize any existing ExamSubjects for junior classes (Grades 6-8)
+        try:
+            from examinations.models import ExamSubject
+            junior_ban = Subject.objects.filter(code="BAN102J").first()
+            if junior_ban:
+                ExamSubject.objects.filter(
+                    subject__code="BAN102",
+                    class_level__numeric_order__in=[6, 7, 8]
+                ).update(
+                    subject=junior_ban,
+                    has_cq=junior_ban.has_cq,
+                    cq_full_marks=junior_ban.cq_full_marks,
+                    cq_pass_marks=junior_ban.cq_pass_marks,
+                    has_mcq=junior_ban.has_mcq,
+                    mcq_full_marks=junior_ban.mcq_full_marks,
+                    mcq_pass_marks=junior_ban.mcq_pass_marks,
+                    has_practical=junior_ban.has_practical,
+                    practical_full_marks=junior_ban.practical_full_marks,
+                    practical_pass_marks=junior_ban.practical_pass_marks,
+                    full_marks=junior_ban.full_marks,
+                    pass_marks=junior_ban.pass_marks,
+                )
+
+            junior_eng = Subject.objects.filter(code="ENG102J").first()
+            if junior_eng:
+                ExamSubject.objects.filter(
+                    subject__code="ENG102",
+                    class_level__numeric_order__in=[6, 7, 8]
+                ).update(
+                    subject=junior_eng,
+                    has_cq=junior_eng.has_cq,
+                    cq_full_marks=junior_eng.cq_full_marks,
+                    cq_pass_marks=junior_eng.cq_pass_marks,
+                    has_mcq=junior_eng.has_mcq,
+                    mcq_full_marks=junior_eng.mcq_full_marks,
+                    mcq_pass_marks=junior_eng.mcq_pass_marks,
+                    has_practical=junior_eng.has_practical,
+                    practical_full_marks=junior_eng.practical_full_marks,
+                    practical_pass_marks=junior_eng.practical_pass_marks,
+                    full_marks=junior_eng.full_marks,
+                    pass_marks=junior_eng.pass_marks,
+                )
+        except Exception:
+            pass
 
         self.stdout.write(self.style.SUCCESS(f"Successfully configured {count} NCTB subjects!"))
