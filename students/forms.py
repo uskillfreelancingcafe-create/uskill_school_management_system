@@ -31,7 +31,7 @@ class StudentAdmissionForm(forms.ModelForm):
         model = Student
         fields = [
             'admission_number', 'first_name', 'last_name', 'gender',
-            'date_of_birth', 'blood_group', 'religion', 'photo',
+            'date_of_birth', 'blood_group', 'religion', 'privilege', 'photo',
             'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
             'address'
         ]
@@ -48,6 +48,8 @@ class StudentAdmissionForm(forms.ModelForm):
             'placeholder': 'Auto-generated e.g. 20268001',
             'id': 'id_admission_number'
         })
+        self.fields['privilege'].required = False
+        self.fields['privilege'].initial = 'REGULAR'
         self.fields['date_of_birth'].required = False
         self.fields['date_of_birth'].widget = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
         # Pre-select current academic session if available
@@ -61,6 +63,10 @@ class StudentAdmissionForm(forms.ModelForm):
                 (cl.id, f"{cl.name} ({StudentEnrollment.objects.filter(session=current_session, class_level=cl).count()} enrolled)")
                 for cl in classes
             ]
+
+    def clean_privilege(self):
+        priv = self.cleaned_data.get('privilege')
+        return priv or 'REGULAR'
 
     def clean(self):
         cleaned_data = super().clean()
@@ -108,7 +114,7 @@ class StudentEditForm(forms.ModelForm):
         model = Student
         fields = [
             'admission_number', 'first_name', 'last_name', 'gender',
-            'date_of_birth', 'blood_group', 'religion', 'photo', 'is_active',
+            'date_of_birth', 'blood_group', 'religion', 'privilege', 'photo', 'is_active',
             'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
             'address'
         ]
@@ -124,6 +130,8 @@ class StudentEditForm(forms.ModelForm):
         self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. 20268001)."
         self.fields['is_active'].label = "Active Student Status"
         self.fields['is_active'].help_text = "Check if this student is currently active in the school."
+        self.fields['privilege'].required = False
+        self.fields['privilege'].initial = 'REGULAR'
         self.fields['date_of_birth'].required = False
         self.fields['date_of_birth'].widget = forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d')
 
@@ -147,6 +155,10 @@ class StudentEditForm(forms.ModelForm):
             if exists:
                 raise forms.ValidationError(f"Admission number '{adm_no}' is already taken by another student.")
         return adm_no
+
+    def clean_privilege(self):
+        priv = self.cleaned_data.get('privilege')
+        return priv or 'REGULAR'
 
     def clean(self):
         cleaned_data = super().clean()

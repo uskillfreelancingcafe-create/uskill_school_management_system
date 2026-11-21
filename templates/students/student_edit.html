@@ -66,6 +66,17 @@
                         {% if student.blood_group %}
                         <span class="badge bg-danger-subtle text-danger border">{{ student.blood_group }}</span>
                         {% endif %}
+                        {% if student.privilege == 'SCHOLARSHIP' %}
+                        <span class="badge bg-success-subtle text-success border">Scholarship</span>
+                        {% elif student.privilege == 'DONOR_FAMILY' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border">Donor Family</span>
+                        {% elif student.privilege == 'HALF_TUITION' %}
+                        <span class="badge bg-info-subtle text-info-emphasis border">Half Tuition</span>
+                        {% elif student.privilege == 'SPECIAL_WAIVER' %}
+                        <span class="badge bg-primary-subtle text-primary border">Special Waiver</span>
+                        {% else %}
+                        <span class="badge bg-light text-dark border">Regular</span>
+                        {% endif %}
                     </div>
 
                     {% if student.photo %}
@@ -264,7 +275,16 @@
                             <input type="text" name="religion" class="form-control" value="{{ form.religion.value|default:student.religion|default:'' }}" placeholder="e.g. Islam, Hinduism">
                             {% if form.religion.errors %}<div class="text-danger small mt-1">{{ form.religion.errors.0 }}</div>{% endif %}
                         </div>
-                        <div class="col-md-8">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark">Privilege / Category</label>
+                            <select name="privilege" class="form-select">
+                                {% for priv in student.PRIVILEGE_CHOICES %}
+                                <option value="{{ priv.0 }}" {% if form.privilege.value == priv.0 or form.privilege.value is None and student.privilege == priv.0 %}selected{% endif %}>{{ priv.1 }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.privilege.errors %}<div class="text-danger small mt-1">{{ form.privilege.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold text-dark">Upload / Replace Photo</label>
                             <div class="input-group">
                                 <input type="file" name="photo" id="id_photo_input" class="form-control" accept="image/*">

@@ -28,6 +28,7 @@ def student_list(request):
     query = request.GET.get('q', '')
     class_filter = request.GET.get('class_level', '')
     session_filter = request.GET.get('session', '')
+    privilege_filter = request.GET.get('privilege', '')
 
     sessions = AcademicSession.objects.all().order_by('-start_date')
     current_session = AcademicSession.objects.filter(is_current=True).first()
@@ -57,6 +58,9 @@ def student_list(request):
             student__admission_number__icontains=query
         )
 
+    if privilege_filter:
+        enrollments = enrollments.filter(student__privilege=privilege_filter)
+
     classes = ClassLevel.objects.all()
     for cl in classes:
         cl.is_selected = (cl.id == selected_class_id)
@@ -72,6 +76,8 @@ def student_list(request):
         'current_session': current_session,
         'query': query,
         'class_filter': class_filter,
+        'privilege_filter': privilege_filter,
+        'privileges': Student.PRIVILEGE_CHOICES,
         'total_students_count': total_students_count,
     }
     return render(request, 'students/student_list.html', context)
@@ -426,7 +432,7 @@ def export_students_csv(request):
     writer = csv.writer(response)
     writer.writerow([
         'Admission No', 'Full Name', 'Class Level', 'Section', 'Roll No',
-        'Gender', 'Date of Birth', 'Blood Group', 'Parent Name', 'Parent Phone',
+        'Gender', 'Date of Birth', 'Blood Group', 'Privilege', 'Parent Name', 'Parent Phone',
         'Parent Email', 'Address', 'Status'
     ])
 
@@ -434,6 +440,9 @@ def export_students_csv(request):
     class_id = request.GET.get('class_level')
     if class_id:
         enrollments = enrollments.filter(class_level_id=class_id)
+    privilege = request.GET.get('privilege')
+    if privilege:
+        enrollments = enrollments.filter(student__privilege=privilege)
 
     for enr in enrollments:
         st = enr.student
@@ -446,6 +455,7 @@ def export_students_csv(request):
             st.get_gender_display(),
             st.date_of_birth,
             st.blood_group or '',
+            st.get_privilege_display(),
             st.parent_name,
             st.parent_phone,
             st.parent_email or '',
@@ -634,6 +644,24 @@ def _normalize_blood_group(bg_val):
     return val if val in valid else None
 
 
+def _normalize_privilege(priv_val):
+    if not priv_val:
+        return 'REGULAR'
+    val = str(priv_val).strip().upper().replace(' ', '_').replace('-', '_')
+    if 'SCHOLAR' in val:
+        return 'SCHOLARSHIP'
+    elif 'DONOR' in val:
+        return 'DONOR_FAMILY'
+    elif 'HALF' in val or '50' in val:
+        return 'HALF_TUITION'
+    elif 'SPECIAL' in val or 'WAIVER' in val:
+        return 'SPECIAL_WAIVER'
+    for code, label in Student.PRIVILEGE_CHOICES:
+        if val == code or val == label.upper().replace(' ', '_'):
+            return code
+    return 'REGULAR'
+
+
 @login_required
 def download_admission_template_csv(request):
     """Download a pre-formatted CSV template for bulk student admissions."""
@@ -643,25 +671,25 @@ def download_admission_template_csv(request):
     writer = csv.writer(response)
     writer.writerow([
         'roll_number', 'admission_number', 'first_name', 'last_name',
-        'gender', 'date_of_birth', 'blood_group', 'religion',
+        'gender', 'date_of_birth', 'blood_group', 'religion', 'privilege',
         'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
         'address'
     ])
     writer.writerow([
         '1', '20266001', 'Rahim', 'Chowdhury',
-        'Male', '2012-03-15', 'B+', 'Islam',
+        'Male', '2012-03-15', 'B+', 'Islam', 'Regular',
         'Abdul Chowdhury', '+8801712345678', 'abdul@example.com', 'Father',
         'House 12, Road 5, Dhanmondi, Dhaka'
     ])
     writer.writerow([
         '2', '20266002', 'Nusrat', 'Jahan',
-        'Female', '2012-07-22', 'O+', 'Islam',
+        'Female', '2012-07-22', 'O+', 'Islam', 'Scholarship',
         'Farhana Begum', '+8801812345679', 'farhana@example.com', 'Mother',
         'Plot 44, Block C, Mirpur, Dhaka'
     ])
     writer.writerow([
         '3', '20266003', 'Ajoy', 'Kumar',
-        'Male', '2012-09-10', 'A+', 'Hinduism',
+        'Male', '2012-09-10', 'A+', 'Hinduism', 'Donor Family',
         'Bikash Kumar', '+8801912345680', 'bikash@example.com', 'Father',
         'Station Road, Chattogram'
     ])
@@ -916,6 +944,7 @@ def bulk_student_admission(request):
             dobs = request.POST.getlist('date_of_birth')
             blood_groups = request.POST.getlist('blood_group')
             religions = request.POST.getlist('religion')
+            privileges = request.POST.getlist('privilege')
             parent_names = request.POST.getlist('parent_name')
             parent_phones = request.POST.getlist('parent_phone')
             parent_emails = request.POST.getlist('parent_email')
@@ -940,6 +969,7 @@ def bulk_student_admission(request):
                 dob_str = dobs[i].strip() if i < len(dobs) else ''
                 bg_str = blood_groups[i].strip() if i < len(blood_groups) else ''
                 rel_str = religions[i].strip() if i < len(religions) else ''
+                priv_str = privileges[i].strip() if i < len(privileges) else 'REGULAR'
                 p_name = parent_names[i].strip() if i < len(parent_names) else ''
                 p_phone = parent_phones[i].strip() if i < len(parent_phones) else ''
                 p_email = parent_emails[i].strip() if i < len(parent_emails) else ''
@@ -1011,6 +1041,7 @@ def bulk_student_admission(request):
                         'date_of_birth': dob,
                         'blood_group': _normalize_blood_group(bg_str),
                         'religion': rel_str or None,
+                        'privilege': _normalize_privilege(priv_str),
                         'parent_name': p_name,
                         'parent_phone': p_phone,
                         'parent_email': p_email or None,
@@ -1118,6 +1149,7 @@ def bulk_student_admission(request):
                     dob_str = (row.get('date_of_birth') or row.get('dob') or row.get('birth_date') or '').strip()
                     bg_str = (row.get('blood_group') or row.get('blood') or row.get('bloodgroup') or '').strip()
                     rel_str = (row.get('religion') or '').strip()
+                    priv_str = (row.get('privilege') or row.get('previlege') or row.get('category') or 'REGULAR').strip()
                     p_name = (row.get('parent_name') or row.get('guardian_name') or row.get('father_name') or '').strip()
                     p_phone = (row.get('parent_phone') or row.get('guardian_phone') or row.get('phone') or '').strip()
                     p_email = (row.get('parent_email') or row.get('email') or '').strip()
@@ -1219,6 +1251,7 @@ def bulk_student_admission(request):
                                 'date_of_birth': dob,
                                 'blood_group': _normalize_blood_group(bg_str),
                                 'religion': rel_str or None,
+                                'privilege': _normalize_privilege(priv_str),
                                 'parent_name': p_name,
                                 'parent_phone': p_phone,
                                 'parent_email': p_email or None,
@@ -1280,6 +1313,7 @@ def bulk_student_admission(request):
         'classes': classes,
         'class_sections_json': json.dumps(class_sections_map),
         'blood_groups': Student.BLOOD_GROUPS,
+        'privileges': Student.PRIVILEGE_CHOICES,
     }
     return render(request, 'students/bulk_admission.html', context)
 

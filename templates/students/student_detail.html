@@ -42,6 +42,17 @@
                             Session: {{ latest_enrollment.session.name }}
                         </span>
                         {% endif %}
+                        {% if student.privilege == 'SCHOLARSHIP' %}
+                        <span class="badge bg-success-subtle text-success border"><i class="bi bi-award me-1"></i>Scholarship</span>
+                        {% elif student.privilege == 'DONOR_FAMILY' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border"><i class="bi bi-heart-fill me-1"></i>Donor Family</span>
+                        {% elif student.privilege == 'HALF_TUITION' %}
+                        <span class="badge bg-info-subtle text-info-emphasis border"><i class="bi bi-percent me-1"></i>Half Tuition Fee</span>
+                        {% elif student.privilege == 'SPECIAL_WAIVER' %}
+                        <span class="badge bg-primary-subtle text-primary border"><i class="bi bi-star-fill me-1"></i>Special Waiver</span>
+                        {% else %}
+                        <span class="badge bg-light text-dark border">Regular</span>
+                        {% endif %}
                         {% if active_session_enrollment and active_session_enrollment != latest_enrollment %}
                         <span class="badge bg-secondary-subtle text-secondary border">
                             Active Session ({{ active_session_enrollment.session.name }}): {{ active_session_enrollment.class_level.name }}
@@ -94,6 +105,10 @@
                     <li class="list-group-item d-flex justify-content-between px-0">
                         <span class="text-muted">Religion:</span>
                         <strong>{{ student.religion|default:"-" }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Privilege / Category:</span>
+                        <strong class="text-primary">{{ student.get_privilege_display }}</strong>
                     </li>
                     <li class="list-group-item d-flex justify-content-between px-0">
                         <span class="text-muted">Date Admitted:</span>

@@ -17,6 +17,14 @@ class Student(models.Model):
         ('AB+', 'AB+'), ('AB-', 'AB-'),
     ]
 
+    PRIVILEGE_CHOICES = [
+        ('REGULAR', 'Regular'),
+        ('SCHOLARSHIP', 'Scholarship'),
+        ('DONOR_FAMILY', 'Donor Family'),
+        ('HALF_TUITION', 'Half Tuition Fee'),
+        ('SPECIAL_WAIVER', 'Special Waiver'),
+    ]
+
     # Optional login account for the student
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -32,6 +40,7 @@ class Student(models.Model):
     date_of_birth = models.DateField(blank=True, null=True)
     blood_group = models.CharField(max_length=5, choices=BLOOD_GROUPS, blank=True, null=True)
     religion = models.CharField(max_length=50, blank=True, null=True)
+    privilege = models.CharField(max_length=30, choices=PRIVILEGE_CHOICES, default='REGULAR', blank=True, verbose_name="Privilege")
     photo = models.ImageField(upload_to='students/', blank=True, null=True)
     date_of_admission = models.DateField(auto_now_add=True)
     
@@ -43,6 +52,11 @@ class Student(models.Model):
     address = models.TextField()
 
     is_active = models.BooleanField(default=True)
+
+    def save(self, *args, **kwargs):
+        if not self.privilege:
+            self.privilege = 'REGULAR'
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.admission_number})"

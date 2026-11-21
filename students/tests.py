@@ -1000,4 +1000,221 @@ class PhotoRepositionTests(TestCase):
         self.assertTrue(bool(new_student.photo))
 
 
+class StudentPrivilegeTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_priv', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Grade 8", numeric_order=8)
+        self.section = Section.objects.create(class_level=self.class_level, name="A")
+
+        self.student_regular = Student.objects.create(
+            admission_number="20268001",
+            first_name="Alice",
+            last_name="Smith",
+            gender="F",
+            privilege="REGULAR",
+            parent_name="Bob Smith",
+            parent_phone="01711111111",
+            address="Dhaka"
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_regular,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1
+        )
+
+        self.student_scholarship = Student.objects.create(
+            admission_number="20268002",
+            first_name="Farhan",
+            last_name="Ahmed",
+            gender="M",
+            privilege="SCHOLARSHIP",
+            parent_name="Kamal Ahmed",
+            parent_phone="01722222222",
+            address="Dhaka"
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_scholarship,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=2
+        )
+
+    def test_default_privilege_is_regular(self):
+        student = Student.objects.create(
+            admission_number="20268003",
+            first_name="Charlie",
+            last_name="Brown",
+            gender="M",
+            parent_name="Dan Brown",
+            parent_phone="01733333333",
+            address="Dhaka"
+        )
+        self.assertEqual(student.privilege, 'REGULAR')
+        self.assertEqual(student.get_privilege_display(), 'Regular')
+
+    def test_normalize_privilege_helper(self):
+        from students.views import _normalize_privilege
+        self.assertEqual(_normalize_privilege('Regular'), 'REGULAR')
+        self.assertEqual(_normalize_privilege('scholarship'), 'SCHOLARSHIP')
+        self.assertEqual(_normalize_privilege('Donor Family'), 'DONOR_FAMILY')
+        self.assertEqual(_normalize_privilege('donor-family'), 'DONOR_FAMILY')
+        self.assertEqual(_normalize_privilege('Half Tuition Fee'), 'HALF_TUITION')
+        self.assertEqual(_normalize_privilege('50% tuition'), 'HALF_TUITION')
+        self.assertEqual(_normalize_privilege('Special Waiver'), 'SPECIAL_WAIVER')
+        self.assertEqual(_normalize_privilege(''), 'REGULAR')
+        self.assertEqual(_normalize_privilege(None), 'REGULAR')
+        self.assertEqual(_normalize_privilege('invalid_xyz'), 'REGULAR')
+
+    def test_filter_by_privilege_in_student_list(self):
+        # All students
+        res = self.client.get(reverse('student_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Alice Smith")
+        self.assertContains(res, "Farhan Ahmed")
+
+        # Filter by SCHOLARSHIP
+        res_sch = self.client.get(reverse('student_list'), {'privilege': 'SCHOLARSHIP'})
+        self.assertEqual(res_sch.status_code, 200)
+        self.assertContains(res_sch, "Farhan Ahmed")
+        self.assertNotContains(res_sch, "Alice Smith")
+
+        # Filter by REGULAR
+        res_reg = self.client.get(reverse('student_list'), {'privilege': 'REGULAR'})
+        self.assertEqual(res_reg.status_code, 200)
+        self.assertContains(res_reg, "Alice Smith")
+        self.assertNotContains(res_reg, "Farhan Ahmed")
+
+    def test_student_admission_with_privilege(self):
+        post_data = {
+            'admission_number': '20268010',
+            'first_name': 'Daisy',
+            'last_name': 'Miller',
+            'gender': 'F',
+            'privilege': 'DONOR_FAMILY',
+            'parent_name': 'Henry Miller',
+            'parent_phone': '01744444444',
+            'parent_relation': 'Father',
+            'address': 'Gulshan, Dhaka',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 3,
+        }
+        res = self.client.post(reverse('student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        new_student = Student.objects.filter(admission_number='20268010').first()
+        self.assertIsNotNone(new_student)
+        self.assertEqual(new_student.privilege, 'DONOR_FAMILY')
+
+    def test_student_edit_privilege(self):
+        post_data = {
+            'admission_number': self.student_regular.admission_number,
+            'first_name': self.student_regular.first_name,
+            'last_name': self.student_regular.last_name,
+            'gender': self.student_regular.gender,
+            'privilege': 'HALF_TUITION',
+            'parent_name': self.student_regular.parent_name,
+            'parent_phone': self.student_regular.parent_phone,
+            'parent_relation': 'Father',
+            'address': self.student_regular.address,
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 1,
+            'is_active': True,
+        }
+        res = self.client.post(
+            reverse('student_edit', kwargs={'student_id': self.student_regular.id}),
+            data=post_data,
+            follow=True
+        )
+        self.assertEqual(res.status_code, 200)
+        self.student_regular.refresh_from_db()
+        self.assertEqual(self.student_regular.privilege, 'HALF_TUITION')
+
+    def test_bulk_grid_admission_with_privilege(self):
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'row_id': ['1', '2'],
+            'roll_number': ['10', '11'],
+            'admission_number': ['20268020', '20268021'],
+            'first_name': ['GridOne', 'GridTwo'],
+            'last_name': ['Student', 'Student'],
+            'gender': ['M', 'F'],
+            'date_of_birth': ['', ''],
+            'blood_group': ['', ''],
+            'religion': ['Islam', 'Hinduism'],
+            'privilege': ['SCHOLARSHIP', 'DONOR_FAMILY'],
+            'parent_name': ['Parent One', 'Parent Two'],
+            'parent_phone': ['01755555555', '01766666666'],
+            'parent_email': ['', ''],
+            'parent_relation': ['Father', 'Mother'],
+            'address': ['Dhaka', 'Chittagong'],
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        st1 = Student.objects.filter(admission_number='20268020').first()
+        st2 = Student.objects.filter(admission_number='20268021').first()
+        self.assertIsNotNone(st1)
+        self.assertIsNotNone(st2)
+        self.assertEqual(st1.privilege, 'SCHOLARSHIP')
+        self.assertEqual(st2.privilege, 'DONOR_FAMILY')
+
+    def test_bulk_csv_admission_with_privilege(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        csv_content = (
+            "roll_number,admission_number,first_name,last_name,gender,privilege,parent_name,parent_phone,address\n"
+            "15,20268030,CSVUser1,Test,Male,Scholarship,Parent CSV,01777777777,Banani\n"
+            "16,20268031,CSVUser2,Test,Female,Half Tuition Fee,Parent CSV,01788888888,Uttara\n"
+        )
+        csv_file = SimpleUploadedFile("admissions.csv", csv_content.encode('utf-8'), content_type="text/csv")
+
+        post_data = {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'csv_file': csv_file,
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        st1 = Student.objects.filter(admission_number='20268030').first()
+        st2 = Student.objects.filter(admission_number='20268031').first()
+        self.assertIsNotNone(st1)
+        self.assertIsNotNone(st2)
+        self.assertEqual(st1.privilege, 'SCHOLARSHIP')
+        self.assertEqual(st2.privilege, 'HALF_TUITION')
+
+    def test_export_students_csv_contains_privilege(self):
+        res = self.client.get(reverse('export_students_csv'))
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode('utf-8')
+        self.assertIn('Privilege', content)
+        self.assertIn('Scholarship', content)
+        self.assertIn('Regular', content)
+
+    def test_download_template_csv_contains_privilege(self):
+        res = self.client.get(reverse('download_admission_template_csv'))
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode('utf-8')
+        self.assertIn('privilege', content)
+        self.assertIn('Scholarship', content)
+
+
+
 

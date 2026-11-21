@@ -34,6 +34,7 @@
     .col-dob { min-width: 135px !important; }
     .col-bg { min-width: 85px !important; }
     .col-rel { min-width: 100px !important; }
+    .col-privilege { min-width: 140px !important; }
     .col-pname { min-width: 130px !important; }
     .col-phone { min-width: 125px !important; }
     .col-email { min-width: 130px !important; }
@@ -231,6 +232,7 @@
                                     <th class="col-dob">Date of Birth</th>
                                     <th class="col-bg">Blood</th>
                                     <th class="col-rel">Religion</th>
+                                    <th class="col-privilege">Privilege</th>
                                     <th class="col-pname">Parent / Guardian *</th>
                                     <th class="col-phone">Parent Phone *</th>
                                     <th class="col-email">Parent Email</th>
@@ -392,6 +394,11 @@
                                         <td><code>religion</code></td>
                                         <td><span class="badge bg-secondary">Optional</span></td>
                                         <td>e.g. <code>Islam</code>, <code>Hinduism</code>, etc.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>privilege</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td><code>Regular</code>, <code>Scholarship</code>, <code>Donor Family</code>, <code>Half Tuition Fee</code>, <code>Special Waiver</code></td>
                                     </tr>
                                     <tr>
                                         <td><code>parent_name</code></td>
@@ -698,6 +705,15 @@
                     <option value="Other">Other</option>
                 </select>
             </td>
+            <td>
+                <select name="privilege" class="form-select form-select-sm col-privilege">
+                    <option value="REGULAR" selected>Regular</option>
+                    <option value="SCHOLARSHIP">Scholarship</option>
+                    <option value="DONOR_FAMILY">Donor Family</option>
+                    <option value="HALF_TUITION">Half Tuition Fee</option>
+                    <option value="SPECIAL_WAIVER">Special Waiver</option>
+                </select>
+            </td>
             <td><input type="text" name="parent_name" class="form-control form-control-sm col-pname" placeholder="Parent Name" required></td>
             <td><input type="text" name="parent_phone" class="form-control form-control-sm col-phone" placeholder="017XXXXXXXX" required></td>
             <td><input type="email" name="parent_email" class="form-control form-control-sm col-email" placeholder="Optional"></td>
@@ -777,6 +793,9 @@
         tr.querySelector('.btn-copy-down').addEventListener('click', () => {
             const nextRow = tr.nextElementSibling;
             if (nextRow) {
+                const nextPriv = nextRow.querySelector('select[name="privilege"]');
+                const curPriv = tr.querySelector('select[name="privilege"]');
+                if (nextPriv && curPriv) nextPriv.value = curPriv.value;
                 nextRow.querySelector('input[name="parent_name"]').value = tr.querySelector('input[name="parent_name"]').value;
                 nextRow.querySelector('input[name="parent_phone"]').value = tr.querySelector('input[name="parent_phone"]').value;
                 nextRow.querySelector('input[name="parent_email"]').value = tr.querySelector('input[name="parent_email"]').value;
