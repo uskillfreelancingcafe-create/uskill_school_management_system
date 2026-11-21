@@ -8,6 +8,7 @@ urlpatterns = [
     path('<int:exam_id>/delete/', views.exam_delete, name='exam_delete'),
     path('toggle-publish/<int:exam_id>/', views.toggle_publish_exam, name='toggle_publish_exam'),
     path('marks-entry/', views.marks_entry, name='marks_entry'),
+    path('api/class-subjects/', views.api_class_subjects, name='api_class_subjects'),
     path('report-card/<int:student_id>/<int:exam_id>/', views.report_card, name='report_card'),
     path('report-card/<int:student_id>/<int:exam_id>/pdf/', views.report_card_pdf, name='report_card_pdf'),
     path('tabulation/', views.tabulation_sheet, name='tabulation_sheet'),

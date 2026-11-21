@@ -94,7 +94,23 @@ def marks_entry(request):
     Allows high-speed mark input across CQ, MCQ, and Practical components
     with Enter key navigation, separate component pass validation, and live calculations.
     """
-    form = MarksFilterForm(request.GET or None)
+    has_filter_submission = ('class_level' in request.GET and 'subject' in request.GET) or request.method == 'POST'
+
+    if has_filter_submission:
+        form = MarksFilterForm(request.GET or None)
+    else:
+        initial_data = {}
+        exam_id = request.GET.get('exam')
+        if exam_id:
+            exam_obj = Exam.objects.filter(id=exam_id).select_related('session').first()
+            if exam_obj:
+                initial_data['exam'] = exam_obj
+                initial_data['session'] = exam_obj.session
+        class_id = request.GET.get('class_level')
+        if class_id:
+            initial_data['class_level'] = class_id
+        form = MarksFilterForm(initial=initial_data)
+
     student_rows = []
     exam_subject = None
     students_dict = {}
@@ -349,13 +365,88 @@ def marks_entry(request):
                 'is_absent': m.is_absent if has_entry else False,
             }
 
+    # Build class -> offered subjects map for real-time frontend filtering
+    class_subjects_map = {}
+    for cl in ClassLevel.objects.all().order_by('numeric_order'):
+        subs = cl.offered_subjects.all().order_by('name')
+        if not subs.exists():
+            subs = Subject.objects.all().order_by('name')
+        class_subjects_map[str(cl.id)] = [
+            {
+                'id': s.id,
+                'name': s.name,
+                'code': s.code,
+                'breakdown': s.breakdown_display,
+                'label': f"{s.name} ({s.breakdown_display})"
+            }
+            for s in subs
+        ]
+
+    # Build class -> sections map
+    class_sections_map = {}
+    for sec in Section.objects.select_related('class_level').all().order_by('name'):
+        class_sections_map.setdefault(str(sec.class_level_id), []).append({
+            'id': sec.id,
+            'name': sec.name,
+        })
+
+    # Build session -> exams map
+    session_exams_map = {}
+    for ex in Exam.objects.select_related('session').all().order_by('-start_date'):
+        session_exams_map.setdefault(str(ex.session_id), []).append({
+            'id': ex.id,
+            'name': ex.name,
+        })
+
     context = {
         'form': form,
         'student_rows': student_rows,
         'exam_subject': exam_subject,
         'students_json': json.dumps(students_dict),
+        'class_subjects_json': json.dumps(class_subjects_map),
+        'class_sections_json': json.dumps(class_sections_map),
+        'session_exams_json': json.dumps(session_exams_map),
     }
     return render(request, 'examinations/marks_entry.html', context)
+
+
+@login_required
+def api_class_subjects(request):
+    """API returning offered subjects and sections for a selected class level"""
+    class_id = request.GET.get('class_level')
+    if not class_id:
+        return JsonResponse({'subjects': [], 'sections': []})
+
+    cl = ClassLevel.objects.filter(id=class_id).first()
+    if not cl:
+        return JsonResponse({'subjects': [], 'sections': []})
+
+    subs = cl.offered_subjects.all().order_by('name')
+    if not subs.exists():
+        subs = Subject.objects.all().order_by('name')
+
+    subjects_data = [
+        {
+            'id': s.id,
+            'name': s.name,
+            'code': s.code,
+            'breakdown': s.breakdown_display,
+            'label': f"{s.name} ({s.breakdown_display})"
+        }
+        for s in subs
+    ]
+
+    sections_data = [
+        {'id': sec.id, 'name': sec.name}
+        for sec in Section.objects.filter(class_level=cl).order_by('name')
+    ]
+
+    return JsonResponse({
+        'class_id': cl.id,
+        'class_name': cl.name,
+        'subjects': subjects_data,
+        'sections': sections_data
+    })
 
 
 

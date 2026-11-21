@@ -90,25 +90,56 @@ class MarksFilterForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         curr = AcademicSession.objects.filter(is_current=True).first()
-        if curr and not self.is_bound:
+        if curr and not self.is_bound and 'session' not in self.initial:
             self.fields['session'].initial = curr
 
         # Customize subject label to include mark breakdown
         self.fields['subject'].label_from_instance = lambda obj: f"{obj.name} ({obj.breakdown_display})"
 
-        if self.is_bound or 'session' in self.initial:
-            session_id = self.data.get('session') or (self.initial.get('session').id if hasattr(self.initial.get('session'), 'id') else None)
-            if session_id:
-                self.fields['exam'].queryset = Exam.objects.filter(session_id=session_id).order_by('-start_date')
+        # Dynamic session -> exam queryset
+        session_id = None
+        if self.is_bound:
+            session_id = self.data.get('session')
+        elif 'session' in self.initial:
+            val = self.initial.get('session')
+            session_id = val.id if hasattr(val, 'id') else val
+        elif curr:
+            session_id = curr.id
 
+        if session_id:
+            self.fields['exam'].queryset = Exam.objects.filter(session_id=session_id).order_by('-start_date')
+
+        # Dynamic class_level -> section and subject queryset
+        class_id = None
         if self.is_bound:
             class_id = self.data.get('class_level')
-            if class_id:
-                self.fields['section'].queryset = Section.objects.filter(class_level_id=class_id)
-                # Filter subjects that belong to this class
-                self.fields['subject'].queryset = Subject.objects.filter(classes__id=class_id).order_by('name')
-                if not self.fields['subject'].queryset.exists():
-                    self.fields['subject'].queryset = Subject.objects.all().order_by('name')
+        elif 'class_level' in self.initial:
+            val = self.initial.get('class_level')
+            class_id = val.id if hasattr(val, 'id') else val
+
+        if class_id:
+            self.fields['section'].queryset = Section.objects.filter(class_level_id=class_id).order_by('name')
+            # Filter subjects strictly to those offered for this class
+            offered_subjects = Subject.objects.filter(classes__id=class_id).order_by('name')
+            if offered_subjects.exists():
+                self.fields['subject'].queryset = offered_subjects
+            else:
+                self.fields['subject'].queryset = Subject.objects.all().order_by('name')
+        else:
+            if not self.is_bound:
+                self.fields['subject'].empty_label = "Select Subject (Choose Class First)"
+
+    def clean(self):
+        cleaned_data = super().clean()
+        class_level = cleaned_data.get('class_level')
+        subject = cleaned_data.get('subject')
+
+        if class_level and subject:
+            if class_level.offered_subjects.exists():
+                if not class_level.offered_subjects.filter(id=subject.id).exists():
+                    self.add_error('subject', f"'{subject.name}' is not an offered subject for {class_level.name}.")
+
+        return cleaned_data
 
 
 class TabulationFilterForm(forms.Form):

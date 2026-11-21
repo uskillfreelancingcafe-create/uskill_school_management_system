@@ -147,7 +147,7 @@ class Command(BaseCommand):
             {
                 "name": "PHYSICS",
                 "code": "PHY101",
-                "classes": all_classes,
+                "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.25'),
                 "has_practical": True, "practical_full_marks": Decimal('25.00'), "practical_pass_marks": Decimal('8.25'),
@@ -158,7 +158,7 @@ class Command(BaseCommand):
             {
                 "name": "HISTORY OF BANGLADESH AND WORLD CIVILIZATION",
                 "code": "HIS101",
-                "classes": all_classes,
+                "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
                 "has_practical": False, "practical_full_marks": Decimal('0.00'), "practical_pass_marks": Decimal('0.00'),

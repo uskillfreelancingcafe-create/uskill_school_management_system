@@ -102,6 +102,7 @@ class ExaminationViewsTests(TestCase):
         self.class_level = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
         self.section = Section.objects.create(class_level=self.class_level, name="A")
         self.subject = Subject.objects.create(name="Physics", code="PHY10")
+        self.subject.classes.add(self.class_level)
 
         self.exam = Exam.objects.create(
             name="Mid-Term Exam",
@@ -384,4 +385,61 @@ class ExaminationViewsTests(TestCase):
         res = self.client.post(url, follow=True)
         self.assertEqual(res.status_code, 200)
         self.assertFalse(Exam.objects.filter(id=temp_exam.id).exists())
+
+    def test_marks_filter_form_filters_subjects_by_class(self):
+        from examinations.forms import MarksFilterForm
+        grade6 = ClassLevel.objects.create(name="Grade 6", numeric_order=6)
+        sub_general_science = Subject.objects.create(name="General Science", code="GSCI06")
+        sub_general_science.classes.add(grade6)
+
+        # Form with Grade 10: offers Physics, does NOT offer General Science
+        form_g10 = MarksFilterForm(data={'class_level': self.class_level.id})
+        g10_subjects = list(form_g10.fields['subject'].queryset)
+        self.assertIn(self.subject, g10_subjects)
+        self.assertNotIn(sub_general_science, g10_subjects)
+
+        # Form with Grade 6: offers General Science, does NOT offer Physics
+        form_g6 = MarksFilterForm(data={'class_level': grade6.id})
+        g6_subjects = list(form_g6.fields['subject'].queryset)
+        self.assertIn(sub_general_science, g6_subjects)
+        self.assertNotIn(self.subject, g6_subjects)
+
+    def test_marks_filter_form_rejects_invalid_subject_for_class(self):
+        from examinations.forms import MarksFilterForm
+        grade6 = ClassLevel.objects.create(name="Grade 6", numeric_order=6)
+        sub_general_science = Subject.objects.create(name="General Science", code="GSCI06")
+        sub_general_science.classes.add(grade6)
+
+        # Attempt to submit Physics (Grade 10 subject) for Grade 6
+        invalid_data = {
+            'session': self.session.id,
+            'exam': self.exam.id,
+            'class_level': grade6.id,
+            'subject': self.subject.id, # Physics is invalid for Grade 6
+        }
+        form = MarksFilterForm(data=invalid_data)
+        self.assertFalse(form.is_valid())
+        self.assertIn('subject', form.errors)
+
+    def test_marks_entry_context_contains_filter_mappings(self):
+        res = self.client.get(reverse('marks_entry'))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('class_subjects_json', res.context)
+        self.assertIn('class_sections_json', res.context)
+        self.assertIn('session_exams_json', res.context)
+
+    def test_api_class_subjects_endpoint(self):
+        grade6 = ClassLevel.objects.create(name="Grade 6", numeric_order=6)
+        sub_general_science = Subject.objects.create(name="General Science", code="GSCI06")
+        sub_general_science.classes.add(grade6)
+
+        url = f"{reverse('api_class_subjects')}?class_level={grade6.id}"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn('subjects', data)
+        sub_ids = [s['id'] for s in data['subjects']]
+        self.assertIn(sub_general_science.id, sub_ids)
+        self.assertNotIn(self.subject.id, sub_ids)
+
 

@@ -331,6 +331,132 @@
     // Client-side students JSON map
     const studentsData = {{ students_json|safe|default:"{}" }};
 
+    // Dynamic Cascading Filter Maps (Class -> Subjects, Class -> Sections, Session -> Exams)
+    const classSubjectsMap = {{ class_subjects_json|safe|default:"{}" }};
+    const classSectionsMap = {{ class_sections_json|safe|default:"{}" }};
+    const sessionExamsMap = {{ session_exams_json|safe|default:"{}" }};
+
+    function initCascadingFilters() {
+        const sessionSelect = document.getElementById('id_session');
+        const examSelect = document.getElementById('id_exam');
+        const classSelect = document.getElementById('id_class_level');
+        const sectionSelect = document.getElementById('id_section');
+        const subjectSelect = document.getElementById('id_subject');
+
+        if (!classSelect || !subjectSelect) return;
+
+        function updateSubjects(keepSelection = true) {
+            const classId = classSelect.value;
+            const currentSubVal = subjectSelect.value;
+            subjectSelect.innerHTML = '';
+
+            if (!classId) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '-- Select Class First --';
+                subjectSelect.appendChild(opt);
+                return;
+            }
+
+            const subjects = classSubjectsMap[classId] || [];
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = subjects.length > 0 ? 'Select Subject' : '-- No Subjects Offered for this Class --';
+            subjectSelect.appendChild(defaultOpt);
+
+            let matched = false;
+            subjects.forEach(sub => {
+                const opt = document.createElement('option');
+                opt.value = sub.id;
+                opt.textContent = sub.label || `${sub.name} (${sub.breakdown})`;
+                if (keepSelection && String(sub.id) === String(currentSubVal)) {
+                    opt.selected = true;
+                    matched = true;
+                }
+                subjectSelect.appendChild(opt);
+            });
+
+            if (keepSelection && !matched && currentSubVal) {
+                defaultOpt.selected = true;
+            }
+        }
+
+        function updateSections(keepSelection = true) {
+            if (!sectionSelect) return;
+            const classId = classSelect.value;
+            const currentSecVal = sectionSelect.value;
+            sectionSelect.innerHTML = '';
+
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = 'All Sections';
+            sectionSelect.appendChild(defaultOpt);
+
+            if (!classId) return;
+
+            const sections = classSectionsMap[classId] || [];
+            sections.forEach(sec => {
+                const opt = document.createElement('option');
+                opt.value = sec.id;
+                opt.textContent = sec.name;
+                if (keepSelection && String(sec.id) === String(currentSecVal)) {
+                    opt.selected = true;
+                }
+                sectionSelect.appendChild(opt);
+            });
+        }
+
+        function updateExams(keepSelection = true) {
+            if (!sessionSelect || !examSelect) return;
+            const sessionId = sessionSelect.value;
+            const currentExamVal = examSelect.value;
+            examSelect.innerHTML = '';
+
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = 'Select Exam Term';
+            examSelect.appendChild(defaultOpt);
+
+            if (!sessionId) return;
+
+            const exams = sessionExamsMap[sessionId] || [];
+            exams.forEach(ex => {
+                const opt = document.createElement('option');
+                opt.value = ex.id;
+                opt.textContent = ex.name;
+                if (keepSelection && String(ex.id) === String(currentExamVal)) {
+                    opt.selected = true;
+                }
+                examSelect.appendChild(opt);
+            });
+        }
+
+        classSelect.addEventListener('change', () => {
+            updateSubjects(false);
+            updateSections(false);
+        });
+
+        if (sessionSelect) {
+            sessionSelect.addEventListener('change', () => {
+                updateExams(false);
+            });
+        }
+
+        // Initialize on load
+        if (classSelect.value) {
+            updateSubjects(true);
+            updateSections(true);
+        } else {
+            updateSubjects(false);
+            updateSections(false);
+        }
+        if (sessionSelect && sessionSelect.value) {
+            updateExams(true);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', initCascadingFilters);
+
     // Audio synthesizer chimes via Web Audio API
     function playChime(success = true) {
         try {
