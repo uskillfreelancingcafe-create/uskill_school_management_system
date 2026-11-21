@@ -322,6 +322,40 @@ def timetable_view(request):
                     return JsonResponse({'success': False, 'errors': errors}, status=400)
                 messages.error(request, "Failed to create time period. Please check form inputs.")
 
+        elif action == 'edit_period':
+            period_id = request.POST.get('period_id')
+            p = ClassPeriod.objects.filter(id=period_id).first()
+            if not p:
+                if is_ajax:
+                    return JsonResponse({'success': False, 'error': 'Period not found.'}, status=404)
+                messages.error(request, "Period not found.")
+                return redirect(request.get_full_path())
+
+            period_form = ClassPeriodForm(request.POST, instance=p)
+            if period_form.is_valid():
+                p = period_form.save()
+                if is_ajax:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f"Period '{p.name}' updated successfully!",
+                        'period': {
+                            'id': p.id,
+                            'name': p.name,
+                            'period_number': p.period_number,
+                            'start_time': p.start_time.strftime('%H:%M'),
+                            'end_time': p.end_time.strftime('%H:%M'),
+                            'is_break': p.is_break,
+                            'type_display': 'Break / Recess' if p.is_break else 'Class Period',
+                        }
+                    })
+                messages.success(request, f"Period '{p.name}' updated successfully!")
+                return redirect(request.get_full_path())
+            else:
+                if is_ajax:
+                    errors = {f: [str(e) for e in errs] for f, errs in period_form.errors.items()}
+                    return JsonResponse({'success': False, 'errors': errors}, status=400)
+                messages.error(request, "Failed to update time period. Please check form inputs.")
+
         elif action == 'delete_period':
             period_id = request.POST.get('period_id')
             p = ClassPeriod.objects.filter(id=period_id).first()

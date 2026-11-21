@@ -413,5 +413,85 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(json_data['deleted_id'], period.id)
         self.assertFalse(ClassPeriod.objects.filter(id=period.id).exists())
 
+    def test_edit_period_ajax(self):
+        self.client.force_login(self.admin)
+        period = ClassPeriod.objects.create(
+            name='Period 1',
+            period_number=1,
+            start_time=time(8, 30),
+            end_time=time(9, 15),
+            is_break=False
+        )
+        data = {
+            'action': 'edit_period',
+            'period_id': period.id,
+            'name': 'Period 1 (Extended)',
+            'period_number': 1,
+            'start_time': '08:30',
+            'end_time': '09:25',
+            'is_break': False,
+        }
+        res = self.client.post(
+            reverse('timetable_view'),
+            data=data,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res.status_code, 200)
+        json_data = res.json()
+        self.assertTrue(json_data['success'])
+        self.assertIn("updated successfully", json_data['message'])
+        self.assertEqual(json_data['period']['name'], 'Period 1 (Extended)')
+        self.assertEqual(json_data['period']['end_time'], '09:25')
+
+        # Verify DB update
+        period.refresh_from_db()
+        self.assertEqual(period.name, 'Period 1 (Extended)')
+        self.assertEqual(period.end_time, time(9, 25))
+
+    def test_edit_period_ajax_not_found(self):
+        self.client.force_login(self.admin)
+        data = {
+            'action': 'edit_period',
+            'period_id': 999999,
+            'name': 'Ghost Period',
+            'period_number': 1,
+            'start_time': '08:30',
+            'end_time': '09:15',
+        }
+        res = self.client.post(
+            reverse('timetable_view'),
+            data=data,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res.status_code, 404)
+        json_data = res.json()
+        self.assertFalse(json_data['success'])
+        self.assertEqual(json_data['error'], 'Period not found.')
+
+    def test_edit_period_standard_post(self):
+        self.client.force_login(self.admin)
+        period = ClassPeriod.objects.create(
+            name='Lunch Break',
+            period_number=4,
+            start_time=time(12, 0),
+            end_time=time(12, 45),
+            is_break=True
+        )
+        data = {
+            'action': 'edit_period',
+            'period_id': period.id,
+            'name': 'Midday Meal & Recess',
+            'period_number': 4,
+            'start_time': '12:00',
+            'end_time': '13:00',
+            'is_break': True,
+        }
+        res = self.client.post(reverse('timetable_view'), data=data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        period.refresh_from_db()
+        self.assertEqual(period.name, 'Midday Meal & Recess')
+        self.assertEqual(period.end_time, time(13, 0))
+
+
 
 

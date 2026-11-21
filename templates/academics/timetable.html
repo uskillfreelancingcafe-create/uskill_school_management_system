@@ -177,11 +177,19 @@
                 <!-- Status Alert Box for continuous additions -->
                 <div id="periodAlertBox" class="mb-3" style="display: none;"></div>
 
-                <!-- Add New Period Form -->
+                <!-- Add / Edit Period Form -->
                 <form id="addPeriodForm" method="post" class="p-3 bg-light rounded-3 mb-4">
                     {% csrf_token %}
-                    <input type="hidden" name="action" value="add_period">
-                    <h6 class="fw-bold text-primary mb-3">Add New Period / Time Slot</h6>
+                    <input type="hidden" name="action" id="periodActionInput" value="add_period">
+                    <input type="hidden" name="period_id" id="periodIdInput" value="">
+                    
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 id="periodFormTitle" class="fw-bold text-primary m-0">Add New Period / Time Slot</h6>
+                        <span id="periodEditingBadge" class="badge bg-warning text-dark px-2 py-1" style="display: none;">
+                            <i class="bi bi-pencil-fill me-1"></i> Editing Period
+                        </span>
+                    </div>
+
                     <div class="row g-2">
                         <div class="col-md-4">
                             {{ period_form.name|as_crispy_field }}
@@ -198,9 +206,14 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center mt-2">
                         {{ period_form.is_break|as_crispy_field }}
-                        <button type="submit" id="btnSavePeriod" class="btn btn-primary fw-semibold btn-sm px-3 shadow-sm">
-                            <i class="bi bi-plus-circle me-1"></i> Save Period
-                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" id="btnCancelEdit" class="btn btn-outline-secondary btn-sm px-3" style="display: none;" onclick="cancelEditPeriod()">
+                                <i class="bi bi-x-circle me-1"></i> Cancel Edit
+                            </button>
+                            <button type="submit" id="btnSavePeriod" class="btn btn-primary fw-semibold btn-sm px-3 shadow-sm">
+                                <i class="bi bi-plus-circle me-1"></i> Save Period
+                            </button>
+                        </div>
                     </div>
                 </form>
 
@@ -218,12 +231,18 @@
                                 <th>Start Time</th>
                                 <th>End Time</th>
                                 <th>Type</th>
-                                <th style="width: 60px;" class="text-center">Action</th>
+                                <th style="width: 85px;" class="text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="periodsTableBody">
                             {% for p in periods %}
-                            <tr id="period-row-{{ p.id }}">
+                            <tr id="period-row-{{ p.id }}"
+                                data-id="{{ p.id }}"
+                                data-name="{{ p.name }}"
+                                data-period-number="{{ p.period_number }}"
+                                data-start-time="{{ p.start_time|time:'H:i' }}"
+                                data-end-time="{{ p.end_time|time:'H:i' }}"
+                                data-is-break="{% if p.is_break %}1{% else %}0{% endif %}">
                                 <td class="text-center font-monospace">#{{ p.period_number }}</td>
                                 <td><strong>{{ p.name }}</strong></td>
                                 <td>{{ p.start_time|time:"H:i" }}</td>
@@ -236,9 +255,14 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod({{ p.id }}, '{{ p.name }}')" title="Delete Period">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="startEditPeriod({{ p.id }})" title="Edit Period">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod({{ p.id }}, '{{ p.name }}')" title="Delete Period">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                             {% empty %}
@@ -289,12 +313,108 @@
 {% block extra_js %}
 <script>
     let periodsModifiedCount = 0;
+    let currentEditingId = null;
 
     function prefillSlot(dayCode, periodId) {
         const daySelect = document.querySelector('#id_day_of_week');
         const periodSelect = document.querySelector('#id_period');
         if (daySelect) daySelect.value = dayCode;
         if (periodSelect) periodSelect.value = periodId;
+    }
+
+    function sortPeriodsTable() {
+        const tbody = document.getElementById('periodsTableBody');
+        if (!tbody) return;
+        const rows = Array.from(tbody.querySelectorAll('tr[id^="period-row-"]'));
+        rows.sort((a, b) => {
+            const numA = parseInt(a.dataset.periodNumber || '0', 10);
+            const numB = parseInt(b.dataset.periodNumber || '0', 10);
+            if (numA !== numB) return numA - numB;
+            return (a.dataset.startTime || '').localeCompare(b.dataset.startTime || '');
+        });
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    function startEditPeriod(id) {
+        const row = document.getElementById(`period-row-${id}`);
+        if (!row) return;
+
+        currentEditingId = id;
+
+        // Visual indicator on table rows
+        document.querySelectorAll('#periodsTableBody tr').forEach(r => r.classList.remove('table-warning'));
+        row.classList.add('table-warning');
+
+        // Extract values from row data attributes
+        const name = row.dataset.name || '';
+        const pNum = row.dataset.periodNumber || '1';
+        const startTime = row.dataset.startTime || '';
+        const endTime = row.dataset.endTime || '';
+        const isBreak = row.dataset.isBreak === '1';
+
+        // Set form fields
+        document.getElementById('periodActionInput').value = 'edit_period';
+        document.getElementById('periodIdInput').value = id;
+
+        document.getElementById('id_name').value = name;
+        document.getElementById('id_period_number').value = pNum;
+        document.getElementById('id_start_time').value = startTime;
+        document.getElementById('id_end_time').value = endTime;
+        const breakInput = document.getElementById('id_is_break');
+        if (breakInput) breakInput.checked = isBreak;
+
+        // Switch form UI to Editing Mode
+        const titleEl = document.getElementById('periodFormTitle');
+        titleEl.innerHTML = `<i class="bi bi-pencil-square me-1"></i> Edit Period: <span class="text-dark">${name}</span>`;
+        document.getElementById('periodEditingBadge').style.display = 'inline-block';
+
+        const saveBtn = document.getElementById('btnSavePeriod');
+        saveBtn.className = 'btn btn-warning fw-semibold btn-sm px-3 shadow-sm text-dark';
+        saveBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Update Period';
+
+        document.getElementById('btnCancelEdit').style.display = 'inline-block';
+
+        // Focus on name input for quick editing
+        document.getElementById('id_name').focus();
+    }
+
+    function cancelEditPeriod() {
+        currentEditingId = null;
+
+        // Clear row highlighting
+        document.querySelectorAll('#periodsTableBody tr').forEach(r => r.classList.remove('table-warning'));
+
+        // Reset form hidden fields
+        document.getElementById('periodActionInput').value = 'add_period';
+        document.getElementById('periodIdInput').value = '';
+
+        // Reset form UI to Add Mode
+        const titleEl = document.getElementById('periodFormTitle');
+        titleEl.textContent = 'Add New Period / Time Slot';
+        document.getElementById('periodEditingBadge').style.display = 'none';
+
+        const saveBtn = document.getElementById('btnSavePeriod');
+        saveBtn.className = 'btn btn-primary fw-semibold btn-sm px-3 shadow-sm';
+        saveBtn.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Period';
+
+        document.getElementById('btnCancelEdit').style.display = 'none';
+
+        // Reset inputs
+        document.getElementById('id_name').value = '';
+        document.getElementById('id_start_time').value = '';
+        document.getElementById('id_end_time').value = '';
+        const breakInput = document.getElementById('id_is_break');
+        if (breakInput) breakInput.checked = false;
+
+        // Heuristic: Set next period number based on highest in table
+        const rows = document.querySelectorAll('#periodsTableBody tr[id^="period-row-"]');
+        let maxNum = 0;
+        rows.forEach(r => {
+            const n = parseInt(r.dataset.periodNumber || '0', 10);
+            if (n > maxNum) maxNum = n;
+        });
+        document.getElementById('id_period_number').value = maxNum + 1;
+        document.getElementById('id_name').value = `Period ${maxNum + 1}`;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -304,10 +424,11 @@
                 e.preventDefault();
                 const submitBtn = document.getElementById('btnSavePeriod');
                 const alertBox = document.getElementById('periodAlertBox');
+                const isEditing = (document.getElementById('periodActionInput').value === 'edit_period');
                 const originalBtnHtml = submitBtn.innerHTML;
 
                 submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+                submitBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> ${isEditing ? 'Updating...' : 'Saving...'}`;
 
                 const formData = new FormData(periodForm);
                 formData.set('ajax', '1');
@@ -324,65 +445,126 @@
                     const data = await res.json();
                     if (res.ok && data.success) {
                         periodsModifiedCount++;
-
-                        alertBox.className = 'alert alert-success alert-dismissible fade show py-2 px-3 small';
-                        alertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> <strong>${data.message}</strong> You can add another period below or click <strong>Done</strong>. <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>`;
-                        alertBox.style.display = 'block';
-
-                        // Append row to Existing Periods table
                         const p = data.period;
-                        const tbody = document.getElementById('periodsTableBody');
-                        const emptyRow = document.getElementById('emptyPeriodsRow');
-                        if (emptyRow) emptyRow.remove();
 
-                        const tr = document.createElement('tr');
-                        tr.id = `period-row-${p.id}`;
-                        tr.innerHTML = `
-                            <td class="text-center font-monospace">#${p.period_number}</td>
-                            <td><strong>${p.name}</strong></td>
-                            <td>${p.start_time}</td>
-                            <td>${p.end_time}</td>
-                            <td><span class="badge ${p.is_break ? 'bg-secondary' : 'bg-success'}">${p.type_display}</span></td>
-                            <td class="text-center">
-                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod(${p.id}, '${p.name}')" title="Delete Period">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </td>
-                        `;
-                        tbody.appendChild(tr);
+                        if (isEditing) {
+                            alertBox.className = 'alert alert-success alert-dismissible fade show py-2 px-3 small';
+                            alertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> <strong>${data.message}</strong> <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>`;
+                            alertBox.style.display = 'block';
 
-                        // Advance input fields for the next period
-                        const nameInput = document.getElementById('id_name');
-                        const pNumInput = document.getElementById('id_period_number');
-                        const startInput = document.getElementById('id_start_time');
-                        const endInput = document.getElementById('id_end_time');
-                        const breakInput = document.getElementById('id_is_break');
+                            // Update existing row
+                            const row = document.getElementById(`period-row-${p.id}`);
+                            if (row) {
+                                row.dataset.name = p.name;
+                                row.dataset.periodNumber = p.period_number;
+                                row.dataset.startTime = p.start_time;
+                                row.dataset.endTime = p.end_time;
+                                row.dataset.isBreak = p.is_break ? '1' : '0';
 
-                        if (data.suggested_name) nameInput.value = data.suggested_name;
-                        else nameInput.value = '';
+                                row.innerHTML = `
+                                    <td class="text-center font-monospace">#${p.period_number}</td>
+                                    <td><strong>${p.name}</strong></td>
+                                    <td>${p.start_time}</td>
+                                    <td>${p.end_time}</td>
+                                    <td><span class="badge ${p.is_break ? 'bg-secondary' : 'bg-success'}">${p.type_display}</span></td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="startEditPeriod(${p.id})" title="Edit Period">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod(${p.id}, '${p.name}')" title="Delete Period">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                `;
+                            }
 
-                        if (data.next_period_number) pNumInput.value = data.next_period_number;
-                        if (data.suggested_start_time) startInput.value = data.suggested_start_time;
-                        endInput.value = '';
-                        if (breakInput) breakInput.checked = false;
+                            // Update select dropdown option if present
+                            const slotPeriodSelect = document.getElementById('id_period');
+                            if (slotPeriodSelect) {
+                                const opt = slotPeriodSelect.querySelector(`option[value="${p.id}"]`);
+                                if (opt) {
+                                    opt.textContent = `${p.name} (${p.start_time} - ${p.end_time})`;
+                                }
+                            }
 
-                        // Add new option to schedule entry period select if present
-                        const slotPeriodSelect = document.getElementById('id_period');
-                        if (slotPeriodSelect) {
-                            const opt = document.createElement('option');
-                            opt.value = p.id;
-                            opt.textContent = `${p.name} (${p.start_time} - ${p.end_time})`;
-                            slotPeriodSelect.appendChild(opt);
-                        }
-
-                        if (nameInput.value) {
-                            endInput.focus();
+                            // Reset form to Add mode
+                            cancelEditPeriod();
+                            sortPeriodsTable();
                         } else {
-                            nameInput.focus();
+                            // Add Period mode
+                            alertBox.className = 'alert alert-success alert-dismissible fade show py-2 px-3 small';
+                            alertBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i> <strong>${data.message}</strong> You can add another period below or click <strong>Done</strong>. <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>`;
+                            alertBox.style.display = 'block';
+
+                            // Append row to Existing Periods table
+                            const tbody = document.getElementById('periodsTableBody');
+                            const emptyRow = document.getElementById('emptyPeriodsRow');
+                            if (emptyRow) emptyRow.remove();
+
+                            const tr = document.createElement('tr');
+                            tr.id = `period-row-${p.id}`;
+                            tr.dataset.id = p.id;
+                            tr.dataset.name = p.name;
+                            tr.dataset.periodNumber = p.period_number;
+                            tr.dataset.startTime = p.start_time;
+                            tr.dataset.endTime = p.end_time;
+                            tr.dataset.isBreak = p.is_break ? '1' : '0';
+
+                            tr.innerHTML = `
+                                <td class="text-center font-monospace">#${p.period_number}</td>
+                                <td><strong>${p.name}</strong></td>
+                                <td>${p.start_time}</td>
+                                <td>${p.end_time}</td>
+                                <td><span class="badge ${p.is_break ? 'bg-secondary' : 'bg-success'}">${p.type_display}</span></td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="startEditPeriod(${p.id})" title="Edit Period">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePeriod(${p.id}, '${p.name}')" title="Delete Period">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            `;
+                            tbody.appendChild(tr);
+                            sortPeriodsTable();
+
+                            // Advance input fields for the next period
+                            const nameInput = document.getElementById('id_name');
+                            const pNumInput = document.getElementById('id_period_number');
+                            const startInput = document.getElementById('id_start_time');
+                            const endInput = document.getElementById('id_end_time');
+                            const breakInput = document.getElementById('id_is_break');
+
+                            if (data.suggested_name) nameInput.value = data.suggested_name;
+                            else nameInput.value = '';
+
+                            if (data.next_period_number) pNumInput.value = data.next_period_number;
+                            if (data.suggested_start_time) startInput.value = data.suggested_start_time;
+                            endInput.value = '';
+                            if (breakInput) breakInput.checked = false;
+
+                            // Add new option to schedule entry period select if present
+                            const slotPeriodSelect = document.getElementById('id_period');
+                            if (slotPeriodSelect) {
+                                const opt = document.createElement('option');
+                                opt.value = p.id;
+                                opt.textContent = `${p.name} (${p.start_time} - ${p.end_time})`;
+                                slotPeriodSelect.appendChild(opt);
+                            }
+
+                            if (nameInput.value) {
+                                endInput.focus();
+                            } else {
+                                nameInput.focus();
+                            }
                         }
                     } else {
                         alertBox.className = 'alert alert-danger alert-dismissible fade show py-2 px-3 small';
-                        let errStr = data.error || 'Failed to save period. Please verify your inputs.';
+                        let errStr = data.error || 'Failed to process period. Please verify your inputs.';
                         if (data.errors) {
                             errStr = Object.entries(data.errors).map(([f, msgs]) => `${f.replace('_', ' ')}: ${msgs.join(', ')}`).join('<br>');
                         }
@@ -395,7 +577,12 @@
                     alertBox.style.display = 'block';
                 } finally {
                     submitBtn.disabled = false;
-                    submitBtn.innerHTML = originalBtnHtml;
+                    const stillEditing = (document.getElementById('periodActionInput').value === 'edit_period');
+                    if (stillEditing) {
+                        submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Update Period';
+                    } else {
+                        submitBtn.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Period';
+                    }
                 }
             });
         }
@@ -413,6 +600,10 @@
     async function deletePeriod(periodId, periodName) {
         if (!confirm(`Are you sure you want to delete '${periodName}'?`)) {
             return;
+        }
+
+        if (currentEditingId === periodId) {
+            cancelEditPeriod();
         }
 
         const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
@@ -433,6 +624,18 @@
                 periodsModifiedCount++;
                 const row = document.getElementById(`period-row-${periodId}`);
                 if (row) row.remove();
+
+                const slotPeriodSelect = document.getElementById('id_period');
+                if (slotPeriodSelect) {
+                    const opt = slotPeriodSelect.querySelector(`option[value="${periodId}"]`);
+                    if (opt) opt.remove();
+                }
+
+                const remainingRows = document.querySelectorAll('#periodsTableBody tr[id^="period-row-"]');
+                if (remainingRows.length === 0) {
+                    const tbody = document.getElementById('periodsTableBody');
+                    tbody.innerHTML = '<tr id="emptyPeriodsRow"><td colspan="6" class="text-center py-3 text-muted">No periods created yet.</td></tr>';
+                }
             } else {
                 alert(data.error || 'Could not delete period');
             }
