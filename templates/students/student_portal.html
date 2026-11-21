@@ -3,6 +3,30 @@
 {% block title %}Student Portal - {{ student.full_name }}{% endblock %}
 
 {% block content %}
+{% if is_preview %}
+<div class="alert alert-info border-0 shadow-sm rounded-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="bg-info text-white rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+            <i class="bi bi-eye-fill fs-5"></i>
+        </div>
+        <div>
+            <strong class="d-block text-dark">Administrator Preview Mode</strong>
+            <small class="text-muted">You are currently previewing how the self-service portal looks to students and parents.</small>
+        </div>
+    </div>
+    <form method="get" class="d-flex align-items-center gap-2 m-0">
+        <label for="studentSelect" class="small fw-bold text-dark text-nowrap m-0">Preview Student:</label>
+        <select name="student_id" id="studentSelect" class="form-select form-select-sm bg-white" onchange="this.form.submit()">
+            {% for st in all_students %}
+            <option value="{{ st.id }}" {% if st.id == student.id %}selected{% endif %}>
+                {{ st.full_name }} ({{ st.admission_number }})
+            </option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+{% endif %}
+
 <!-- Student Welcome Banner -->
 <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
@@ -87,55 +111,79 @@
     <div class="card-body tab-content p-4">
         <!-- Tab 1: Examination Results -->
         <div class="tab-pane fade show active" id="tabResults">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Examination</th>
-                            <th>Subject</th>
-                            <th>Full Marks</th>
-                            <th>Marks Obtained</th>
-                            <th>Grade</th>
-                            <th>Status</th>
-                            <th class="text-end pe-3">Official Marksheet</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for m in marks %}
-                        <tr>
-                            <td class="fw-semibold text-dark">{{ m.exam_subject.exam.name }}</td>
-                            <td>{{ m.exam_subject.subject.name }}</td>
-                            <td>{{ m.exam_subject.full_marks }}</td>
-                            <td><strong>{{ m.marks_obtained }}</strong></td>
-                            <td><span class="badge bg-primary">{{ m.get_grade }}</span></td>
-                            <td>
-                                {% if m.is_passed %}
-                                <span class="badge bg-success">Passed</span>
-                                {% else %}
-                                <span class="badge bg-danger">Failed</span>
-                                {% endif %}
-                            </td>
-                            <td class="text-end pe-3">
-                                <div class="btn-group btn-group-sm">
-                                    <a href="{% url 'report_card' student.id m.exam_subject.exam.id %}" class="btn btn-outline-secondary" target="_blank">
-                                        <i class="bi bi-eye"></i> View
-                                    </a>
-                                    <a href="{% url 'report_card_pdf' student.id m.exam_subject.exam.id %}" class="btn btn-outline-primary" target="_blank">
-                                        <i class="bi bi-file-earmark-pdf"></i> PDF
-                                    </a>
-                                </div>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">
-                                No examination results recorded yet.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            {% for grp in exams_data %}
+            <div class="card border rounded-4 shadow-sm mb-4 overflow-hidden">
+                <div class="card-header bg-light py-3 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                    <div>
+                        <h6 class="fw-bold text-dark m-0">{{ grp.exam.name }}</h6>
+                        <small class="text-muted">
+                            Academic Session: <strong>{{ grp.exam.session.name }}</strong>
+                            &bull; Total: <strong>{{ grp.total_obtained }} / {{ grp.total_full }}</strong>
+                            &bull; Score: <strong>{{ grp.percentage }}%</strong>
+                            &bull; Status:
+                            {% if grp.all_passed %}
+                            <span class="badge bg-success ms-1">Passed</span>
+                            {% else %}
+                            <span class="badge bg-danger ms-1">Needs Improvement</span>
+                            {% endif %}
+                        </small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'report_card' student.id grp.exam.id %}" class="btn btn-sm btn-outline-secondary fw-semibold" target="_blank">
+                            <i class="bi bi-eye me-1"></i> View Marksheet
+                        </a>
+                        <a href="{% url 'report_card_pdf' student.id grp.exam.id %}" class="btn btn-sm btn-primary fw-semibold" target="_blank">
+                            <i class="bi bi-file-earmark-pdf-fill me-1"></i> Download PDF
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-uppercase">
+                                <tr>
+                                    <th class="ps-4">Subject</th>
+                                    <th>Full Marks</th>
+                                    <th>Marks Obtained</th>
+                                    <th>Letter Grade</th>
+                                    <th>Grade Point</th>
+                                    <th class="text-end pe-4">Subject Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in grp.marks %}
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-dark">{{ m.exam_subject.subject.name }}</td>
+                                    <td>{{ m.exam_subject.full_marks }}</td>
+                                    <td>
+                                        {% if m.is_absent %}
+                                        <span class="text-danger fw-bold">Absent</span>
+                                        {% else %}
+                                        <strong>{{ m.marks_obtained }}</strong>
+                                        {% endif %}
+                                    </td>
+                                    <td><span class="badge bg-primary">{{ m.get_grade }}</span></td>
+                                    <td><small class="text-muted">{{ m.get_grade_point }}</small></td>
+                                    <td class="text-end pe-4">
+                                        {% if m.is_passed %}
+                                        <span class="badge bg-success-subtle text-success">Pass</span>
+                                        {% else %}
+                                        <span class="badge bg-danger-subtle text-danger">Fail</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
+            {% empty %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-award fs-1 d-block mb-2 text-secondary"></i>
+                <p class="m-0">No examination results recorded for this student yet.</p>
+            </div>
+            {% endfor %}
         </div>
 
         <!-- Tab 2: Attendance Log -->

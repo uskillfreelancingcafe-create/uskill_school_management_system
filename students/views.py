@@ -113,14 +113,19 @@ def student_detail(request, student_id):
 @login_required
 def student_portal(request):
     student = None
+    is_preview = False
+    all_students = []
+
     if hasattr(request.user, 'student_profile') and request.user.student_profile:
         student = request.user.student_profile
     elif request.user.is_school_admin or request.user.is_teacher:
+        is_preview = True
+        all_students = Student.objects.all().order_by('first_name', 'last_name')
         student_id = request.GET.get('student_id')
         if student_id:
             student = get_object_or_404(Student, id=student_id)
         else:
-            student = Student.objects.first()
+            student = all_students.first()
 
     if not student:
         messages.warning(request, "No student profile is linked to this account.")
@@ -134,7 +139,32 @@ def student_portal(request):
     total_paid = sum(inv.total_paid for inv in invoices)
     total_due = total_invoiced - total_paid
 
-    marks = StudentMark.objects.filter(student=student).select_related('exam_subject__exam', 'exam_subject__subject')
+    marks = StudentMark.objects.filter(student=student).select_related(
+        'exam_subject__exam', 'exam_subject__subject'
+    ).order_by('exam_subject__exam__start_date', 'exam_subject__subject__name')
+
+    # Group marks by Examination so report cards and actions belong to the Exam as a whole
+    exam_groups = {}
+    for m in marks:
+        exam = m.exam_subject.exam
+        if exam not in exam_groups:
+            exam_groups[exam] = []
+        exam_groups[exam].append(m)
+
+    exams_data = []
+    for exam, exam_marks in exam_groups.items():
+        total_obt = sum(m.marks_obtained for m in exam_marks if not m.is_absent)
+        total_max = sum(m.exam_subject.full_marks for m in exam_marks)
+        pct = round((float(total_obt) / float(total_max) * 100), 2) if total_max > 0 else 0.0
+        all_pass = all(m.is_passed for m in exam_marks)
+        exams_data.append({
+            'exam': exam,
+            'marks': exam_marks,
+            'total_obtained': total_obt,
+            'total_full': total_max,
+            'percentage': pct,
+            'all_passed': all_pass,
+        })
 
     all_attendance = student.attendance_records.all()
     total_att = all_attendance.count()
@@ -144,6 +174,8 @@ def student_portal(request):
 
     context = {
         'student': student,
+        'is_preview': is_preview,
+        'all_students': all_students,
         'enrollments': enrollments,
         'current_enrollment': current_enrollment,
         'invoices': invoices,
@@ -151,6 +183,7 @@ def student_portal(request):
         'total_paid': total_paid,
         'total_due': total_due,
         'marks': marks,
+        'exams_data': exams_data,
         'attendance_rate': attendance_rate,
         'attendance_records': attendance_records,
     }

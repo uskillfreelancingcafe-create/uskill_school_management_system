@@ -137,6 +137,14 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'students/student_portal.html')
         self.assertContains(res, "Leo Tolstoy")
+        self.assertNotContains(res, "Administrator Preview Mode")
+
+    def test_student_portal_preview_mode_for_admin(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('student_portal'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Administrator Preview Mode")
+        self.assertContains(res, "Leo Tolstoy")
 
     def test_export_students_csv(self):
         res = self.client.get(reverse('export_students_csv'))
