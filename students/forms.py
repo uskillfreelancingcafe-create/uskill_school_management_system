@@ -52,6 +52,13 @@ class StudentAdmissionForm(forms.ModelForm):
         current_session = AcademicSession.objects.filter(is_current=True).first()
         if current_session:
             self.fields['session'].initial = current_session
+            classes = ClassLevel.objects.all()
+            self.fields['class_level'].choices = [
+                ('', 'Select Class / Grade')
+            ] + [
+                (cl.id, f"{cl.name} ({StudentEnrollment.objects.filter(session=current_session, class_level=cl).count()} enrolled)")
+                for cl in classes
+            ]
 
     def clean(self):
         cleaned_data = super().clean()

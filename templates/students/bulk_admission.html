@@ -116,7 +116,7 @@
                             <label class="form-label small fw-semibold text-dark">Class / Grade *</label>
                             <select name="class_level" id="classSelect" class="form-select" required>
                                 {% for cl in classes %}
-                                <option value="{{ cl.id }}">{{ cl.name }}</option>
+                                <option value="{{ cl.id }}">{{ cl.name }} ({{ cl.student_count }} enrolled)</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -129,6 +129,45 @@
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold text-dark">Starting Roll Number</label>
                             <input type="number" id="startRollInput" class="form-control" value="1" min="1">
+                        </div>
+                    </div>
+
+                    <!-- Live Enrollment Status & Inspection Card -->
+                    <div id="enrollmentStatusCard" class="alert alert-info border-0 shadow-sm p-3 mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <i class="bi bi-info-circle-fill text-primary fs-5 me-2"></i>
+                            <span id="enrollmentStatusText" class="fw-semibold text-dark">Checking current enrollment for selected class...</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary px-3 py-2 fs-6 rounded-pill" id="enrolledBadge">0 Enrolled</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btnToggleExisting" data-bs-toggle="collapse" data-bs-target="#existingStudentsCollapse" style="display: none;">
+                                <i class="bi bi-people me-1"></i> View Enrolled Students (<span id="existingCountSpan">0</span>)
+                            </button>
+                        </div>
+                    </div>
+                    <div class="collapse mb-2" id="existingStudentsCollapse">
+                        <div class="card card-body p-3 border bg-white rounded-3 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h6 class="fw-bold m-0 text-dark">
+                                    <i class="bi bi-person-lines-fill me-2 text-primary"></i>Currently Enrolled Students in this Section
+                                </h6>
+                                <small class="text-muted">Review enrolled students before adding new admissions</small>
+                            </div>
+                            <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                                <table class="table table-sm table-bordered table-hover align-middle m-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 70px;" class="text-center">Roll</th>
+                                            <th style="width: 170px;">Admission No</th>
+                                            <th>Student Name</th>
+                                            <th>Gender</th>
+                                            <th>Parent / Guardian</th>
+                                            <th>Contact Phone</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="existingStudentsTableBody"></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
 
@@ -431,18 +470,90 @@
             sections.forEach(s => {
                 const opt = document.createElement('option');
                 opt.value = s.id;
-                opt.textContent = 'Section ' + s.name;
+                opt.textContent = `Section ${s.name} (${s.count || 0} enrolled)`;
                 sSelect.appendChild(opt);
             });
         }
     }
 
+    const enrollmentStatusText = document.getElementById('enrollmentStatusText');
+    const enrolledBadge = document.getElementById('enrolledBadge');
+    const btnToggleExisting = document.getElementById('btnToggleExisting');
+    const existingCountSpan = document.getElementById('existingCountSpan');
+    const existingStudentsTableBody = document.getElementById('existingStudentsTableBody');
+
+    function fetchEnrollmentStatus(syncRows = true) {
+        const sessionId = sessionSelect ? sessionSelect.value : '';
+        const classId = classSelect ? classSelect.value : '';
+        const sectionId = sectionSelect ? sectionSelect.value : '';
+        if (!classId) return;
+
+        fetch(`/students/api/class-enrollment-status/?session=${sessionId}&class_level=${classId}&section=${sectionId}`)
+            .then(res => res.json())
+            .then(data => {
+                const count = data.count || 0;
+                enrolledBadge.textContent = `${count} Enrolled`;
+                existingCountSpan.textContent = count;
+
+                if (count > 0) {
+                    enrollmentStatusText.innerHTML = `<strong>${data.class_name} - ${data.section_name}</strong> currently has <strong>${count} student${count === 1 ? '' : 's'} enrolled</strong> (Highest Roll: <strong>${data.highest_roll}</strong>). New admissions will automatically begin at Roll <strong>${data.next_roll}</strong> and <code>${data.admission_number}</code>.`;
+                    btnToggleExisting.style.display = 'inline-block';
+
+                    // Populate table
+                    existingStudentsTableBody.innerHTML = '';
+                    (data.students || []).forEach(st => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td class="text-center fw-bold"><span class="badge bg-light text-dark border">Roll ${st.roll_number}</span></td>
+                            <td><code class="text-primary">${st.admission_number}</code></td>
+                            <td class="fw-semibold text-dark">${st.name}</td>
+                            <td>${st.gender}</td>
+                            <td>${st.parent_name}</td>
+                            <td>${st.parent_phone}</td>
+                        `;
+                        existingStudentsTableBody.appendChild(tr);
+                    });
+                } else {
+                    enrollmentStatusText.innerHTML = `<strong>${data.class_name || 'Selected Class'} - ${data.section_name || 'Section'}</strong> has <strong>0 students enrolled</strong>. New admissions will start at Roll <strong>1</strong> and <code>${data.admission_number}</code>.`;
+                    btnToggleExisting.style.display = 'none';
+                    existingStudentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No students currently enrolled in this section.</td></tr>';
+                }
+
+                if (syncRows) {
+                    startRollInput.value = data.next_roll || 1;
+                    admPrefixInput.value = data.prefix;
+
+                    const match = data.admission_number ? data.admission_number.match(new RegExp('^' + data.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)')) : null;
+                    const startSeq = match ? parseInt(match[1]) : 1;
+
+                    const rollInputs = tableBody.querySelectorAll('input[name="roll_number"]');
+                    rollInputs.forEach((inp, idx) => {
+                        inp.value = (data.next_roll || 1) + idx;
+                    });
+
+                    const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
+                    admInputs.forEach((inp, idx) => {
+                        const num = (startSeq + idx).toString().padStart(3, '0');
+                        inp.value = `${data.prefix}${num}`;
+                    });
+                }
+            })
+            .catch(err => console.error(err));
+    }
+
     classSelect.addEventListener('change', () => {
         populateSections(classSelect, sectionSelect);
-        updateAdmissionPrefix(true);
+        updateAdmissionPrefix(false);
+        fetchEnrollmentStatus(true);
+    });
+    sectionSelect.addEventListener('change', () => {
+        fetchEnrollmentStatus(true);
     });
     if (sessionSelect) {
-        sessionSelect.addEventListener('change', () => updateAdmissionPrefix(true));
+        sessionSelect.addEventListener('change', () => {
+            updateAdmissionPrefix(false);
+            fetchEnrollmentStatus(true);
+        });
     }
     populateSections(classSelect, sectionSelect);
     updateAdmissionPrefix(false);
@@ -610,7 +721,7 @@
 
     // Auto-generate admission numbers
     document.getElementById('btnAutoAdm').addEventListener('click', () => {
-        refreshAdmissionNumbers();
+        fetchEnrollmentStatus(true);
     });
 
     // Clear empty rows
@@ -631,7 +742,7 @@
         createRow();
         createRow();
         createRow();
-        refreshAdmissionNumbers();
+        fetchEnrollmentStatus(true);
     });
 </script>
 {% endblock %}

@@ -56,6 +56,9 @@ def student_list(request):
     classes = ClassLevel.objects.all()
     for cl in classes:
         cl.is_selected = (cl.id == selected_class_id)
+        cl.student_count = cl.enrolled_students.filter(session=selected_session).count() if selected_session else cl.enrolled_students.count()
+
+    total_students_count = StudentEnrollment.objects.filter(session=selected_session).count() if selected_session else StudentEnrollment.objects.count()
 
     context = {
         'enrollments': enrollments,
@@ -65,6 +68,7 @@ def student_list(request):
         'current_session': current_session,
         'query': query,
         'class_filter': class_filter,
+        'total_students_count': total_students_count,
     }
     return render(request, 'students/student_list.html', context)
 
@@ -537,10 +541,12 @@ def download_admission_template_csv(request):
 @login_required
 def api_next_admission_number(request):
     """
-    API endpoint returning next auto-incremented admission number like ADM-Year-Gradename-001.
+    API endpoint returning next auto-incremented admission number like ADM-Year-Gradename-001,
+    as well as class/section enrollment statistics and existing students count.
     Query parameters:
       session: int (AcademicSession id)
       class_level: int (ClassLevel id)
+      section: int (Section id, optional)
       class_name: str (optional)
       year: int/str (optional)
     """
@@ -549,6 +555,7 @@ def api_next_admission_number(request):
 
     session_id = request.GET.get('session')
     class_id = request.GET.get('class_level')
+    section_id = request.GET.get('section')
     class_name = request.GET.get('class_name')
     year = request.GET.get('year')
 
@@ -557,6 +564,7 @@ def api_next_admission_number(request):
         session = AcademicSession.objects.filter(is_current=True).first()
 
     class_level = ClassLevel.objects.filter(id=class_id).first() if class_id and class_id.isdigit() else None
+    section = Section.objects.filter(id=section_id).first() if section_id and section_id.isdigit() else None
 
     adm_no = generate_next_admission_number(
         class_level=class_level,
@@ -585,11 +593,43 @@ def api_next_admission_number(request):
 
     prefix = f"ADM-{y}-{clean_grade}-"
 
+    # Query enrollments for count and roll sequencing
+    enrollments_qs = StudentEnrollment.objects.filter(student__is_active=True).select_related('student', 'section', 'class_level')
+    if session:
+        enrollments_qs = enrollments_qs.filter(session=session)
+    if class_level:
+        enrollments_qs = enrollments_qs.filter(class_level=class_level)
+    if section:
+        enrollments_qs = enrollments_qs.filter(section=section)
+
+    count = enrollments_qs.count()
+    rolls = list(enrollments_qs.values_list('roll_number', flat=True))
+    highest_roll = max(rolls) if rolls else 0
+    next_roll = highest_roll + 1
+
+    existing_students = []
+    for enr in enrollments_qs.order_by('roll_number')[:50]:
+        existing_students.append({
+            'roll_number': enr.roll_number,
+            'admission_number': enr.student.admission_number,
+            'name': enr.student.full_name,
+            'section': enr.section.name if enr.section else '',
+            'gender': enr.student.get_gender_display(),
+            'parent_name': enr.student.parent_name,
+            'parent_phone': enr.student.parent_phone,
+        })
+
     return JsonResponse({
         'admission_number': adm_no,
         'prefix': prefix,
         'year': y,
         'grade': clean_grade,
+        'class_name': class_level.name if class_level else '',
+        'section_name': section.name if section else '',
+        'count': count,
+        'highest_roll': highest_roll,
+        'next_roll': next_roll,
+        'students': existing_students,
     })
 
 
@@ -609,7 +649,17 @@ def bulk_student_admission(request):
 
     class_sections_map = {}
     for cl in classes:
-        class_sections_map[cl.id] = [{'id': s.id, 'name': s.name} for s in cl.sections.all()]
+        cl.student_count = cl.enrolled_students.filter(session=current_session).count()
+        class_sections_map[cl.id] = []
+        for s in cl.sections.all():
+            sec_count = StudentEnrollment.objects.filter(
+                session=current_session, class_level=cl, section=s
+            ).count()
+            class_sections_map[cl.id].append({
+                'id': s.id,
+                'name': s.name,
+                'count': sec_count,
+            })
 
     if request.method == 'POST':
         action = request.POST.get('action', 'grid_admission')

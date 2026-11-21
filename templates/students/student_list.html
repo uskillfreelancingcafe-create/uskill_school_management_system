@@ -27,6 +27,18 @@
     </div>
 </div>
 
+<!-- Quick Class Enrollment Counter Badges -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{% url 'student_list' %}{% if selected_session %}?session={{ selected_session.id }}{% endif %}" class="btn btn-sm {% if not class_filter %}btn-dark{% else %}btn-outline-secondary{% endif %} rounded-pill px-3 fw-semibold">
+        All Classes ({{ total_students_count }})
+    </a>
+    {% for cl in classes %}
+    <a href="{% url 'student_list' %}?class_level={{ cl.id }}{% if selected_session %}&session={{ selected_session.id }}{% endif %}" class="btn btn-sm {% if cl.is_selected %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill px-3 fw-semibold">
+        {{ cl.name }} <span class="badge {% if cl.student_count > 0 %}bg-info text-dark{% else %}bg-secondary-subtle text-secondary{% endif %} ms-1">{{ cl.student_count }}</span>
+    </a>
+    {% endfor %}
+</div>
+
 <!-- Search & Filters -->
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-3">

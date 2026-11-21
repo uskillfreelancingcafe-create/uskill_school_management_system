@@ -7,6 +7,7 @@ urlpatterns = [
     path('bulk-admission/', views.bulk_student_admission, name='bulk_student_admission'),
     path('bulk-admission/template/', views.download_admission_template_csv, name='download_admission_template_csv'),
     path('api/next-admission-number/', views.api_next_admission_number, name='api_next_admission_number'),
+    path('api/class-enrollment-status/', views.api_next_admission_number, name='api_class_enrollment_status'),
     path('export/csv/', views.export_students_csv, name='export_students_csv'),
     path('portal/', views.student_portal, name='student_portal'),
     path('id-cards/', views.bulk_id_cards_view, name='bulk_id_cards_view'),

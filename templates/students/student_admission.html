@@ -23,11 +23,43 @@
             {% csrf_token %}
 
             <h5 class="fw-bold text-primary mb-3"><i class="bi bi-building me-2"></i>Class & Academic Enrollment</h5>
-            <div class="row g-3 mb-4 p-3 bg-light rounded-3 border">
+            <div class="row g-3 mb-3 p-3 bg-light rounded-3 border">
                 <div class="col-md-3">{{ form.session|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.class_level|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.section|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.roll_number|as_crispy_field }}</div>
+            </div>
+
+            <!-- Live Enrollment Status Banner -->
+            <div id="enrollmentStatusBanner" class="alert alert-info border-0 shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 mb-4 d-none">
+                <div>
+                    <i class="bi bi-info-circle-fill text-primary fs-5 me-2"></i>
+                    <span id="enrollmentStatusText" class="fw-semibold text-dark"></span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btnViewEnrolledSingle" data-bs-toggle="collapse" data-bs-target="#existingStudentsSingleCollapse" style="display: none;">
+                    <i class="bi bi-people me-1"></i> View Enrolled Students (<span id="existingCountSingleSpan">0</span>)
+                </button>
+            </div>
+            <div class="collapse mb-4" id="existingStudentsSingleCollapse">
+                <div class="card card-body p-3 border bg-white rounded-3 shadow-sm">
+                    <h6 class="fw-bold mb-2 text-dark">
+                        <i class="bi bi-person-lines-fill me-2 text-primary"></i>Currently Enrolled Students in this Section
+                    </h6>
+                    <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered table-hover align-middle m-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 70px;" class="text-center">Roll</th>
+                                    <th style="width: 170px;">Admission No</th>
+                                    <th>Student Name</th>
+                                    <th>Gender</th>
+                                    <th>Parent / Guardian</th>
+                                </tr>
+                            </thead>
+                            <tbody id="existingStudentsSingleTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <h5 class="fw-bold text-primary mb-3"><i class="bi bi-person-fill me-2"></i>Student Bio Information</h5>
@@ -67,21 +99,65 @@
     document.addEventListener('DOMContentLoaded', () => {
         const sessionSelect = document.querySelector('select[name="session"]');
         const classSelect = document.querySelector('select[name="class_level"]');
+        const sectionSelect = document.querySelector('select[name="section"]');
         const admInput = document.getElementById('id_admission_number');
+        const rollInput = document.querySelector('input[name="roll_number"]');
 
-        function fetchNextAdmission() {
+        const banner = document.getElementById('enrollmentStatusBanner');
+        const statusText = document.getElementById('enrollmentStatusText');
+        const btnView = document.getElementById('btnViewEnrolledSingle');
+        const countSpan = document.getElementById('existingCountSingleSpan');
+        const tbody = document.getElementById('existingStudentsSingleTbody');
+
+        function fetchClassEnrollment() {
             const sessionId = sessionSelect ? sessionSelect.value : '';
             const classId = classSelect ? classSelect.value : '';
+            const sectionId = sectionSelect ? sectionSelect.value : '';
             if (!classId) return;
 
-            fetch(`/students/api/next-admission-number/?session=${sessionId}&class_level=${classId}`)
+            fetch(`/students/api/class-enrollment-status/?session=${sessionId}&class_level=${classId}&section=${sectionId}`)
                 .then(res => res.json())
                 .then(data => {
-                    if (data.admission_number) {
+                    if (banner) {
+                        banner.classList.remove('d-none');
+                        const count = data.count || 0;
+                        countSpan.textContent = count;
+
+                        if (count > 0) {
+                            statusText.innerHTML = `<strong>${data.class_name} - ${data.section_name || 'Section'}</strong> currently has <strong>${count} student${count === 1 ? '' : 's'} enrolled</strong> (Highest Roll: <strong>${data.highest_roll}</strong>). Recommended Next Roll: <strong>${data.next_roll}</strong>.`;
+                            btnView.style.display = 'inline-block';
+
+                            tbody.innerHTML = '';
+                            (data.students || []).forEach(st => {
+                                const tr = document.createElement('tr');
+                                tr.innerHTML = `
+                                    <td class="text-center fw-bold"><span class="badge bg-light text-dark border">Roll ${st.roll_number}</span></td>
+                                    <td><code class="text-primary">${st.admission_number}</code></td>
+                                    <td class="fw-semibold text-dark">${st.name}</td>
+                                    <td>${st.gender}</td>
+                                    <td>${st.parent_name}</td>
+                                `;
+                                tbody.appendChild(tr);
+                            });
+                        } else {
+                            statusText.innerHTML = `<strong>${data.class_name || 'Selected Class'} - ${data.section_name || 'Section'}</strong> has <strong>0 students enrolled</strong> yet. Next Roll: <strong>1</strong>.`;
+                            btnView.style.display = 'none';
+                            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No students currently enrolled in this section.</td></tr>';
+                        }
+                    }
+
+                    if (data.admission_number && admInput) {
                         admInput.setAttribute('placeholder', data.admission_number);
                         if (!admInput.value || admInput.dataset.autoFilled === "true") {
                             admInput.value = data.admission_number;
                             admInput.dataset.autoFilled = "true";
+                        }
+                    }
+
+                    if (rollInput && data.next_roll) {
+                        if (!rollInput.value || rollInput.dataset.autoFilled === "true") {
+                            rollInput.value = data.next_roll;
+                            rollInput.dataset.autoFilled = "true";
                         }
                     }
                 })
@@ -89,19 +165,27 @@
         }
 
         if (classSelect) {
-            classSelect.addEventListener('change', fetchNextAdmission);
+            classSelect.addEventListener('change', fetchClassEnrollment);
+        }
+        if (sectionSelect) {
+            sectionSelect.addEventListener('change', fetchClassEnrollment);
         }
         if (sessionSelect) {
-            sessionSelect.addEventListener('change', fetchNextAdmission);
+            sessionSelect.addEventListener('change', fetchClassEnrollment);
         }
         if (admInput) {
             admInput.addEventListener('input', () => {
                 admInput.dataset.autoFilled = "false";
             });
-            if (!admInput.value) {
-                fetchNextAdmission();
-            }
         }
+        if (rollInput) {
+            rollInput.addEventListener('input', () => {
+                rollInput.dataset.autoFilled = "false";
+            });
+        }
+
+        // Run on initial load
+        fetchClassEnrollment();
     });
 </script>
 {% endblock %}

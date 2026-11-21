@@ -471,3 +471,52 @@ class StudentViewsTests(TestCase):
         self.assertTrue(s2.admission_number.startswith('ADM-2026-Grade8-'))
         self.assertNotEqual(s1.admission_number, s2.admission_number)
 
+    def test_api_class_enrollment_status_counting(self):
+        self.client.force_login(self.admin)
+        # self.student is in Grade 8, Section B, Roll 5
+        url = reverse('api_class_enrollment_status') + f"?session={self.session.id}&class_level={self.class_level.id}&section={self.section.id}"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['highest_roll'], 5)
+        self.assertEqual(data['next_roll'], 6)
+        self.assertEqual(len(data['students']), 1)
+        self.assertEqual(data['students'][0]['roll_number'], 5)
+        self.assertEqual(data['students'][0]['name'], "Leo Tolstoy")
+
+        # Now add a second student with Roll 6 to Grade 8
+        s2 = Student.objects.create(
+            admission_number="ADM-8002",
+            first_name="Fyodor",
+            last_name="Dostoevsky",
+            gender="M",
+            date_of_birth=date(2012, 11, 11),
+            parent_name="Mikhail",
+            parent_phone="555-1821",
+            address="Moscow"
+        )
+        StudentEnrollment.objects.create(
+            student=s2,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=6
+        )
+
+        res2 = self.client.get(url)
+        self.assertEqual(res2.status_code, 200)
+        data2 = res2.json()
+        self.assertEqual(data2['count'], 2)
+        self.assertEqual(data2['highest_roll'], 6)
+        self.assertEqual(data2['next_roll'], 7)
+        self.assertEqual(len(data2['students']), 2)
+
+    def test_student_list_displays_class_counts(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('student_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Grade 8")
+        self.assertIn('total_students_count', res.context)
+        self.assertEqual(res.context['total_students_count'], 1)
+
