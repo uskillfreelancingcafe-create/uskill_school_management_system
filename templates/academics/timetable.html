@@ -1,0 +1,278 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Class Timetable & Schedule - {{ school.school_name }}{% endblock %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, .navbar, .sidebar, .btn, .no-print, footer, form, .modal {
+            display: none !important;
+        }
+        body {
+            background-color: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .container, .container-fluid {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+        .card {
+            border: 1px solid #ddd !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 no-print">
+    <div>
+        <a href="{% url 'class_list' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Classes & Sections
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">Class Timetable & Weekly Schedule</h4>
+        <p class="text-muted small m-0">Manage periods, class routines, and conflict-free teacher assignments</p>
+    </div>
+    <div class="d-flex gap-2">
+        {% if selected_class and selected_section %}
+        <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
+            <i class="bi bi-printer me-1"></i> Print Timetable
+        </button>
+        {% endif %}
+        {% if user.is_teacher %}
+        <a href="{% url 'teacher_timetable' %}" class="btn btn-outline-primary fw-semibold">
+            <i class="bi bi-calendar3 me-1"></i> My Teaching Schedule
+        </a>
+        {% endif %}
+        {% if user.is_school_admin %}
+        <button type="button" class="btn btn-outline-secondary fw-semibold" data-bs-toggle="modal" data-bs-target="#periodsModal">
+            <i class="bi bi-clock-history me-1"></i> Manage Periods
+        </button>
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#addEntryModal">
+            <i class="bi bi-plus-circle me-1"></i> Schedule Class
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Class & Section Filter Form -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4 no-print">
+    <div class="card-body p-4">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                {{ filter_form.session|as_crispy_field }}
+            </div>
+            <div class="col-md-3">
+                {{ filter_form.class_level|as_crispy_field }}
+            </div>
+            <div class="col-md-3">
+                {{ filter_form.section|as_crispy_field }}
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                    <i class="bi bi-calendar2-range me-1"></i> View Routine
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if filter_form.is_bound and filter_form.is_valid %}
+<!-- Weekly Routine Matrix Table -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold text-dark m-0">Weekly Routine: {{ selected_class.name }} - Section {{ selected_section.name }}</h5>
+            <small class="text-muted">Academic Session: <strong>{{ selected_session.name }}</strong></small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+            <i class="bi bi-clock me-1"></i> {{ periods|length }} Periods Configured
+        </span>
+    </div>
+
+    <div class="card-body p-4">
+        {% if periods %}
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle text-center mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3 text-start" style="width: 120px;">Day \ Period</th>
+                        {% for p in periods %}
+                        <th class="{% if p.is_break %}bg-light text-muted{% endif %}" style="min-width: 150px;">
+                            <span class="fw-bold d-block">{{ p.name }}</span>
+                            <small class="text-muted fw-normal">{{ p.start_time|time:"H:i" }} - {{ p.end_time|time:"H:i" }}</small>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in matrix %}
+                    <tr>
+                        <td class="ps-3 text-start fw-bold bg-light text-dark">
+                            {{ row.day_name }}
+                        </td>
+                        {% for slot in row.slots %}
+                        <td class="p-2 {% if slot.period.is_break %}bg-light{% endif %}">
+                            {% if slot.period.is_break %}
+                            <div class="py-2 text-muted small fst-italic">
+                                <i class="bi bi-cup-hot me-1"></i> {{ slot.period.name }}
+                            </div>
+                            {% elif slot.entry %}
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-start position-relative">
+                                {% if user.is_school_admin %}
+                                <a href="{% url 'delete_timetable_entry' slot.entry.id %}"
+                                    class="position-absolute top-0 end-0 p-1 text-danger text-decoration-none no-print"
+                                    title="Remove Slot" onclick="return confirm('Remove this timetable slot?');">
+                                    <i class="bi bi-x-circle-fill"></i>
+                                </a>
+                                {% endif %}
+                                <strong class="text-primary d-block pe-3">{{ slot.entry.subject.name }}</strong>
+                                <small class="text-dark d-block">
+                                    <i class="bi bi-person me-1"></i>{{ slot.entry.teacher.get_full_name|default:slot.entry.teacher.username|default:"Unassigned" }}
+                                </small>
+                                {% if slot.entry.room %}
+                                <span class="badge bg-light text-secondary border mt-1">
+                                    <i class="bi bi-geo-alt me-1"></i>{{ slot.entry.room }}
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            {% if user.is_school_admin %}
+                            <button type="button" class="btn btn-sm btn-outline-light text-muted border-dashed w-100 py-2 no-print"
+                                data-bs-toggle="modal" data-bs-target="#addEntryModal"
+                                onclick="prefillSlot('{{ row.day_code }}', '{{ slot.period.id }}')">
+                                <i class="bi bi-plus"></i> <small>Add</small>
+                            </button>
+                            {% else %}
+                            <span class="text-muted small">-</span>
+                            {% endif %}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-clock-history fs-1 d-block mb-2 text-secondary"></i>
+            <p class="m-0">No time periods created yet. Click "Manage Periods" to set up your school bell schedule.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Modal 1: Manage Periods -->
+<div class="modal fade" id="periodsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">School Bell Periods & Time Slots</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body py-4">
+                <!-- Add New Period Form -->
+                <form method="post" class="p-3 bg-light rounded-3 mb-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_period">
+                    <h6 class="fw-bold text-primary mb-3">Add New Period / Time Slot</h6>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            {{ period_form.name|as_crispy_field }}
+                        </div>
+                        <div class="col-md-2">
+                            {{ period_form.period_number|as_crispy_field }}
+                        </div>
+                        <div class="col-md-3">
+                            {{ period_form.start_time|as_crispy_field }}
+                        </div>
+                        <div class="col-md-3">
+                            {{ period_form.end_time|as_crispy_field }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        {{ period_form.is_break|as_crispy_field }}
+                        <button type="submit" class="btn btn-primary fw-semibold btn-sm px-3">
+                            <i class="bi bi-plus-circle me-1"></i> Save Period
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Existing Periods List -->
+                <h6 class="fw-bold text-dark mb-2">Existing Periods</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 70px;">Order</th>
+                                <th>Period Name</th>
+                                <th>Start Time</th>
+                                <th>End Time</th>
+                                <th>Type</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in periods %}
+                            <tr>
+                                <td class="text-center font-monospace">#{{ p.period_number }}</td>
+                                <td><strong>{{ p.name }}</strong></td>
+                                <td>{{ p.start_time|time:"H:i" }}</td>
+                                <td>{{ p.end_time|time:"H:i" }}</td>
+                                <td>
+                                    {% if p.is_break %}
+                                    <span class="badge bg-secondary">Break / Recess</span>
+                                    {% else %}
+                                    <span class="badge bg-success">Class Period</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center py-3 text-muted">No periods created yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 2: Schedule Class Slot -->
+<div class="modal fade" id="addEntryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Schedule Class Slot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_entry">
+                <div class="modal-body py-4">
+                    {{ entry_form|crispy }}
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Save Schedule</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function prefillSlot(dayCode, periodId) {
+        const daySelect = document.querySelector('#id_day_of_week');
+        const periodSelect = document.querySelector('#id_period');
+        if (daySelect) daySelect.value = dayCode;
+        if (periodSelect) periodSelect.value = periodId;
+    }
+</script>
+{% endblock %}

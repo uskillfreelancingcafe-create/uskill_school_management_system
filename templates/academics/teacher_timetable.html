@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}My Teaching Schedule - {{ school.school_name }}{% endblock %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, .navbar, .sidebar, .btn, .no-print, footer {
+            display: none !important;
+        }
+        body {
+            background-color: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .container, .container-fluid {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+        .card {
+            border: 1px solid #ddd !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 no-print">
+    <div>
+        <a href="{% url 'timetable_view' %}" class="text-decoration-none text-muted small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Class Timetables
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">My Teaching Schedule</h4>
+        <p class="text-muted small m-0">Personalized weekly schedule for {{ user.get_full_name|default:user.username }}</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
+            <i class="bi bi-printer me-1"></i> Print Schedule
+        </button>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold text-dark m-0">Teacher Weekly Routine</h5>
+            <small class="text-muted">Total Active Classes Scheduled: <strong>{{ total_assigned_classes }}</strong></small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+            <i class="bi bi-person-video3 me-1"></i> {{ user.get_full_name|default:user.username }}
+        </span>
+    </div>
+
+    <div class="card-body p-4">
+        {% if periods %}
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle text-center mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3 text-start" style="width: 120px;">Day \ Period</th>
+                        {% for p in periods %}
+                        <th class="{% if p.is_break %}bg-light text-muted{% endif %}" style="min-width: 150px;">
+                            <span class="fw-bold d-block">{{ p.name }}</span>
+                            <small class="text-muted fw-normal">{{ p.start_time|time:"H:i" }} - {{ p.end_time|time:"H:i" }}</small>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in matrix %}
+                    <tr>
+                        <td class="ps-3 text-start fw-bold bg-light text-dark">
+                            {{ row.day_name }}
+                        </td>
+                        {% for slot in row.slots %}
+                        <td class="p-2 {% if slot.period.is_break %}bg-light{% endif %}">
+                            {% if slot.period.is_break %}
+                            <div class="py-2 text-muted small fst-italic">
+                                <i class="bi bi-cup-hot me-1"></i> {{ slot.period.name }}
+                            </div>
+                            {% elif slot.entry %}
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-start">
+                                <strong class="text-primary d-block">{{ slot.entry.subject.name }}</strong>
+                                <small class="text-dark d-block">
+                                    <i class="bi bi-mortarboard me-1"></i>{{ slot.entry.class_level.name }} - Sec {{ slot.entry.section.name }}
+                                </small>
+                                {% if slot.entry.room %}
+                                <span class="badge bg-light text-secondary border mt-1">
+                                    <i class="bi bi-geo-alt me-1"></i>{{ slot.entry.room }}
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <span class="text-muted small">-</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-calendar-x fs-1 d-block mb-2 text-secondary"></i>
+            <p class="m-0">No school periods configured yet.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

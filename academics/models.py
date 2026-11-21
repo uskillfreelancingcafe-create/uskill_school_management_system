@@ -60,3 +60,102 @@ class ClassSubject(models.Model):
     def __str__(self):
         sec_str = f" ({self.section.name})" if self.section else ""
         return f"{self.class_level.name}{sec_str} - {self.subject.name}"
+
+
+class ClassPeriod(models.Model):
+    """Defines a period / time slot in the school daily schedule"""
+    name = models.CharField(max_length=50, help_text="e.g. Period 1, Morning Assembly, Recess")
+    period_number = models.PositiveSmallIntegerField(default=1, help_text="Sequence order of the period")
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_break = models.BooleanField(default=False, help_text="Check if this slot is a break, recess, or assembly")
+
+    class Meta:
+        ordering = ['period_number', 'start_time']
+        verbose_name = "Class Period / Time Slot"
+        verbose_name_plural = "Class Periods / Time Slots"
+
+    def __str__(self):
+        break_tag = " (Break)" if self.is_break else ""
+        return f"{self.name} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')}){break_tag}"
+
+
+class TimetableEntry(models.Model):
+    """An individual scheduled class slot on the weekly timetable"""
+    DAYS_OF_WEEK = [
+        (1, 'Monday'),
+        (2, 'Tuesday'),
+        (3, 'Wednesday'),
+        (4, 'Thursday'),
+        (5, 'Friday'),
+        (6, 'Saturday'),
+        (7, 'Sunday'),
+    ]
+
+    session = models.ForeignKey(
+        'core.AcademicSession',
+        on_delete=models.CASCADE,
+        related_name='timetable_entries'
+    )
+    class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE, related_name='timetable_entries')
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name='timetable_entries')
+    day_of_week = models.PositiveSmallIntegerField(choices=DAYS_OF_WEEK)
+    period = models.ForeignKey(ClassPeriod, on_delete=models.CASCADE, related_name='timetable_entries')
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='timetable_entries')
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        limit_choices_to={'role': 'TEACHER'},
+        related_name='teaching_schedule'
+    )
+    room = models.CharField(max_length=50, blank=True, null=True, help_text="e.g. Room 101, Science Lab")
+
+    class Meta:
+        unique_together = ('session', 'class_level', 'section', 'day_of_week', 'period')
+        ordering = ['day_of_week', 'period__period_number']
+        verbose_name = "Timetable Entry"
+        verbose_name_plural = "Timetable Entries"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        # 1. Conflict Check: Teacher conflict
+        if self.teacher:
+            teacher_conflict = TimetableEntry.objects.filter(
+                session=self.session,
+                day_of_week=self.day_of_week,
+                period=self.period,
+                teacher=self.teacher
+            ).exclude(pk=self.pk).first()
+
+            if teacher_conflict:
+                teacher_name = self.teacher.get_full_name() or self.teacher.username
+                day_name = self.get_day_of_week_display()
+                conflict_class = f"{teacher_conflict.class_level.name} - Section {teacher_conflict.section.name}"
+                raise ValidationError(
+                    f"Teacher conflict: {teacher_name} is already assigned to {conflict_class} on {day_name} during {self.period.name}."
+                )
+
+        # 2. Conflict Check: Room conflict
+        if self.room and self.room.strip():
+            room_conflict = TimetableEntry.objects.filter(
+                session=self.session,
+                day_of_week=self.day_of_week,
+                period=self.period,
+                room__iexact=self.room.strip()
+            ).exclude(pk=self.pk).first()
+
+            if room_conflict:
+                day_name = self.get_day_of_week_display()
+                conflict_class = f"{room_conflict.class_level.name} - Section {room_conflict.section.name}"
+                raise ValidationError(
+                    f"Room conflict: Room '{self.room}' is already booked for {conflict_class} on {day_name} during {self.period.name}."
+                )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.class_level.name}-{self.section.name} | {self.get_day_of_week_display()} {self.period.name}: {self.subject.name}"

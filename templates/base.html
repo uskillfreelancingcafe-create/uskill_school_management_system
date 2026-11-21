@@ -97,6 +97,9 @@
                 <a href="{% url 'student_portal' %}#tabFees" class="nav-link">
                     <i class="bi bi-receipt"></i> Fee Invoices
                 </a>
+                <a href="{% url 'student_portal' %}#tabRoutine" class="nav-link">
+                    <i class="bi bi-clock-history"></i> Class Timetable
+                </a>
                 {% else %}
                 <!-- Staff / Admin Navigation -->
                 <a href="{% url 'dashboard' %}" class="nav-link">
@@ -117,6 +120,14 @@
                 <a href="{% url 'subject_assignment_list' %}" class="nav-link">
                     <i class="bi bi-person-video3"></i> Teacher Assignments
                 </a>
+                <a href="{% url 'timetable_view' %}" class="nav-link">
+                    <i class="bi bi-calendar3"></i> Class Timetable
+                </a>
+                {% if user.is_teacher %}
+                <a href="{% url 'teacher_timetable' %}" class="nav-link">
+                    <i class="bi bi-calendar-range"></i> My Teaching Schedule
+                </a>
+                {% endif %}
                 {% if user.is_school_admin %}
                 <a href="{% url 'student_promotion' %}" class="nav-link">
                     <i class="bi bi-arrow-up-right-circle"></i> Student Promotion

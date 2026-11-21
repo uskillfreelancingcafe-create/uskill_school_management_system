@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, time
 from django.test import TestCase, Client
 from django.urls import reverse
+from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from core.models import AcademicSession
-from academics.models import ClassLevel, Section, Subject, ClassSubject
+from academics.models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
 from academics.forms import PromotionFilterForm
 from students.models import Student, StudentEnrollment
 
@@ -39,6 +40,64 @@ class AcademicsModelTests(TestCase):
         )
         self.assertEqual(str(cs), "Grade 10 (A) - Mathematics")
         self.assertEqual(cs.teacher, teacher)
+
+    def test_class_period_str_and_ordering(self):
+        p1 = ClassPeriod.objects.create(name="Period 1", period_number=1, start_time=time(8, 30), end_time=time(9, 15))
+        p2 = ClassPeriod.objects.create(name="Recess", period_number=2, start_time=time(9, 15), end_time=time(9, 45), is_break=True)
+        self.assertIn("Period 1", str(p1))
+        self.assertIn("(Break)", str(p2))
+
+    def test_timetable_entry_conflicts(self):
+        session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        cl2 = ClassLevel.objects.create(name="Grade 11", numeric_order=11)
+        sec2 = Section.objects.create(class_level=cl2, name="A")
+        period = ClassPeriod.objects.create(name="Period 1", period_number=1, start_time=time(8, 30), end_time=time(9, 15))
+        teacher = User.objects.create_user(username='prof_conflict', password='password', role=User.Role.TEACHER)
+
+        # Slot 1 in Grade 10
+        t1 = TimetableEntry(
+            session=session,
+            class_level=self.class_level,
+            section=self.section,
+            day_of_week=1, # Monday
+            period=period,
+            subject=self.subject,
+            teacher=teacher,
+            room="Room 101"
+        )
+        t1.save()
+
+        # Slot 2 in Grade 11 with same teacher on same day & period -> Must raise teacher conflict
+        t2_teacher_conflict = TimetableEntry(
+            session=session,
+            class_level=cl2,
+            section=sec2,
+            day_of_week=1, # Monday
+            period=period,
+            subject=self.subject,
+            teacher=teacher,
+            room="Room 202"
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            t2_teacher_conflict.save()
+        self.assertIn("Teacher conflict", str(ctx.exception))
+
+        # Slot 3 in Grade 11 with different teacher but same room -> Must raise room conflict
+        other_teacher = User.objects.create_user(username='prof_other', password='password', role=User.Role.TEACHER)
+        t3_room_conflict = TimetableEntry(
+            session=session,
+            class_level=cl2,
+            section=sec2,
+            day_of_week=1, # Monday
+            period=period,
+            subject=self.subject,
+            teacher=other_teacher,
+            room="Room 101" # Same room as t1
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            t3_room_conflict.save()
+        self.assertIn("Room conflict", str(ctx.exception))
+
 
 
 class AcademicsViewsTests(TestCase):
@@ -206,4 +265,79 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(enr_s2.class_level, c10)
         self.assertEqual(enr_s2.section, sec10)
         self.assertEqual(enr_s2.roll_number, 2)
+
+    def test_timetable_views_get_post_and_delete(self):
+        session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        sec = Section.objects.create(class_level=self.class_level, name="A")
+        sub = Subject.objects.create(name="Chemistry", code="CHEM1")
+
+        # 1. Admin adds period via POST action='add_period'
+        self.client.force_login(self.admin)
+        res_period = self.client.post(reverse('timetable_view'), data={
+            'action': 'add_period',
+            'name': 'Period 1',
+            'period_number': 1,
+            'start_time': '09:00',
+            'end_time': '09:45',
+        }, follow=True)
+        self.assertEqual(res_period.status_code, 200)
+        period = ClassPeriod.objects.get(name="Period 1")
+
+        # 2. Admin schedules slot via POST action='add_entry'
+        res_entry = self.client.post(reverse('timetable_view'), data={
+            'action': 'add_entry',
+            'session': session.id,
+            'class_level': self.class_level.id,
+            'section': sec.id,
+            'day_of_week': 1, # Monday
+            'period': period.id,
+            'subject': sub.id,
+            'teacher': self.teacher.id,
+            'room': 'Lab 101',
+        }, follow=True)
+        self.assertEqual(res_entry.status_code, 200)
+        entry = TimetableEntry.objects.filter(session=session, class_level=self.class_level, period=period).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.room, 'Lab 101')
+
+        # 3. GET timetable view with filter
+        res_matrix = self.client.get(reverse('timetable_view'), {
+            'session': session.id,
+            'class_level': self.class_level.id,
+            'section': sec.id,
+        })
+        self.assertEqual(res_matrix.status_code, 200)
+        self.assertContains(res_matrix, "Chemistry")
+        self.assertContains(res_matrix, "Lab 101")
+
+        # 4. Delete timetable entry
+        del_url = reverse('delete_timetable_entry', args=[entry.id])
+        res_del = self.client.get(del_url, follow=True)
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(TimetableEntry.objects.filter(id=entry.id).exists())
+
+    def test_teacher_timetable_view(self):
+        session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        sec = Section.objects.create(class_level=self.class_level, name="A")
+        period = ClassPeriod.objects.create(name="Period 2", period_number=2, start_time=time(9, 45), end_time=time(10, 30))
+        sub = Subject.objects.create(name="History", code="HIST1")
+
+        TimetableEntry.objects.create(
+            session=session,
+            class_level=self.class_level,
+            section=sec,
+            day_of_week=2, # Tuesday
+            period=period,
+            subject=sub,
+            teacher=self.teacher,
+            room="Room 303"
+        )
+
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('teacher_timetable'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'academics/teacher_timetable.html')
+        self.assertContains(res, "History")
+        self.assertContains(res, "Room 303")
+
 

@@ -6,7 +6,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm
-from academics.models import ClassLevel
+from academics.models import ClassLevel, ClassPeriod, TimetableEntry
 from core.models import AcademicSession
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
@@ -172,6 +172,37 @@ def student_portal(request):
     attendance_rate = round((present_att / total_att * 100), 1) if total_att > 0 else 0.0
     attendance_records = all_attendance.order_by('-date')[:15]
 
+    # Class Timetable Matrix for this student's class and section
+    timetable_matrix = []
+    timetable_periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
+    if current_enrollment and timetable_periods.exists():
+        entries = TimetableEntry.objects.filter(
+            session=current_enrollment.session,
+            class_level=current_enrollment.class_level,
+            section=current_enrollment.section
+        ).select_related('period', 'subject', 'teacher')
+        entry_map = {(e.day_of_week, e.period_id): e for e in entries}
+
+        days = [
+            (1, 'Monday'),
+            (2, 'Tuesday'),
+            (3, 'Wednesday'),
+            (4, 'Thursday'),
+            (5, 'Friday'),
+        ]
+        for day_code, day_name in days:
+            row_slots = []
+            for p in timetable_periods:
+                row_slots.append({
+                    'period': p,
+                    'entry': entry_map.get((day_code, p.id)),
+                })
+            timetable_matrix.append({
+                'day_code': day_code,
+                'day_name': day_name,
+                'slots': row_slots,
+            })
+
     context = {
         'student': student,
         'is_preview': is_preview,
@@ -186,6 +217,8 @@ def student_portal(request):
         'exams_data': exams_data,
         'attendance_rate': attendance_rate,
         'attendance_records': attendance_records,
+        'timetable_matrix': timetable_matrix,
+        'timetable_periods': timetable_periods,
     }
     return render(request, 'students/student_portal.html', context)
 

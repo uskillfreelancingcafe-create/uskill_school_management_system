@@ -1,5 +1,5 @@
 from django import forms
-from .models import ClassLevel, Section, Subject, ClassSubject
+from .models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
 
 class ClassLevelForm(forms.ModelForm):
     class Meta:
@@ -93,3 +93,61 @@ class PromotionFilterForm(forms.Form):
         if from_session and to_session and from_session == to_session:
             raise forms.ValidationError("Destination Academic Session must be different from Source Session.")
         return cleaned_data
+
+
+class ClassPeriodForm(forms.ModelForm):
+    class Meta:
+        model = ClassPeriod
+        fields = ['name', 'period_number', 'start_time', 'end_time', 'is_break']
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. Period 1, Recess'}),
+            'period_number': forms.NumberInput(attrs={'placeholder': '1'}),
+            'start_time': forms.TimeInput(attrs={'type': 'time'}),
+            'end_time': forms.TimeInput(attrs={'type': 'time'}),
+        }
+
+
+class TimetableEntryForm(forms.ModelForm):
+    class Meta:
+        model = TimetableEntry
+        fields = ['session', 'class_level', 'section', 'day_of_week', 'period', 'subject', 'teacher', 'room']
+        widgets = {
+            'room': forms.TextInput(attrs={'placeholder': 'e.g. Room 101, Science Lab'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from core.models import AcademicSession
+        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        curr = AcademicSession.objects.filter(is_current=True).first()
+        if curr and not self.is_bound:
+            self.fields['session'].initial = curr
+
+
+class TimetableFilterForm(forms.Form):
+    session = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.none(),
+        label="Academic Session",
+        empty_label="Select Session",
+        required=True
+    )
+    class_level = forms.ModelChoiceField(
+        queryset=ClassLevel.objects.all(),
+        label="Class / Grade",
+        empty_label="Select Class",
+        required=True
+    )
+    section = forms.ModelChoiceField(
+        queryset=Section.objects.all(),
+        label="Section",
+        empty_label="Select Section",
+        required=True
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from core.models import AcademicSession
+        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        curr = AcademicSession.objects.filter(is_current=True).first()
+        if curr and not self.is_bound:
+            self.fields['session'].initial = curr

@@ -1,12 +1,16 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from .models import ClassLevel, Section, Subject, ClassSubject
-from .forms import ClassLevelForm, SectionForm, SubjectForm, ClassSubjectForm, PromotionFilterForm
+from .models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
+from .forms import (
+    ClassLevelForm, SectionForm, SubjectForm, ClassSubjectForm,
+    PromotionFilterForm, ClassPeriodForm, TimetableEntryForm, TimetableFilterForm
+)
 from students.models import Student, StudentEnrollment
 from examinations.models import StudentMark
-from accounts.decorators import admin_required
+from accounts.decorators import admin_required, teacher_required
 
 @login_required
 def class_list(request):
@@ -246,3 +250,156 @@ def student_promotion(request):
         'from_sections': from_sections,
     }
     return render(request, 'academics/promotion.html', context)
+
+
+@login_required
+def timetable_view(request):
+    """
+    Renders the weekly class timetable grid and enables adding/modifying time periods and slot assignments.
+    """
+    filter_form = TimetableFilterForm(request.GET or None)
+    period_form = ClassPeriodForm()
+    entry_form = TimetableEntryForm()
+
+    periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
+    days = [
+        (1, 'Monday'),
+        (2, 'Tuesday'),
+        (3, 'Wednesday'),
+        (4, 'Thursday'),
+        (5, 'Friday'),
+    ]
+
+    selected_session = None
+    selected_class = None
+    selected_section = None
+    matrix = []
+
+    # Handle POST actions (Add Period or Add Timetable Entry)
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'add_period':
+            period_form = ClassPeriodForm(request.POST)
+            if period_form.is_valid():
+                p = period_form.save()
+                messages.success(request, f"Period '{p.name}' ({p.start_time.strftime('%H:%M')} - {p.end_time.strftime('%H:%M')}) added successfully!")
+                return redirect(request.get_full_path())
+            else:
+                messages.error(request, "Failed to create time period. Please check form inputs.")
+
+        elif action == 'add_entry':
+            entry_form = TimetableEntryForm(request.POST)
+            if entry_form.is_valid():
+                try:
+                    entry = entry_form.save()
+                    teacher_str = f" with {entry.teacher.get_full_name() or entry.teacher.username}" if entry.teacher else ""
+                    messages.success(request, f"Scheduled '{entry.subject.name}'{teacher_str} on {entry.get_day_of_week_display()} during {entry.period.name}!")
+                    return redirect(f"{request.path}?session={entry.session_id}&class_level={entry.class_level_id}&section={entry.section_id}")
+                except Exception as ex:
+                    messages.error(request, str(ex))
+            else:
+                for field, err_list in entry_form.errors.items():
+                    for err in err_list:
+                        messages.error(request, f"{field.replace('_', ' ').title()}: {err}")
+
+    # Build Matrix if filter form is valid
+    if filter_form.is_valid():
+        selected_session = filter_form.cleaned_data['session']
+        selected_class = filter_form.cleaned_data['class_level']
+        selected_section = filter_form.cleaned_data['section']
+
+        # Prepopulate entry_form with selected values for easy modal entry
+        entry_form = TimetableEntryForm(initial={
+            'session': selected_session,
+            'class_level': selected_class,
+            'section': selected_section
+        })
+
+        entries = TimetableEntry.objects.filter(
+            session=selected_session,
+            class_level=selected_class,
+            section=selected_section
+        ).select_related('period', 'subject', 'teacher')
+
+        entry_map = {(e.day_of_week, e.period_id): e for e in entries}
+
+        for day_code, day_name in days:
+            row_slots = []
+            for p in periods:
+                row_slots.append({
+                    'period': p,
+                    'entry': entry_map.get((day_code, p.id)),
+                })
+            matrix.append({
+                'day_code': day_code,
+                'day_name': day_name,
+                'slots': row_slots,
+            })
+
+    context = {
+        'filter_form': filter_form,
+        'period_form': period_form,
+        'entry_form': entry_form,
+        'periods': periods,
+        'days': days,
+        'matrix': matrix,
+        'selected_session': selected_session,
+        'selected_class': selected_class,
+        'selected_section': selected_section,
+    }
+    return render(request, 'academics/timetable.html', context)
+
+
+@login_required
+@admin_required
+def delete_timetable_entry(request, entry_id):
+    entry = get_object_or_404(TimetableEntry, id=entry_id)
+    redir_url = f"{reverse('timetable_view')}?session={entry.session_id}&class_level={entry.class_level_id}&section={entry.section_id}"
+    entry_desc = f"{entry.subject.name} on {entry.get_day_of_week_display()} ({entry.period.name})"
+    entry.delete()
+    messages.success(request, f"Scheduled slot '{entry_desc}' was removed.")
+    return redirect(redir_url)
+
+
+@login_required
+@teacher_required
+def teacher_timetable(request):
+    """
+    Personalized timetable view for teachers showing their assigned teaching schedule across all classes.
+    """
+    days = [
+        (1, 'Monday'),
+        (2, 'Tuesday'),
+        (3, 'Wednesday'),
+        (4, 'Thursday'),
+        (5, 'Friday'),
+    ]
+    periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
+
+    entries = TimetableEntry.objects.filter(
+        teacher=request.user
+    ).select_related('session', 'class_level', 'section', 'period', 'subject')
+
+    entry_map = {(e.day_of_week, e.period_id): e for e in entries}
+
+    matrix = []
+    for day_code, day_name in days:
+        row_slots = []
+        for p in periods:
+            row_slots.append({
+                'period': p,
+                'entry': entry_map.get((day_code, p.id)),
+            })
+        matrix.append({
+            'day_code': day_code,
+            'day_name': day_name,
+            'slots': row_slots,
+        })
+
+    context = {
+        'days': days,
+        'periods': periods,
+        'matrix': matrix,
+        'total_assigned_classes': entries.count(),
+    }
+    return render(request, 'academics/teacher_timetable.html', context)
