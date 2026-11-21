@@ -1,12 +1,13 @@
 import csv
 import io
 import json
+import re
 from datetime import datetime, date
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm
@@ -14,6 +15,7 @@ from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required
 from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
+from .utils import generate_next_admission_number
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
 
@@ -512,24 +514,83 @@ def download_admission_template_csv(request):
         'address'
     ])
     writer.writerow([
-        '1', 'ADM-2026-0101', 'Rahim', 'Chowdhury',
+        '1', 'ADM-2026-Class6-001', 'Rahim', 'Chowdhury',
         'Male', '2012-03-15', 'B+', 'Islam',
         'Abdul Chowdhury', '+8801712345678', 'abdul@example.com', 'Father',
         'House 12, Road 5, Dhanmondi, Dhaka'
     ])
     writer.writerow([
-        '2', 'ADM-2026-0102', 'Nusrat', 'Jahan',
+        '2', 'ADM-2026-Class6-002', 'Nusrat', 'Jahan',
         'Female', '2012-07-22', 'O+', 'Islam',
         'Farhana Begum', '+8801812345679', 'farhana@example.com', 'Mother',
         'Plot 44, Block C, Mirpur, Dhaka'
     ])
     writer.writerow([
-        '3', 'ADM-2026-0103', 'Ajoy', 'Kumar',
+        '3', 'ADM-2026-Class6-003', 'Ajoy', 'Kumar',
         'Male', '2012-09-10', 'A+', 'Hinduism',
         'Bikash Kumar', '+8801912345680', 'bikash@example.com', 'Father',
         'Station Road, Chattogram'
     ])
     return response
+
+
+@login_required
+def api_next_admission_number(request):
+    """
+    API endpoint returning next auto-incremented admission number like ADM-Year-Gradename-001.
+    Query parameters:
+      session: int (AcademicSession id)
+      class_level: int (ClassLevel id)
+      class_name: str (optional)
+      year: int/str (optional)
+    """
+    if not (request.user.is_school_admin or request.user.is_teacher):
+        return JsonResponse({'error': 'Unauthorized'}, status=403)
+
+    session_id = request.GET.get('session')
+    class_id = request.GET.get('class_level')
+    class_name = request.GET.get('class_name')
+    year = request.GET.get('year')
+
+    session = AcademicSession.objects.filter(id=session_id).first() if session_id and session_id.isdigit() else None
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+
+    class_level = ClassLevel.objects.filter(id=class_id).first() if class_id and class_id.isdigit() else None
+
+    adm_no = generate_next_admission_number(
+        class_level=class_level,
+        session=session,
+        year=year,
+        class_name=class_name
+    )
+
+    clean_grade = ""
+    if class_level:
+        clean_grade = re.sub(r'[^a-zA-Z0-9]', '', class_level.name)
+    elif class_name:
+        clean_grade = re.sub(r'[^a-zA-Z0-9]', '', class_name)
+    else:
+        clean_grade = "General"
+
+    y = year
+    if not y:
+        if session and getattr(session, 'start_date', None):
+            y = session.start_date.year
+        elif session and getattr(session, 'name', None):
+            m = re.search(r'\d{4}', str(session.name))
+            y = int(m.group(0)) if m else datetime.now().year
+        else:
+            y = datetime.now().year
+
+    prefix = f"ADM-{y}-{clean_grade}-"
+
+    return JsonResponse({
+        'admission_number': adm_no,
+        'prefix': prefix,
+        'year': y,
+        'grade': clean_grade,
+    })
 
 
 @login_required
@@ -630,10 +691,14 @@ def bulk_student_admission(request):
                     except ValueError:
                         row_errors.append(f"Roll '{roll_str}' is not a valid number")
 
-                # Validate admission number
+                # Validate admission number (auto-generate if blank)
                 if not adm_no:
-                    row_errors.append("Admission number is required")
-                elif adm_no in seen_admission_numbers:
+                    adm_no = generate_next_admission_number(
+                        class_level=class_level,
+                        session=session,
+                        existing_in_batch=seen_admission_numbers
+                    )
+                if adm_no in seen_admission_numbers:
                     row_errors.append(f"Duplicate admission number '{adm_no}' in submission")
                 elif Student.objects.filter(admission_number=adm_no).exists():
                     row_errors.append(f"Admission number '{adm_no}' already exists in database")
@@ -813,9 +878,14 @@ def bulk_student_admission(request):
                         except ValueError:
                             line_errors.append(f"Roll '{roll_str}' is not a valid integer")
 
+                    # Validate admission number (auto-generate if blank)
                     if not adm_no:
-                        line_errors.append("Admission number is required")
-                    elif adm_no in seen_admission_numbers:
+                        adm_no = generate_next_admission_number(
+                            class_level=target_class,
+                            session=target_session,
+                            existing_in_batch=seen_admission_numbers
+                        )
+                    if adm_no in seen_admission_numbers:
                         line_errors.append(f"Duplicate admission number '{adm_no}' in file")
                     elif Student.objects.filter(admission_number=adm_no).exists():
                         line_errors.append(f"Admission number '{adm_no}' already exists in database")

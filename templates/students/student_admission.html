@@ -61,3 +61,47 @@
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const sessionSelect = document.querySelector('select[name="session"]');
+        const classSelect = document.querySelector('select[name="class_level"]');
+        const admInput = document.getElementById('id_admission_number');
+
+        function fetchNextAdmission() {
+            const sessionId = sessionSelect ? sessionSelect.value : '';
+            const classId = classSelect ? classSelect.value : '';
+            if (!classId) return;
+
+            fetch(`/students/api/next-admission-number/?session=${sessionId}&class_level=${classId}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.admission_number) {
+                        admInput.setAttribute('placeholder', data.admission_number);
+                        if (!admInput.value || admInput.dataset.autoFilled === "true") {
+                            admInput.value = data.admission_number;
+                            admInput.dataset.autoFilled = "true";
+                        }
+                    }
+                })
+                .catch(err => console.error(err));
+        }
+
+        if (classSelect) {
+            classSelect.addEventListener('change', fetchNextAdmission);
+        }
+        if (sessionSelect) {
+            sessionSelect.addEventListener('change', fetchNextAdmission);
+        }
+        if (admInput) {
+            admInput.addEventListener('input', () => {
+                admInput.dataset.autoFilled = "false";
+            });
+            if (!admInput.value) {
+                fetchNextAdmission();
+            }
+        }
+    });
+</script>
+{% endblock %}

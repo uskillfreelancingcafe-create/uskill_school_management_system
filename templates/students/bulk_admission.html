@@ -137,9 +137,9 @@
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
                             <label class="small fw-semibold text-muted text-nowrap">Admission Prefix:</label>
-                            <input type="text" id="admPrefixInput" class="form-control form-control-sm" style="width: 140px;" value="ADM-2026-">
-                            <button type="button" id="btnAutoAdm" class="btn btn-outline-secondary btn-sm" title="Re-generate sequential admission numbers">
-                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos
+                            <input type="text" id="admPrefixInput" class="form-control form-control-sm font-monospace" style="width: 200px;" value="" placeholder="ADM-2026-Class6-">
+                            <button type="button" id="btnAutoAdm" class="btn btn-outline-secondary btn-sm" title="Re-generate sequential admission numbers like ADM-Year-Gradename-001">
+                                <i class="bi bi-magic me-1"></i> Auto-Gen Adm Nos (001...)
                             </button>
                             <button type="button" id="btnAutoRoll" class="btn btn-outline-secondary btn-sm" title="Re-sequence roll numbers from starting roll">
                                 <i class="bi bi-sort-numeric-down me-1"></i> Auto-Sequence Rolls
@@ -379,6 +379,7 @@
 {% block extra_js %}
 <script>
     const classSections = {{ class_sections_json|safe }};
+    const sessionSelect = document.querySelector('select[name="session"]');
     const classSelect = document.getElementById('classSelect');
     const sectionSelect = document.getElementById('sectionSelect');
     const csvClassSelect = document.getElementById('csvClassSelect');
@@ -387,6 +388,34 @@
     const studentCountBadge = document.getElementById('studentCountBadge');
     const startRollInput = document.getElementById('startRollInput');
     const admPrefixInput = document.getElementById('admPrefixInput');
+
+    function getSelectedYear() {
+        if (!sessionSelect) return new Date().getFullYear();
+        const text = sessionSelect.options[sessionSelect.selectedIndex]?.text || '';
+        const match = text.match(/\d{4}/);
+        return match ? match[0] : new Date().getFullYear();
+    }
+
+    function getCleanGradeName() {
+        if (!classSelect || classSelect.selectedIndex < 0) return 'General';
+        const opt = classSelect.options[classSelect.selectedIndex];
+        if (!opt) return 'General';
+        return opt.text.replace(/[^a-zA-Z0-9]/g, '') || 'General';
+    }
+
+    function computeAdmissionPrefix() {
+        const year = getSelectedYear();
+        const grade = getCleanGradeName();
+        return `ADM-${year}-${grade}-`;
+    }
+
+    function updateAdmissionPrefix(syncRows = false) {
+        const prefix = computeAdmissionPrefix();
+        admPrefixInput.value = prefix;
+        if (syncRows) {
+            refreshAdmissionNumbers();
+        }
+    }
 
     function populateSections(cSelect, sSelect) {
         if (!cSelect || !sSelect) return;
@@ -408,8 +437,15 @@
         }
     }
 
-    classSelect.addEventListener('change', () => populateSections(classSelect, sectionSelect));
+    classSelect.addEventListener('change', () => {
+        populateSections(classSelect, sectionSelect);
+        updateAdmissionPrefix(true);
+    });
+    if (sessionSelect) {
+        sessionSelect.addEventListener('change', () => updateAdmissionPrefix(true));
+    }
     populateSections(classSelect, sectionSelect);
+    updateAdmissionPrefix(false);
 
     if (csvClassSelect && csvSectionSelect) {
         csvClassSelect.addEventListener('change', () => {
@@ -427,8 +463,8 @@
         rowCounter++;
         const currentCount = tableBody.children.length;
         const rollVal = initialRoll !== null ? initialRoll : (parseInt(startRollInput.value || 1) + currentCount);
-        const prefix = admPrefixInput.value.trim() || 'ADM-2026-';
-        const admNum = (currentCount + 1).toString().padStart(4, '0');
+        const prefix = admPrefixInput.value.trim() || computeAdmissionPrefix();
+        const admNum = (currentCount + 1).toString().padStart(3, '0');
         const admVal = initialAdm !== null ? initialAdm : `${prefix}${admNum}`;
 
         const tr = document.createElement('tr');
@@ -525,6 +561,36 @@
         studentCountBadge.textContent = `${rows.length} Student${rows.length === 1 ? '' : 's'} in Sheet`;
     }
 
+    function refreshAdmissionNumbers() {
+        const sessionId = sessionSelect ? sessionSelect.value : '';
+        const classId = classSelect ? classSelect.value : '';
+        const prefix = admPrefixInput.value.trim() || computeAdmissionPrefix();
+
+        // Check if API can provide starting sequence
+        fetch(`/students/api/next-admission-number/?session=${sessionId}&class_level=${classId}`)
+            .then(res => res.json())
+            .then(data => {
+                const apiPrefix = data.prefix || prefix;
+                admPrefixInput.value = apiPrefix;
+                // Parse starting sequence from API or default to 1
+                const match = data.admission_number ? data.admission_number.match(new RegExp('^' + apiPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)')) : null;
+                const startSeq = match ? parseInt(match[1]) : 1;
+
+                const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
+                admInputs.forEach((inp, idx) => {
+                    const num = (startSeq + idx).toString().padStart(3, '0');
+                    inp.value = `${apiPrefix}${num}`;
+                });
+            })
+            .catch(() => {
+                const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
+                admInputs.forEach((inp, idx) => {
+                    const num = (idx + 1).toString().padStart(3, '0');
+                    inp.value = `${prefix}${num}`;
+                });
+            });
+    }
+
     // Add row buttons
     document.getElementById('btnAddRow').addEventListener('click', () => createRow());
     document.getElementById('btnAdd5Rows').addEventListener('click', () => {
@@ -544,12 +610,7 @@
 
     // Auto-generate admission numbers
     document.getElementById('btnAutoAdm').addEventListener('click', () => {
-        const prefix = admPrefixInput.value.trim() || 'ADM-2026-';
-        const admInputs = tableBody.querySelectorAll('input[name="admission_number"]');
-        admInputs.forEach((inp, idx) => {
-            const num = (idx + 1).toString().padStart(4, '0');
-            inp.value = `${prefix}${num}`;
-        });
+        refreshAdmissionNumbers();
     });
 
     // Clear empty rows
@@ -570,6 +631,7 @@
         createRow();
         createRow();
         createRow();
+        refreshAdmissionNumbers();
     });
 </script>
 {% endblock %}

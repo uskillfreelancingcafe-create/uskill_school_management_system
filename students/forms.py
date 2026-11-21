@@ -2,6 +2,7 @@ from django import forms
 from .models import Student, StudentEnrollment
 from core.models import AcademicSession
 from academics.models import ClassLevel, Section
+from .utils import generate_next_admission_number
 
 class StudentAdmissionForm(forms.ModelForm):
     # Additional fields to enroll the student at the same time
@@ -41,7 +42,32 @@ class StudentAdmissionForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['admission_number'].required = False
+        self.fields['admission_number'].help_text = "Leave blank to auto-generate (e.g. ADM-Year-Gradename-001) or enter manually."
+        self.fields['admission_number'].widget.attrs.update({
+            'placeholder': 'Auto-generated e.g. ADM-2026-Class6-001',
+            'id': 'id_admission_number'
+        })
         # Pre-select current academic session if available
         current_session = AcademicSession.objects.filter(is_current=True).first()
         if current_session:
             self.fields['session'].initial = current_session
+
+    def clean(self):
+        cleaned_data = super().clean()
+        adm_no = cleaned_data.get('admission_number')
+        if not adm_no:
+            session = cleaned_data.get('session')
+            class_level = cleaned_data.get('class_level')
+            auto_adm = generate_next_admission_number(class_level=class_level, session=session)
+            cleaned_data['admission_number'] = auto_adm
+            self.cleaned_data['admission_number'] = auto_adm
+        return cleaned_data
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        if not instance.admission_number:
+            instance.admission_number = self.cleaned_data.get('admission_number')
+        if commit:
+            instance.save()
+        return instance

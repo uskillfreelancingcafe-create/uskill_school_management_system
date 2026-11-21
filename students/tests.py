@@ -379,3 +379,95 @@ class StudentViewsTests(TestCase):
         s = Student.objects.get(admission_number='ADM-CSV-01')
         self.assertEqual(s.enrollments.first().roll_number, 20)
 
+    def test_generate_next_admission_number_utility(self):
+        from students.utils import generate_next_admission_number
+        # Base check for Grade 8
+        adm1 = generate_next_admission_number(class_level=self.class_level, session=self.session)
+        self.assertEqual(adm1, "ADM-2026-Grade8-001")
+
+        # Create student with ADM-2026-Grade8-001
+        Student.objects.create(
+            admission_number=adm1,
+            first_name="First",
+            last_name="Student",
+            gender="M",
+            date_of_birth=date(2012, 1, 1),
+            parent_name="Parent",
+            parent_phone="01711111111",
+            address="Address"
+        )
+        adm2 = generate_next_admission_number(class_level=self.class_level, session=self.session)
+        self.assertEqual(adm2, "ADM-2026-Grade8-002")
+
+        # With in-batch tracking
+        adm3 = generate_next_admission_number(class_level=self.class_level, session=self.session, existing_in_batch=[adm2])
+        self.assertEqual(adm3, "ADM-2026-Grade8-003")
+
+    def test_api_next_admission_number(self):
+        self.client.force_login(self.admin)
+        url = reverse('api_next_admission_number') + f"?session={self.session.id}&class_level={self.class_level.id}"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("admission_number", data)
+        self.assertTrue(data['admission_number'].startswith("ADM-2026-Grade8-"))
+        self.assertEqual(data['prefix'], "ADM-2026-Grade8-")
+
+    def test_student_admission_auto_generates_admission_number(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'admission_number': '',  # Left blank to trigger auto-generation
+            'first_name': 'Charles',
+            'last_name': 'Dickens',
+            'gender': 'M',
+            'date_of_birth': '2012-02-07',
+            'blood_group': 'O+',
+            'parent_name': 'John Dickens',
+            'parent_phone': '555-1812',
+            'parent_relation': 'Father',
+            'address': 'Portsmouth, UK',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 35,
+        }
+        res = self.client.post(reverse('student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        new_student = Student.objects.filter(first_name='Charles', last_name='Dickens').first()
+        self.assertIsNotNone(new_student)
+        self.assertTrue(new_student.admission_number.startswith('ADM-2026-Grade8-'))
+        self.assertEqual(new_student.admission_number, 'ADM-2026-Grade8-001')
+
+    def test_bulk_student_admission_auto_generates_admission_numbers(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': ['50', '51'],
+            'admission_number': ['', ''],  # Both empty
+            'first_name': ['StudentOne', 'StudentTwo'],
+            'last_name': ['Auto', 'Auto'],
+            'gender': ['M', 'F'],
+            'date_of_birth': ['2012-01-01', '2012-02-02'],
+            'blood_group': ['A+', 'B+'],
+            'religion': ['Islam', 'Islam'],
+            'parent_name': ['Parent One', 'Parent Two'],
+            'parent_phone': ['01711111111', '01722222222'],
+            'parent_email': ['', ''],
+            'parent_relation': ['Father', 'Mother'],
+            'address': ['Dhaka', 'Dhaka'],
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        s1 = Student.objects.filter(first_name='StudentOne').first()
+        s2 = Student.objects.filter(first_name='StudentTwo').first()
+        self.assertIsNotNone(s1)
+        self.assertIsNotNone(s2)
+        self.assertTrue(s1.admission_number.startswith('ADM-2026-Grade8-'))
+        self.assertTrue(s2.admission_number.startswith('ADM-2026-Grade8-'))
+        self.assertNotEqual(s1.admission_number, s2.admission_number)
+
