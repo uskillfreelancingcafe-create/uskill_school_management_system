@@ -20,12 +20,22 @@
 <div class="row justify-content-center">
     <div class="col-lg-10 col-xl-9">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
-            <form method="post" id="invoiceForm">
+            <form method="post" id="invoiceForm" novalidate>
                 {% csrf_token %}
 
-                {% if form.non_field_errors %}
-                <div class="alert alert-danger py-2 small">
-                    {{ form.non_field_errors }}
+                {% if form.errors %}
+                <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
+                    <strong><i class="bi bi-exclamation-triangle-fill me-1"></i> Please correct the following errors:</strong>
+                    <ul class="mb-0 mt-1 ps-3">
+                        {% for field in form %}
+                            {% for error in field.errors %}
+                                <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                            {% endfor %}
+                        {% endfor %}
+                        {% for error in form.non_field_errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
                 </div>
                 {% endif %}
 
@@ -335,10 +345,20 @@ document.addEventListener('DOMContentLoaded', function () {
         if (modeMulti.checked) {
             multiItemContainer.style.display = 'block';
             singleTitleContainer.style.display = 'none';
+            if (titleSelect) {
+                titleSelect.removeAttribute('required');
+                titleSelect.value = 'CUSTOM';
+            }
+            if (customTitleInput && multiItemTitleInput) {
+                customTitleInput.value = multiItemTitleInput.value.trim() || 'Multi-Item Fee Collection';
+            }
             recalculateMultiItems();
         } else {
             multiItemContainer.style.display = 'none';
             singleTitleContainer.style.display = 'block';
+            if (titleSelect) {
+                titleSelect.setAttribute('required', 'required');
+            }
             fetchSingleCalculatedAmount();
         }
     }
@@ -674,10 +694,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Auto-generate title if not manually customized
         if (selectedTitles.length > 0) {
-            const autoTitle = "Fee Collection: " + selectedTitles.join(', ');
+            let autoTitle = "Fee Collection: " + selectedTitles.join(', ');
+            if (autoTitle.length > 200) {
+                autoTitle = autoTitle.substring(0, 197) + '...';
+            }
             multiItemTitleInput.value = autoTitle;
+            if (customTitleInput) {
+                customTitleInput.value = autoTitle;
+            }
         } else {
             multiItemTitleInput.value = "Student Fee Invoice";
+            if (customTitleInput) {
+                customTitleInput.value = "Student Fee Invoice";
+            }
         }
 
         // Sync payment collection
@@ -720,8 +749,33 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Form submission interceptor to pack multi-items into JSON
+    // Pre-populate on submit button click
+    btnSubmitInvoice.addEventListener('click', function (e) {
+        if (modeMulti.checked) {
+            if (titleSelect) titleSelect.value = 'CUSTOM';
+            if (customTitleInput && multiItemTitleInput) {
+                customTitleInput.value = multiItemTitleInput.value.trim() || 'Multi-Item Fee Collection';
+            }
+        }
+    });
+
+    // Form submission interceptor to validate and pack multi-items into JSON
     invoiceForm.addEventListener('submit', function (e) {
+        if (!studentSelect || !studentSelect.value) {
+            e.preventDefault();
+            alert("Please select a student from the dropdown list.");
+            if (studentSelect) studentSelect.focus();
+            return;
+        }
+
+        const dueDateInput = document.getElementById('id_due_date');
+        if (dueDateInput && !dueDateInput.value) {
+            e.preventDefault();
+            alert("Please specify a due date for the invoice.");
+            dueDateInput.focus();
+            return;
+        }
+
         if (modeMulti.checked) {
             const items = [];
             document.querySelectorAll('.fee-item-row').forEach(row => {
@@ -754,15 +808,42 @@ document.addEventListener('DOMContentLoaded', function () {
 
             hiddenItemsJson.value = JSON.stringify(items);
 
-            // Populate form's title and custom_title cleanly
-            const generatedTitle = multiItemTitleInput.value.trim() || "Multi-Item Fee Collection";
-            titleSelect.value = 'CUSTOM';
-            if (customTitleInput) {
-                customTitleInput.value = generatedTitle;
+            let generatedTitle = (multiItemTitleInput.value || '').trim() || "Multi-Item Fee Collection";
+            if (generatedTitle.length > 200) {
+                generatedTitle = generatedTitle.substring(0, 197) + '...';
             }
+            if (titleSelect) titleSelect.value = 'CUSTOM';
+            if (customTitleInput) customTitleInput.value = generatedTitle;
         } else {
             hiddenItemsJson.value = '';
+            if (titleSelect && !titleSelect.value) {
+                e.preventDefault();
+                alert("Please select a fee title.");
+                titleSelect.focus();
+                return;
+            }
+            if (titleSelect && titleSelect.value === 'CUSTOM' && (!customTitleInput.value || !customTitleInput.value.trim())) {
+                e.preventDefault();
+                alert("Please enter a custom fee title.");
+                customTitleInput.focus();
+                return;
+            }
         }
+
+        // Validate immediate payment if enabled
+        if (collectPaymentNow && collectPaymentNow.checked) {
+            const amountPaid = parseFloat(amountPaidInput.value);
+            if (isNaN(amountPaid) || amountPaid <= 0) {
+                e.preventDefault();
+                alert("Please enter a valid amount being paid today.");
+                amountPaidInput.focus();
+                return;
+            }
+        }
+
+        // Provide visual indicator that submission is in progress
+        btnSubmitInvoice.style.pointerEvents = 'none';
+        btnSubmitInvoice.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Generating Invoice...';
     });
 
     if (studentSelect) {

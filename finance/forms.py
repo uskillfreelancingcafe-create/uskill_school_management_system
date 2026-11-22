@@ -8,7 +8,8 @@ class FeeInvoiceForm(forms.ModelForm):
         choices=[],
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_fee_title_select'}),
         label="Fee Title",
-        help_text="Select a standard school fee title or choose 'Other / Custom Fee Title...'"
+        help_text="Select a standard school fee title or choose 'Other / Custom Fee Title...'",
+        required=False,
     )
     custom_title = forms.CharField(
         required=False,
@@ -20,7 +21,7 @@ class FeeInvoiceForm(forms.ModelForm):
         model = FeeInvoice
         fields = ['student', 'session', 'title', 'total_amount', 'due_date']
         widgets = {
-            'due_date': forms.DateInput(attrs={'type': 'date'}),
+            'due_date': forms.DateInput(attrs={'type': 'date', 'id': 'id_due_date'}),
             'total_amount': forms.NumberInput(attrs={'placeholder': '0.00', 'step': '0.01', 'id': 'id_total_amount'}),
             'student': forms.Select(attrs={'class': 'form-select', 'id': 'id_student_select'}),
             'session': forms.Select(attrs={'class': 'form-select', 'id': 'id_session_select'}),
@@ -44,20 +45,26 @@ class FeeInvoiceForm(forms.ModelForm):
 
         self.fields['title'].choices = choices
 
-        if not self.instance.pk and not self.initial.get('session'):
-            curr_session = AcademicSession.objects.filter(is_current=True).first()
-            if curr_session:
-                self.fields['session'].initial = curr_session.id
+        if not self.instance.pk:
+            if not self.initial.get('session'):
+                curr_session = AcademicSession.objects.filter(is_current=True).first()
+                if curr_session:
+                    self.fields['session'].initial = curr_session.id
+            if not self.initial.get('due_date'):
+                from datetime import date, timedelta
+                self.fields['due_date'].initial = date.today() + timedelta(days=15)
 
     def clean(self):
         cleaned_data = super().clean()
         title = cleaned_data.get('title')
         custom = cleaned_data.get('custom_title', '').strip()
-        if title == 'CUSTOM':
-            if not custom:
-                self.add_error('custom_title', 'Please provide a custom fee title.')
-            else:
+        if title == 'CUSTOM' or not title:
+            if custom:
+                if len(custom) > 250:
+                    custom = custom[:247] + '...'
                 cleaned_data['title'] = custom
+            else:
+                self.add_error('custom_title', 'Please provide a fee title.')
         return cleaned_data
 
 

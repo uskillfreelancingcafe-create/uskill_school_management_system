@@ -148,7 +148,7 @@ class FeeInvoice(models.Model):
     invoice_number = models.CharField(max_length=50, unique=True, editable=False)
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='invoices')
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE)
-    title = models.CharField(max_length=150, help_text="e.g. November 2026 Tuition & Lab Fee")
+    title = models.CharField(max_length=255, help_text="e.g. November 2026 Tuition & Lab Fee")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     due_date = models.DateField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='UNPAID')

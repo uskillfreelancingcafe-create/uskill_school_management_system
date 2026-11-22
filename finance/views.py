@@ -174,11 +174,16 @@ def invoice_create(request):
 
             messages.success(request, f"Invoice '{inv.invoice_number}' created for {inv.student.full_name}!")
             return redirect('invoice_detail', invoice_id=inv.id)
+        else:
+            messages.error(request, "Please check the highlighted errors in the form below.")
     else:
         initial_student = request.GET.get('student')
         initial_title = request.GET.get('title')
         initial_session = request.GET.get('session')
-        initial_data = {}
+        from datetime import timedelta
+        initial_data = {
+            'due_date': (date.today() + timedelta(days=15)).strftime('%Y-%m-%d')
+        }
         if initial_student:
             initial_data['student'] = initial_student
         if initial_title:
