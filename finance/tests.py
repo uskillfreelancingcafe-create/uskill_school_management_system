@@ -942,4 +942,67 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertEqual(res['Content-Type'], 'application/pdf')
         self.assertTrue(len(res.content) > 1000)
 
+    def test_three_part_challan_layout_and_pdf(self):
+        invoice = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="Composite Fee Collection",
+            total_amount=Decimal('2740.00'),
+            due_date=date(2026, 12, 1)
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=invoice,
+            category=self.cat_tuition,
+            description="Tuition Fee (1 Month)",
+            unit_price=Decimal('160.00'),
+            quantity=Decimal('1.00'),
+            discount_amount=Decimal('160.00'),
+            total_amount=Decimal('0.00')
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=invoice,
+            category=self.cat_exam,
+            description="Term Examination Fee",
+            unit_price=Decimal('600.00'),
+            quantity=Decimal('1.00'),
+            discount_amount=Decimal('0.00'),
+            total_amount=Decimal('600.00')
+        )
+
+        # Test invoice detail view context
+        detail_res = self.client.get(reverse('invoice_detail', args=[invoice.id]))
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertIn('challan_copies', detail_res.context)
+        self.assertEqual(len(detail_res.context['challan_copies']), 3)
+        self.assertEqual(detail_res.context['challan_copies'][0]['title'], 'Bank Copy')
+        self.assertEqual(detail_res.context['challan_copies'][1]['title'], 'Student Copy')
+        self.assertEqual(detail_res.context['challan_copies'][2]['title'], 'School Copy')
+        self.assertContains(detail_res, '1. Bank Copy')
+        self.assertContains(detail_res, '2. Student Copy')
+        self.assertContains(detail_res, '3. School Copy')
+        self.assertContains(detail_res, 'Print 3-Part Bank Challan')
+
+        # Test 3-part PDF endpoint
+        pdf_res = self.client.get(reverse('invoice_pdf', args=[invoice.id]) + '?layout=3part')
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_res.content.startswith(b'%PDF-'))
+        self.assertGreater(len(pdf_res.content), 2000)
+
+        # Test single PDF endpoint
+        single_pdf_res = self.client.get(reverse('invoice_pdf', args=[invoice.id]) + '?layout=single')
+        self.assertEqual(single_pdf_res.status_code, 200)
+        self.assertEqual(single_pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(single_pdf_res.content.startswith(b'%PDF-'))
+
+    def test_amount_to_taka_words(self):
+        from finance.services import amount_to_taka_words
+        self.assertEqual(amount_to_taka_words(0), 'Zero Taka Only')
+        self.assertEqual(amount_to_taka_words(Decimal('0.00')), 'Zero Taka Only')
+        self.assertEqual(amount_to_taka_words(160), 'One Hundred Sixty Taka Only')
+        self.assertEqual(amount_to_taka_words(2740), 'Two Thousand Seven Hundred Forty Taka Only')
+        self.assertEqual(amount_to_taka_words(Decimal('5260.00')), 'Five Thousand Two Hundred Sixty Taka Only')
+        self.assertEqual(amount_to_taka_words(Decimal('150000.00')), 'One Lakh Fifty Thousand Taka Only')
+        self.assertEqual(amount_to_taka_words(Decimal('2740.50')), 'Two Thousand Seven Hundred Forty Taka and Fifty Paisa Only')
+
 

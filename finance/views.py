@@ -7,18 +7,19 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Q, Count
-from core.models import AcademicSession
+from core.models import AcademicSession, SchoolSetting
 from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
 from .models import FeeInvoice, FeeInvoiceItem, FeePayment, Income, Expense, SalaryPayment, FeeCategory, FeeStructure, PrivilegeWaiverRule
 from .forms import FeeInvoiceForm, FeePaymentForm, IncomeForm, ExpenseForm, SalaryPaymentForm, FeeStructureForm, FeeCategoryForm
-from .pdf_generator import generate_invoice_pdf
+from .pdf_generator import generate_invoice_pdf, generate_3part_challan_pdf
 from .services import (
     calculate_student_annual_fee,
     calculate_fee_for_title,
     seed_standard_fee_structures,
     seed_standard_fee_categories,
     get_default_fee_structure_templates_for_class,
+    amount_to_taka_words,
 )
 
 @login_required
@@ -70,11 +71,57 @@ def invoice_detail(request, invoice_id):
         id=invoice_id
     )
     payment_form = FeePaymentForm()
+    school = SchoolSetting.objects.first()
+    enrollment = StudentEnrollment.objects.filter(
+        student=invoice.student,
+        session=invoice.session
+    ).select_related('class_level', 'section').first()
+    if not enrollment:
+        enrollment = invoice.student.enrollments.select_related('class_level', 'section').order_by('-session__start_date').first()
+
+    due_for_words = invoice.balance_due if invoice.balance_due > 0 else invoice.total_amount
+    amount_in_words = amount_to_taka_words(due_for_words)
+    total_billed_in_words = amount_to_taka_words(invoice.total_amount)
+
+    challan_copies = [
+        {
+            'copy_id': 'BANK',
+            'copy_number': 1,
+            'title': 'Bank Copy',
+            'subtitle': 'To be kept in bank upon deposit',
+            'badge_class': 'bg-secondary',
+            'border_color': '#475569',
+            'instruction': 'Bank cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies to depositor.'
+        },
+        {
+            'copy_id': 'STUDENT',
+            'copy_number': 2,
+            'title': 'Student Copy',
+            'subtitle': 'To be kept by student / guardian',
+            'badge_class': 'bg-primary',
+            'border_color': '#2563EB',
+            'instruction': 'Student / Guardian: Retain this stamped copy safely as official permanent proof of fee deposit.'
+        },
+        {
+            'copy_id': 'SCHOOL',
+            'copy_number': 3,
+            'title': 'School Copy',
+            'subtitle': 'Return to school accounts to record payment',
+            'badge_class': 'bg-dark',
+            'border_color': '#0F172A',
+            'instruction': 'Submit this stamped copy to the school accounts office / cashier to record the payment in the SMS.'
+        },
+    ]
 
     context = {
         'invoice': invoice,
         'payments': invoice.payments.all().order_by('-payment_date'),
         'payment_form': payment_form,
+        'school': school,
+        'enrollment': enrollment,
+        'amount_in_words': amount_in_words,
+        'total_billed_in_words': total_billed_in_words,
+        'challan_copies': challan_copies,
     }
     return render(request, 'finance/invoice_detail.html', context)
 
@@ -92,7 +139,12 @@ def invoice_pdf(request, invoice_id):
             messages.error(request, "You do not have permission to view that invoice.")
             return redirect('student_portal')
 
-    pdf_bytes = generate_invoice_pdf(invoice)
+    layout = request.GET.get('layout', '3part')
+    if layout == 'single':
+        pdf_bytes = generate_invoice_pdf(invoice)
+    else:
+        pdf_bytes = generate_3part_challan_pdf(invoice)
+
     safe_name = f"receipt_{invoice.invoice_number}".replace(' ', '_')
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="{safe_name}.pdf"'

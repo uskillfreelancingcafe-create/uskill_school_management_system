@@ -467,3 +467,50 @@ def calculate_fee_for_title(student, session, title):
         'is_tuition': is_tuition,
         'explanation': explanation,
     }
+
+
+def amount_to_taka_words(amount):
+    """
+    Converts a numeric amount to Bangladeshi Taka words (e.g. 'Two Thousand Seven Hundred Forty Taka Only').
+    Handles thousands, lakhs, and crores according to Bangladesh financial conventions.
+    """
+    try:
+        amt = Decimal(str(amount))
+    except Exception:
+        return 'Zero Taka Only'
+
+    if amt == Decimal('0.00') or amt == 0:
+        return 'Zero Taka Only'
+
+    ones = [
+        '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+        'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+        'Seventeen', 'Eighteen', 'Nineteen'
+    ]
+    tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+
+    def num_to_words(n):
+        if n == 0:
+            return ''
+        elif n < 20:
+            return ones[n]
+        elif n < 100:
+            return tens[n // 10] + (' ' + ones[n % 10] if n % 10 != 0 else '')
+        elif n < 1000:
+            return ones[n // 100] + ' Hundred' + (' ' + num_to_words(n % 100) if n % 100 != 0 else '')
+        elif n < 100000:  # up to 99,999 (Thousand)
+            return num_to_words(n // 1000) + ' Thousand' + (' ' + num_to_words(n % 1000) if n % 1000 != 0 else '')
+        elif n < 10000000:  # up to 99,99,999 (Lakh)
+            return num_to_words(n // 100000) + ' Lakh' + (' ' + num_to_words(n % 100000) if n % 100000 != 0 else '')
+        else:  # Crore
+            return num_to_words(n // 10000000) + ' Crore' + (' ' + num_to_words(n % 10000000) if n % 10000000 != 0 else '')
+
+    taka = int(amt)
+    paisa = int(round((amt - taka) * 100))
+
+    taka_part = num_to_words(taka).strip()
+    words = f"{taka_part} Taka" if taka_part else "Zero Taka"
+    if paisa > 0:
+        words += f" and {num_to_words(paisa).strip()} Paisa"
+    words += " Only"
+    return words

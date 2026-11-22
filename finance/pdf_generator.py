@@ -1,6 +1,6 @@
 import os
 import io
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib import colors
 from reportlab.lib.units import inch
 from reportlab.platypus import (
@@ -11,6 +11,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from core.models import SchoolSetting
 from students.models import StudentEnrollment
+from .services import amount_to_taka_words
 
 def generate_invoice_pdf(invoice, school=None):
     """
@@ -434,5 +435,211 @@ def generate_invoice_pdf(invoice, school=None):
 
     # Build PDF
     doc.build(story)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+def generate_3part_challan_pdf(invoice, school=None):
+    """
+    Generates an A4 Landscape, 3-column Fee Deposit Challan PDF:
+      - Column 1: Bank Copy (To be retained by receiving bank)
+      - Column 2: Student Copy (To be retained by student / guardian)
+      - Column 3: School Copy (Return to school accounts to record payment)
+    Separated by vertical cut lines.
+    """
+    if not school:
+        school = SchoolSetting.objects.first()
+        if not school:
+            school = SchoolSetting(
+                school_name="uSkill English Medium School",
+                school_motto="Excellence in Education & Leadership",
+                address="Education City",
+                phone="+880 1700-000000",
+                email="info@school.edu"
+            )
+
+    student = invoice.student
+    enrollment = StudentEnrollment.objects.filter(
+        student=student,
+        session=invoice.session
+    ).select_related('class_level', 'section').first()
+    if not enrollment:
+        enrollment = student.enrollments.select_related('class_level', 'section').order_by('-session__start_date').first()
+
+    cls_name = enrollment.class_level.name if enrollment else "N/A"
+    sec_name = enrollment.section.name if enrollment else "N/A"
+    roll_no = str(enrollment.roll_number) if enrollment else "N/A"
+    priv_name = student.get_privilege_display() if hasattr(student, 'get_privilege_display') else 'Regular'
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        leftMargin=12,
+        rightMargin=12,
+        topMargin=12,
+        bottomMargin=12
+    )
+
+    styles = getSampleStyleSheet()
+
+    s_school = ParagraphStyle('ChallanSchool', fontName='Helvetica-Bold', fontSize=10, leading=12, alignment=TA_CENTER)
+    s_sub = ParagraphStyle('ChallanSub', fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
+    s_badge = ParagraphStyle('ChallanBadge', fontName='Helvetica-Bold', fontSize=7.5, leading=9.5, alignment=TA_CENTER, textColor=colors.white)
+    s_meta_l = ParagraphStyle('ChallanMetaL', fontName='Helvetica-Bold', fontSize=6.5, leading=8.5, textColor=colors.HexColor('#334155'))
+    s_meta_v = ParagraphStyle('ChallanMetaV', fontName='Helvetica', fontSize=6.5, leading=8.5, textColor=colors.HexColor('#0F172A'))
+    s_th = ParagraphStyle('ChallanTH', fontName='Helvetica-Bold', fontSize=6.5, leading=8.5, alignment=TA_CENTER, textColor=colors.white)
+    s_td_l = ParagraphStyle('ChallanTDL', fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=TA_LEFT)
+    s_td_r = ParagraphStyle('ChallanTDR', fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=TA_RIGHT)
+    s_td_c = ParagraphStyle('ChallanTDC', fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=TA_CENTER)
+    s_note = ParagraphStyle('ChallanNote', fontName='Helvetica-Oblique', fontSize=5.5, leading=7, alignment=TA_CENTER, textColor=colors.HexColor('#64748B'))
+    s_cut = ParagraphStyle('ChallanCut', fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=TA_CENTER, textColor=colors.HexColor('#94A3B8'))
+
+    due_amt = invoice.balance_due if invoice.balance_due > 0 else invoice.total_amount
+    in_words = amount_to_taka_words(due_amt)
+
+    def build_single_copy(copy_title, copy_sub, bg_color):
+        elements = []
+        # 1. School Header
+        elements.append(Paragraph(f"<b>{school.school_name}</b>", s_school))
+        elements.append(Paragraph(f"FEE DEPOSIT SLIP / BANK CHALLAN &bull; Session: {invoice.session.name}", s_sub))
+        elements.append(Spacer(1, 2))
+
+        # 2. Copy Label Badge
+        badge_p = Paragraph(f"<b>{copy_title.upper()}</b> &bull; <font size='5.5'>{copy_sub}</font>", s_badge)
+        b_table = Table([[badge_p]], colWidths=[250])
+        b_table.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,-1), bg_color),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('TOPPADDING', (0,0), (-1,-1), 2),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        ]))
+        elements.append(b_table)
+        elements.append(Spacer(1, 3))
+
+        # 3. Bank Info & Challan Meta
+        status_txt = invoice.get_status_display().upper()
+        bank_meta = [
+            [Paragraph("<b>Bank:</b> Sonali Bank PLC", s_meta_l), Paragraph(f"<b>Challan:</b> {invoice.invoice_number}", s_meta_v)],
+            [Paragraph("<b>A/C:</b> 01234567890 (Main Br)", s_meta_l), Paragraph(f"<b>Date:</b> {invoice.created_at.strftime('%d/%m/%Y')}", s_meta_v)],
+            [Paragraph("<b>Due Date:</b> " + invoice.due_date.strftime('%d/%m/%Y'), s_meta_l), Paragraph(f"<b>Status:</b> {status_txt}", s_meta_v)],
+        ]
+        t_bank = Table(bank_meta, colWidths=[130, 120])
+        t_bank.setStyle(TableStyle([
+            ('TOPPADDING', (0,0), (-1,-1), 1),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 1),
+            ('LEFTPADDING', (0,0), (-1,-1), 2),
+            ('RIGHTPADDING', (0,0), (-1,-1), 2),
+            ('LINEBELOW', (0,-1), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
+        ]))
+        elements.append(t_bank)
+        elements.append(Spacer(1, 2))
+
+        # 4. Student Metadata
+        stu_meta = [
+            [Paragraph(f"<b>Student:</b> {student.full_name[:24]}", s_meta_v), Paragraph(f"<b>ID:</b> {student.admission_number}", s_meta_v)],
+            [Paragraph(f"<b>Class:</b> {cls_name} (Sec {sec_name}, Roll {roll_no})", s_meta_v), Paragraph(f"<b>Privilege:</b> {priv_name[:12]}", s_meta_v)],
+        ]
+        t_stu = Table(stu_meta, colWidths=[160, 90])
+        t_stu.setStyle(TableStyle([
+            ('TOPPADDING', (0,0), (-1,-1), 1),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 1),
+            ('LEFTPADDING', (0,0), (-1,-1), 2),
+            ('RIGHTPADDING', (0,0), (-1,-1), 2),
+            ('LINEBELOW', (0,-1), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
+        ]))
+        elements.append(t_stu)
+        elements.append(Spacer(1, 3))
+
+        # 5. Fee Line Items Table
+        it_rows = [[
+            Paragraph("Particulars", s_th),
+            Paragraph("Rate", s_th),
+            Paragraph("Disc", s_th),
+            Paragraph("Net (Tk.)", s_th),
+        ]]
+
+        if invoice.items.exists():
+            for it in invoice.items.all():
+                disc = f"-{it.discount_amount:g}" if it.discount_amount > 0 else "-"
+                it_rows.append([
+                    Paragraph(it.description[:22], s_td_l),
+                    Paragraph(f"{it.unit_price:g}", s_td_c),
+                    Paragraph(disc, s_td_c),
+                    Paragraph(f"<b>{it.total_amount:g}</b>", s_td_r),
+                ])
+        else:
+            it_rows.append([
+                Paragraph(invoice.title[:22], s_td_l),
+                Paragraph(f"{invoice.total_amount:g}", s_td_c),
+                Paragraph("-", s_td_c),
+                Paragraph(f"<b>{invoice.total_amount:g}</b>", s_td_r),
+            ])
+
+        # Totals
+        it_rows.append([Paragraph("<b>Total Billed:</b>", s_td_r), "", "", Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", s_td_r)])
+        it_rows.append([Paragraph("<b>Amount Paid:</b>", s_td_r), "", "", Paragraph(f"Tk. {invoice.total_paid:,.2f}", s_td_r)])
+        it_rows.append([Paragraph("<b>Net Payable Due:</b>", s_td_r), "", "", Paragraph(f"<font color='#B91C1C'><b>Tk. {invoice.balance_due:,.2f}</b></font>", s_td_r)])
+
+        footer_idx = len(it_rows) - 3
+        t_items = Table(it_rows, colWidths=[130, 38, 38, 44])
+        t_items.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#1E293B')),
+            ('TOPPADDING', (0,0), (-1,-1), 1.5),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 1.5),
+            ('LEFTPADDING', (0,0), (-1,-1), 2),
+            ('RIGHTPADDING', (0,0), (-1,-1), 2),
+            ('GRID', (0,0), (-1, footer_idx - 1), 0.5, colors.HexColor('#E2E8F0')),
+            ('SPAN', (0, footer_idx), (2, footer_idx)),
+            ('SPAN', (0, footer_idx+1), (2, footer_idx+1)),
+            ('SPAN', (0, footer_idx+2), (2, footer_idx+2)),
+            ('BACKGROUND', (0, footer_idx), (-1, -1), colors.HexColor('#F8FAFC')),
+            ('LINEABOVE', (0, footer_idx), (-1, footer_idx), 0.75, colors.HexColor('#CBD5E1')),
+            ('LINEBELOW', (0, -1), (-1, -1), 1, colors.HexColor('#CBD5E1')),
+        ]))
+        elements.append(t_items)
+        elements.append(Spacer(1, 2))
+
+        # 6. In Words
+        elements.append(Paragraph(f"<b>In Words:</b> {in_words}", ParagraphStyle('ChallanWrd', fontName='Helvetica', fontSize=5.8, leading=7.5)))
+        elements.append(Spacer(1, 6))
+
+        # 7. Signatures
+        sig_data = [
+            ['_________________', '_________________', '_________________'],
+            ['Depositor / Student', 'Bank Cashier / Seal', 'School Accounts']
+        ]
+        t_sig = Table(sig_data, colWidths=[83, 84, 83])
+        t_sig.setStyle(TableStyle([
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('FONTNAME', (0,0), (-1,-1), 'Helvetica'),
+            ('FONTSIZE', (0,0), (-1,-1), 5.5),
+            ('LEADING', (0,0), (-1,-1), 7),
+            ('TOPPADDING', (0,0), (-1,-1), 1),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 1),
+            ('TEXTCOLOR', (0,0), (-1,-1), colors.HexColor('#475569')),
+        ]))
+        elements.append(t_sig)
+        elements.append(Spacer(1, 2))
+        elements.append(Paragraph(f"&bull; <i>{copy_title}: {copy_sub}</i>", s_note))
+        return elements
+
+    c_bank = build_single_copy("1. Bank Copy", "To be kept in bank upon deposit", colors.HexColor('#475569'))
+    c_stu = build_single_copy("2. Student Copy", "To be kept by student / guardian", colors.HexColor('#1E40AF'))
+    c_sch = build_single_copy("3. School Copy", "Return to school to record payment", colors.HexColor('#0F172A'))
+
+    main_table = Table([[c_bank, c_stu, c_sch]], colWidths=[264, 264, 264])
+    main_table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ('LEFTPADDING', (0,0), (-1,-1), 6),
+        ('RIGHTPADDING', (0,0), (-1,-1), 6),
+        ('LINEBEFORE', (1,0), (1,-1), 1, colors.HexColor('#94A3B8')),
+        ('LINEBEFORE', (2,0), (2,-1), 1, colors.HexColor('#94A3B8')),
+    ]))
+
+    doc.build([main_table])
     buffer.seek(0)
     return buffer.getvalue()
