@@ -19,7 +19,12 @@ from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required
 from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
-from .utils import generate_next_admission_number, save_repositioned_student_photo, process_repositioned_image
+from .utils import (
+    generate_next_admission_number,
+    save_repositioned_student_photo,
+    process_repositioned_image,
+    get_student_navigation
+)
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
 
@@ -222,6 +227,9 @@ def student_edit(request, student_id):
             for s in cl.sections.all()
         ]
 
+    # Calculate student navigation (previous / next student within active class cohort)
+    nav = get_student_navigation(student, current_enrollment, request)
+
     if request.method == 'POST':
         form = StudentEditForm(
             request.POST,
@@ -247,8 +255,16 @@ def student_edit(request, student_id):
                         except Exception:
                             pass
 
-                messages.success(request, f"Record for {updated_student.full_name} updated successfully!")
-                return redirect('student_detail', student_id=updated_student.id)
+                save_action = request.POST.get('save_action', 'save')
+                if save_action == 'save_and_next' and nav['next_student']:
+                    messages.success(request, f"Saved changes for {updated_student.full_name}! Now editing {nav['next_student'].full_name}.")
+                    return redirect(f"{reverse('student_edit', kwargs={'student_id': nav['next_student'].id})}{nav['query_params']}")
+                elif save_action == 'save_and_prev' and nav['prev_student']:
+                    messages.success(request, f"Saved changes for {updated_student.full_name}! Now editing {nav['prev_student'].full_name}.")
+                    return redirect(f"{reverse('student_edit', kwargs={'student_id': nav['prev_student'].id})}{nav['query_params']}")
+                else:
+                    messages.success(request, f"Record for {updated_student.full_name} updated successfully!")
+                    return redirect('student_detail', student_id=updated_student.id)
             except Exception as e:
                 messages.error(request, f"Error updating student: {str(e)}")
         else:
@@ -267,6 +283,9 @@ def student_edit(request, student_id):
         'sessions': sessions,
         'classes': classes,
         'class_sections_json': json.dumps(class_sections_map),
+        'nav': nav,
+        'prev_student': nav['prev_student'],
+        'next_student': nav['next_student'],
     }
     return render(request, 'students/student_edit.html', context)
 

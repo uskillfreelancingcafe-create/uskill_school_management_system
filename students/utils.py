@@ -136,3 +136,111 @@ def generate_next_admission_number(class_level=None, session=None, year=None, cl
 
     next_seq = max_seq + 1 + offset
     return f"{prefix}{next_seq:03d}"
+
+
+def get_student_navigation(student, current_enrollment=None, request=None):
+    """
+    Computes previous and next student relative to the current student
+    within their active class cohort, preserving query filters when available.
+    """
+    from core.models import AcademicSession
+    from academics.models import ClassLevel, Section
+    from .models import Student, StudentEnrollment
+
+    session_id = request.GET.get('session') if request else None
+    class_id = request.GET.get('class_level') if request else None
+    section_id = request.GET.get('section') if request else None
+
+    session = None
+    class_level = None
+    section = None
+
+    if current_enrollment:
+        session = current_enrollment.session
+        class_level = current_enrollment.class_level
+        section = current_enrollment.section
+
+    # Override with request query params if explicitly passed
+    if session_id and str(session_id).isdigit():
+        found_session = AcademicSession.objects.filter(id=int(session_id)).first()
+        if found_session:
+            session = found_session
+
+    if class_id and str(class_id).isdigit():
+        found_class = ClassLevel.objects.filter(id=int(class_id)).first()
+        if found_class:
+            class_level = found_class
+
+    if section_id and str(section_id).isdigit():
+        found_section = Section.objects.filter(id=int(section_id)).first()
+        if found_section:
+            section = found_section
+
+    student_list = []
+    context_label = ""
+
+    if class_level and session:
+        qs = StudentEnrollment.objects.filter(
+            session=session,
+            class_level=class_level,
+            student__is_active=True
+        )
+        if section_id and section:
+            qs = qs.filter(section=section)
+            context_label = f"{class_level.name} - Sec {section.name}"
+        else:
+            context_label = f"{class_level.name}"
+
+        enrollments = list(qs.select_related('student', 'section', 'class_level').order_by(
+            'section__name', 'roll_number', 'student__admission_number', 'student__id'
+        ))
+
+        for en in enrollments:
+            s = en.student
+            s.nav_roll = en.roll_number
+            s.nav_section = en.section.name if en.section else ""
+            student_list.append(s)
+
+    if not student_list or student not in student_list:
+        # Fallback to all active students in school
+        all_students = list(Student.objects.filter(is_active=True).order_by('admission_number', 'id'))
+        if student in all_students:
+            student_list = all_students
+            context_label = "All Students"
+        else:
+            # If current student is inactive, include all
+            student_list = list(Student.objects.all().order_by('admission_number', 'id'))
+            context_label = "All Students"
+
+    try:
+        current_idx = student_list.index(student)
+    except ValueError:
+        return {
+            'prev_student': None,
+            'next_student': None,
+            'current_index': 0,
+            'total_count': 0,
+            'context_label': context_label,
+            'query_params': '',
+        }
+
+    prev_student = student_list[current_idx - 1] if current_idx > 0 else None
+    next_student = student_list[current_idx + 1] if current_idx < len(student_list) - 1 else None
+
+    # Preserve any query parameters
+    q_params = []
+    if request:
+        for k in ['session', 'class_level', 'section', 'q', 'privilege']:
+            v = request.GET.get(k)
+            if v:
+                q_params.append(f"{k}={v}")
+    query_string = f"?{'&'.join(q_params)}" if q_params else ""
+
+    return {
+        'prev_student': prev_student,
+        'next_student': next_student,
+        'current_index': current_idx + 1,
+        'total_count': len(student_list),
+        'context_label': context_label,
+        'query_params': query_string,
+    }

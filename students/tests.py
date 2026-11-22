@@ -1215,6 +1215,77 @@ class StudentPrivilegeTests(TestCase):
         self.assertIn('privilege', content)
         self.assertIn('Scholarship', content)
 
+    def test_student_edit_navigation_prev_and_next(self):
+        self.client.force_login(self.admin)
+
+        s1 = Student.objects.create(
+            admission_number="ADM-NAV-01", first_name="Alice", last_name="Walker",
+            gender="F", address="Street 1"
+        )
+        s2 = Student.objects.create(
+            admission_number="ADM-NAV-02", first_name="Bob", last_name="Dylan",
+            gender="M", address="Street 2"
+        )
+        s3 = Student.objects.create(
+            admission_number="ADM-NAV-03", first_name="Charlie", last_name="Chaplin",
+            gender="M", address="Street 3"
+        )
+
+        StudentEnrollment.objects.create(student=s1, session=self.session, class_level=self.class_level, section=self.section, roll_number=10)
+        StudentEnrollment.objects.create(student=s2, session=self.session, class_level=self.class_level, section=self.section, roll_number=11)
+        StudentEnrollment.objects.create(student=s3, session=self.session, class_level=self.class_level, section=self.section, roll_number=12)
+
+        # Edit s2 (middle student)
+        res = self.client.get(reverse('student_edit', kwargs={'student_id': s2.id}))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['prev_student'], s1)
+        self.assertEqual(res.context['next_student'], s3)
+        self.assertContains(res, reverse('student_edit', kwargs={'student_id': s1.id}))
+        self.assertContains(res, reverse('student_edit', kwargs={'student_id': s3.id}))
+
+        # Edit s1 (first student) -> next student should be s2
+        res_s1 = self.client.get(reverse('student_edit', kwargs={'student_id': s1.id}))
+        self.assertEqual(res_s1.status_code, 200)
+        self.assertEqual(res_s1.context['next_student'], s2)
+
+    def test_student_edit_save_and_next(self):
+        self.client.force_login(self.admin)
+
+        s_first = Student.objects.create(
+            admission_number="ADM-SN-01", first_name="David", last_name="Bowie",
+            gender="M", address="London"
+        )
+        s_second = Student.objects.create(
+            admission_number="ADM-SN-02", first_name="Elton", last_name="John",
+            gender="M", address="London"
+        )
+
+        StudentEnrollment.objects.create(student=s_first, session=self.session, class_level=self.class_level, section=self.section, roll_number=20)
+        StudentEnrollment.objects.create(student=s_second, session=self.session, class_level=self.class_level, section=self.section, roll_number=21)
+
+        post_data = {
+            'admission_number': s_first.admission_number,
+            'first_name': 'David-Updated',
+            'last_name': 'Bowie',
+            'gender': 'M',
+            'is_active': 'on',
+            'parent_name': 'Parent Bowie',
+            'parent_phone': '01811223344',
+            'parent_relation': 'Father',
+            'address': 'London UK',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 20,
+            'save_action': 'save_and_next',
+        }
+        res = self.client.post(reverse('student_edit', kwargs={'student_id': s_first.id}), data=post_data)
+        self.assertEqual(res.status_code, 302)
+        self.assertIn(reverse('student_edit', kwargs={'student_id': s_second.id}), res.url)
+
+        s_first.refresh_from_db()
+        self.assertEqual(s_first.first_name, 'David-Updated')
+
 
 
 
