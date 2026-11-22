@@ -242,54 +242,122 @@ def generate_invoice_pdf(invoice, school=None):
     story.append(Spacer(1, 12))
 
     # 4. Invoiced Billing Details Table
-    items_table_data = [
-        [
-            Paragraph("Fee Billing Description", style_cell_header),
-            Paragraph("Academic Session", style_cell_header),
-            Paragraph("Due Date", style_cell_header),
-            Paragraph("Amount Billed", style_cell_header),
-        ],
-        [
-            Paragraph(f"<b>{invoice.title}</b><br/><font color='#64748B' size='-1'>Official institutional academic fee assessment</font>", style_cell_left),
-            Paragraph(invoice.session.name, style_cell_body),
-            Paragraph(invoice.due_date.strftime('%b %d, %Y'), style_cell_body),
-            Paragraph(f"<b>${invoice.total_amount:,.2f}</b>", style_cell_right),
-        ],
-        [
-            Paragraph("<b>Total Amount Billed:</b>", style_cell_right),
-            Paragraph("", style_cell_body),
-            Paragraph("", style_cell_body),
-            Paragraph(f"<b>${invoice.total_amount:,.2f}</b>", style_cell_right),
-        ],
-        [
-            Paragraph("<b>Total Amount Paid:</b>", style_cell_right),
-            Paragraph("", style_cell_body),
-            Paragraph("", style_cell_body),
-            Paragraph(f"<font color='#16A34A'><b>${invoice.total_paid:,.2f}</b></font>", style_cell_right),
-        ],
-        [
-            Paragraph("<b>Balance Outstanding:</b>", style_cell_right),
-            Paragraph("", style_cell_body),
-            Paragraph("", style_cell_body),
-            Paragraph(f"<font color='#DC2626'><b>${invoice.balance_due:,.2f}</b></font>", style_cell_right),
-        ],
-    ]
-    items_table = Table(items_table_data, colWidths=[3.7*inch, 1.2*inch, 1.1*inch, 1.3*inch])
-    items_table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#065F46')),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('GRID', (0, 0), (-1, 1), 0.5, colors.HexColor('#CBD5E1')),
-        ('TOPPADDING', (0, 0), (-1, -1), 5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        # Styling footer rows
-        ('BACKGROUND', (0, 2), (-1, -1), colors.HexColor('#F8FAFC')),
-        ('SPAN', (0, 2), (2, 2)),
-        ('SPAN', (0, 3), (2, 3)),
-        ('SPAN', (0, 4), (2, 4)),
-        ('LINEABOVE', (0, 2), (-1, 2), 1, colors.HexColor('#CBD5E1')),
-        ('LINEBELOW', (0, 4), (-1, 4), 1.5, colors.HexColor('#CBD5E1')),
-    ]))
+    has_line_items = invoice.items.exists()
+
+    if has_line_items:
+        items_table_data = [
+            [
+                Paragraph("Fee Billing Item", style_cell_header),
+                Paragraph("Unit Rate", style_cell_header),
+                Paragraph("Qty / Period", style_cell_header),
+                Paragraph("Concession", style_cell_header),
+                Paragraph("Amount Billed", style_cell_header),
+            ]
+        ]
+        for item in invoice.items.all():
+            disc_str = f"-Tk. {item.discount_amount:,.2f}" if item.discount_amount > 0 else "-"
+            qty_str = f"{item.quantity:.0f}" if item.quantity == int(item.quantity) else f"{item.quantity:.2f}"
+            items_table_data.append([
+                Paragraph(f"<b>{item.description}</b>", style_cell_left),
+                Paragraph(f"Tk. {item.unit_price:,.2f}", style_cell_body),
+                Paragraph(qty_str, style_cell_body),
+                Paragraph(disc_str, style_cell_body),
+                Paragraph(f"<b>Tk. {item.total_amount:,.2f}</b>", style_cell_right),
+            ])
+
+        # Footer rows
+        footer_start_idx = len(items_table_data)
+        items_table_data.extend([
+            [
+                Paragraph("<b>Total Amount Billed:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", style_cell_right),
+            ],
+            [
+                Paragraph("<b>Total Amount Paid:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<font color='#16A34A'><b>Tk. {invoice.total_paid:,.2f}</b></font>", style_cell_right),
+            ],
+            [
+                Paragraph("<b>Balance Outstanding:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<font color='#DC2626'><b>Tk. {invoice.balance_due:,.2f}</b></font>", style_cell_right),
+            ],
+        ])
+
+        items_table = Table(items_table_data, colWidths=[3.1*inch, 1.0*inch, 0.9*inch, 1.0*inch, 1.3*inch])
+        table_styles = [
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#065F46')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, footer_start_idx - 1), 0.5, colors.HexColor('#CBD5E1')),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            # Styling footer rows
+            ('BACKGROUND', (0, footer_start_idx), (-1, -1), colors.HexColor('#F8FAFC')),
+            ('SPAN', (0, footer_start_idx), (3, footer_start_idx)),
+            ('SPAN', (0, footer_start_idx + 1), (3, footer_start_idx + 1)),
+            ('SPAN', (0, footer_start_idx + 2), (3, footer_start_idx + 2)),
+            ('LINEABOVE', (0, footer_start_idx), (-1, footer_start_idx), 1, colors.HexColor('#CBD5E1')),
+            ('LINEBELOW', (0, footer_start_idx + 2), (-1, footer_start_idx + 2), 1.5, colors.HexColor('#CBD5E1')),
+        ]
+        items_table.setStyle(TableStyle(table_styles))
+    else:
+        items_table_data = [
+            [
+                Paragraph("Fee Billing Description", style_cell_header),
+                Paragraph("Academic Session", style_cell_header),
+                Paragraph("Due Date", style_cell_header),
+                Paragraph("Amount Billed", style_cell_header),
+            ],
+            [
+                Paragraph(f"<b>{invoice.title}</b><br/><font color='#64748B' size='-1'>Official institutional academic fee assessment</font>", style_cell_left),
+                Paragraph(invoice.session.name, style_cell_body),
+                Paragraph(invoice.due_date.strftime('%b %d, %Y'), style_cell_body),
+                Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", style_cell_right),
+            ],
+            [
+                Paragraph("<b>Total Amount Billed:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", style_cell_right),
+            ],
+            [
+                Paragraph("<b>Total Amount Paid:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<font color='#16A34A'><b>Tk. {invoice.total_paid:,.2f}</b></font>", style_cell_right),
+            ],
+            [
+                Paragraph("<b>Balance Outstanding:</b>", style_cell_right),
+                Paragraph("", style_cell_body),
+                Paragraph("", style_cell_body),
+                Paragraph(f"<font color='#DC2626'><b>Tk. {invoice.balance_due:,.2f}</b></font>", style_cell_right),
+            ],
+        ]
+        items_table = Table(items_table_data, colWidths=[3.7*inch, 1.2*inch, 1.1*inch, 1.3*inch])
+        items_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#065F46')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, 1), 0.5, colors.HexColor('#CBD5E1')),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            # Styling footer rows
+            ('BACKGROUND', (0, 2), (-1, -1), colors.HexColor('#F8FAFC')),
+            ('SPAN', (0, 2), (2, 2)),
+            ('SPAN', (0, 3), (2, 3)),
+            ('SPAN', (0, 4), (2, 4)),
+            ('LINEABOVE', (0, 2), (-1, 2), 1, colors.HexColor('#CBD5E1')),
+            ('LINEBELOW', (0, 4), (-1, 4), 1.5, colors.HexColor('#CBD5E1')),
+        ]))
+
     story.append(items_table)
     story.append(Spacer(1, 14))
 
@@ -317,7 +385,7 @@ def generate_invoice_pdf(invoice, school=None):
                 Paragraph(p.get_payment_method_display(), style_cell_body),
                 Paragraph(p.transaction_id or "-", style_cell_body),
                 Paragraph(rec_user, style_cell_body),
-                Paragraph(f"<font color='#16A34A'><b>${p.amount_paid:,.2f}</b></font>", style_cell_right),
+                Paragraph(f"<font color='#16A34A'><b>Tk. {p.amount_paid:,.2f}</b></font>", style_cell_right),
             ])
     else:
         pay_table_data.append([
@@ -326,7 +394,7 @@ def generate_invoice_pdf(invoice, school=None):
             Paragraph("", style_cell_body),
             Paragraph("", style_cell_body),
             Paragraph("", style_cell_body),
-            Paragraph("$0.00", style_cell_right),
+            Paragraph("Tk. 0.00", style_cell_right),
         ])
 
     pay_table = Table(pay_table_data, colWidths=[1.5*inch, 1.1*inch, 1.0*inch, 1.4*inch, 1.1*inch, 1.2*inch])

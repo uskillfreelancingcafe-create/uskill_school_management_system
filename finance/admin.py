@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    FeeCategory, FeeStructure, FeeInvoice, FeePayment, PrivilegeWaiverRule,
+    FeeCategory, FeeStructure, FeeInvoice, FeeInvoiceItem, FeePayment, PrivilegeWaiverRule,
     IncomeCategory, Income, ExpenseCategory, Expense, SalaryPayment
 )
 
@@ -19,6 +19,10 @@ class PrivilegeWaiverRuleAdmin(admin.ModelAdmin):
     list_display = ('privilege', 'tuition_discount_percent', 'other_discount_percent', 'description')
     list_filter = ('privilege',)
 
+class FeeInvoiceItemInline(admin.TabularInline):
+    model = FeeInvoiceItem
+    extra = 0
+
 class FeePaymentInline(admin.TabularInline):
     model = FeePayment
     extra = 0
@@ -30,7 +34,7 @@ class FeeInvoiceAdmin(admin.ModelAdmin):
     list_filter = ('status', 'session')
     search_fields = ('invoice_number', 'student__first_name', 'student__last_name', 'student__admission_number')
     readonly_fields = ('invoice_number',)
-    inlines = [FeePaymentInline]
+    inlines = [FeeInvoiceItemInline, FeePaymentInline]
 
 @admin.register(FeePayment)
 class FeePaymentAdmin(admin.ModelAdmin):

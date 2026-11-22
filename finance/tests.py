@@ -8,7 +8,7 @@ from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile, Department
 from finance.models import (
-    FeeCategory, FeeStructure, FeeInvoice, FeePayment,
+    FeeCategory, FeeStructure, FeeInvoice, FeeInvoiceItem, FeePayment,
     Income, IncomeCategory, Expense, ExpenseCategory, SalaryPayment,
     PrivilegeWaiverRule
 )
@@ -655,5 +655,291 @@ class FeeCategoryCRUDTests(TestCase):
         res_post = self.client.post(url, follow=True)
         self.assertEqual(res_post.status_code, 200)
         self.assertFalse(FeeCategory.objects.filter(id=cat_del.id).exists())
+
+
+class MultiItemInvoiceAndPartialPaymentTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_multi', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class_6 = ClassLevel.objects.create(name="Class 6", numeric_order=6)
+        self.section_a = Section.objects.create(name="A", class_level=self.class_6)
+
+        # Student with Half Tuition Privilege
+        self.student = Student.objects.create(
+            admission_number="ADM-6001",
+            first_name="Rafi",
+            last_name="Ahmed",
+            gender="M",
+            date_of_birth=date(2013, 2, 2),
+            privilege='HALF_TUITION'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student, session=self.session, class_level=self.class_6,
+            section=self.section_a, roll_number="1"
+        )
+
+        # Fee Categories
+        self.cat_session = FeeCategory.objects.create(name="Annual Session Fee", frequency='ANNUAL', is_tuition=False)
+        self.cat_tuition = FeeCategory.objects.create(name="Tuition Fee", frequency='MONTHLY', is_tuition=True)
+        self.cat_exam = FeeCategory.objects.create(name="Examination Fee", frequency='PER_TERM', is_tuition=False)
+        self.cat_lab = FeeCategory.objects.create(name="ICT & Computer Lab Fee", frequency='ANNUAL', is_tuition=False)
+
+        # Fee Structures for Class 6
+        FeeStructure.objects.create(session=self.session, class_level=self.class_6, category=self.cat_session, amount=800.00)
+        FeeStructure.objects.create(session=self.session, class_level=self.class_6, category=self.cat_tuition, amount=120.00)
+        FeeStructure.objects.create(session=self.session, class_level=self.class_6, category=self.cat_exam, amount=200.00)
+        FeeStructure.objects.create(session=self.session, class_level=self.class_6, category=self.cat_lab, amount=100.00)
+
+    def test_api_student_fee_items(self):
+        url = reverse('api_student_fee_items')
+        res = self.client.get(url, {'student': self.student.id, 'session': self.session.id})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['student']['privilege'], 'HALF_TUITION')
+        self.assertEqual(data['waiver_info']['tuition_pct'], 50.0)
+
+        # Check fee items returned
+        items = {item['category_name']: item for item in data['fee_items']}
+        self.assertIn("Tuition Fee", items)
+        self.assertIn("Annual Session Fee", items)
+        self.assertIn("Examination Fee", items)
+        self.assertIn("ICT & Computer Lab Fee", items)
+
+        # Tuition fee base 120, 50% discount -> net 60
+        self.assertEqual(items["Tuition Fee"]['base_unit_price'], 120.0)
+        self.assertEqual(items["Tuition Fee"]['discount_percent'], 50.0)
+        self.assertEqual(items["Tuition Fee"]['net_unit_price'], 60.0)
+
+        # Session fee base 800, 0% discount -> net 800
+        self.assertEqual(items["Annual Session Fee"]['base_unit_price'], 800.0)
+        self.assertEqual(items["Annual Session Fee"]['net_unit_price'], 800.0)
+
+    def test_multi_item_invoice_creation_with_line_items(self):
+        """
+        Tests creating an invoice with multiple fee components:
+        Session fee (1x = 800) + 6 months Tuition (6 x 120 - 360 discount = 360) + 1 Exam (1x = 200) + Lab (1x = 100)
+        Total = 800 + 360 + 200 + 100 = 1460.
+        """
+        import json
+        items_payload = [
+            {
+                'category_id': self.cat_session.id,
+                'description': 'Annual Session Fee',
+                'unit_price': 800.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 800.00
+            },
+            {
+                'category_id': self.cat_tuition.id,
+                'description': 'Tuition Fee (6 Months)',
+                'unit_price': 120.00,
+                'quantity': 6,
+                'discount_amount': 360.00,
+                'total_amount': 360.00
+            },
+            {
+                'category_id': self.cat_exam.id,
+                'description': 'Examination Fee (1 Term)',
+                'unit_price': 200.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 200.00
+            },
+            {
+                'category_id': self.cat_lab.id,
+                'description': 'ICT & Computer Lab Fee',
+                'unit_price': 100.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 100.00
+            },
+        ]
+
+        post_data = {
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Fee Collection: Session (1x), Tuition (6 Mos), Exam (1 Term), Lab (1x)',
+            'total_amount': '1460.00',
+            'due_date': '2026-06-30',
+            'invoice_items_json': json.dumps(items_payload),
+        }
+
+        res = self.client.post(reverse('invoice_create'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        invoice = FeeInvoice.objects.get(student=self.student, session=self.session)
+        self.assertEqual(invoice.total_amount, Decimal('1460.00'))
+        self.assertEqual(invoice.status, 'UNPAID')
+        self.assertEqual(invoice.balance_due, Decimal('1460.00'))
+
+        # Check that 4 line items were saved
+        line_items = list(invoice.items.all().order_by('id'))
+        self.assertEqual(len(line_items), 4)
+        self.assertEqual(line_items[0].description, 'Annual Session Fee')
+        self.assertEqual(line_items[0].total_amount, Decimal('800.00'))
+        self.assertEqual(line_items[1].description, 'Tuition Fee (6 Months)')
+        self.assertEqual(line_items[1].quantity, Decimal('6.00'))
+        self.assertEqual(line_items[1].discount_amount, Decimal('360.00'))
+        self.assertEqual(line_items[1].total_amount, Decimal('360.00'))
+
+    def test_multi_item_invoice_with_immediate_partial_payment(self):
+        """
+        User creates invoice of 1460 and pays 1000 in cash immediately.
+        Status should become PARTIAL with balance due 460.
+        """
+        import json
+        items_payload = [
+            {
+                'category_id': self.cat_session.id,
+                'description': 'Annual Session Fee',
+                'unit_price': 800.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 800.00
+            },
+            {
+                'category_id': self.cat_tuition.id,
+                'description': 'Tuition Fee (6 Months)',
+                'unit_price': 120.00,
+                'quantity': 6,
+                'discount_amount': 360.00,
+                'total_amount': 360.00
+            },
+            {
+                'category_id': self.cat_exam.id,
+                'description': 'Examination Fee (1 Term)',
+                'unit_price': 200.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 200.00
+            },
+            {
+                'category_id': self.cat_lab.id,
+                'description': 'ICT & Computer Lab Fee',
+                'unit_price': 100.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 100.00
+            },
+        ]
+
+        post_data = {
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Fee Collection: Session (1x), Tuition (6 Mos), Exam (1 Term), Lab (1x)',
+            'total_amount': '1460.00',
+            'due_date': '2026-06-30',
+            'invoice_items_json': json.dumps(items_payload),
+            'collect_payment_now': '1',
+            'amount_paid': '1000.00',
+            'payment_method': 'CASH',
+            'payment_date': '2026-01-15',
+            'transaction_id': 'REC-CASH-001',
+        }
+
+        res = self.client.post(reverse('invoice_create'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        invoice = FeeInvoice.objects.get(student=self.student, session=self.session)
+        self.assertEqual(invoice.total_amount, Decimal('1460.00'))
+        self.assertEqual(invoice.total_paid, Decimal('1000.00'))
+        self.assertEqual(invoice.balance_due, Decimal('460.00'))
+        self.assertEqual(invoice.status, 'PARTIAL')
+
+        # Check payment record
+        payments = list(invoice.payments.all())
+        self.assertEqual(len(payments), 1)
+        self.assertEqual(payments[0].amount_paid, Decimal('1000.00'))
+        self.assertEqual(payments[0].payment_method, 'CASH')
+        self.assertEqual(payments[0].received_by, self.admin)
+
+        # Verify invoice detail page renders line items and partial status
+        detail_res = self.client.get(reverse('invoice_detail', args=[invoice.id]))
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertContains(detail_res, "Annual Session Fee")
+        self.assertContains(detail_res, "Tuition Fee (6 Months)")
+        self.assertContains(detail_res, "Partially Paid")
+        self.assertContains(detail_res, "460.00")
+
+    def test_subsequent_payment_recording_clears_balance(self):
+        """
+        Record a second partial payment clearing the remaining 460 balance -> status becomes PAID.
+        """
+        invoice = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="Fee Collection Multi-Item",
+            total_amount=Decimal('1460.00'),
+            due_date=date(2026, 6, 30),
+            status='PARTIAL'
+        )
+        # First payment: 1000
+        FeePayment.objects.create(
+            invoice=invoice,
+            amount_paid=Decimal('1000.00'),
+            payment_method='CASH',
+            payment_date=date(2026, 1, 15),
+            received_by=self.admin
+        )
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'PARTIAL')
+        self.assertEqual(invoice.balance_due, Decimal('460.00'))
+
+        # Record subsequent payment of 460 via record_payment view
+        pay_url = reverse('record_payment', args=[invoice.id])
+        res = self.client.post(pay_url, {
+            'amount_paid': '460.00',
+            'payment_method': 'MOBILE',
+            'payment_date': '2026-02-01',
+            'transaction_id': 'BKASH-998877',
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.total_paid, Decimal('1460.00'))
+        self.assertEqual(invoice.balance_due, Decimal('0.00'))
+        self.assertEqual(invoice.status, 'PAID')
+        self.assertEqual(invoice.payments.count(), 2)
+
+    def test_pdf_generation_with_multi_items(self):
+        invoice = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="Fee Collection Multi-Item",
+            total_amount=Decimal('1460.00'),
+            due_date=date(2026, 6, 30)
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=invoice,
+            category=self.cat_session,
+            description="Annual Session Fee",
+            unit_price=Decimal('800.00'),
+            quantity=Decimal('1.00'),
+            discount_amount=Decimal('0.00'),
+            total_amount=Decimal('800.00')
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=invoice,
+            category=self.cat_tuition,
+            description="Tuition Fee (6 Months)",
+            unit_price=Decimal('120.00'),
+            quantity=Decimal('6.00'),
+            discount_amount=Decimal('360.00'),
+            total_amount=Decimal('360.00')
+        )
+
+        res = self.client.get(reverse('invoice_pdf', args=[invoice.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertTrue(len(res.content) > 1000)
 
 

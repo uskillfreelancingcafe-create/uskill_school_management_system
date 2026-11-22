@@ -182,6 +182,25 @@ class FeeInvoice(models.Model):
         return f"{self.invoice_number} - {self.student.full_name} (${self.total_amount})"
 
 
+class FeeInvoiceItem(models.Model):
+    """
+    Individual line item on an invoice (e.g. Session Fee, 6 Months Tuition, 1 Term Exam, Lab Fee).
+    """
+    invoice = models.ForeignKey(FeeInvoice, on_delete=models.CASCADE, related_name='items')
+    category = models.ForeignKey(FeeCategory, on_delete=models.SET_NULL, null=True, blank=True)
+    description = models.CharField(max_length=200)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    quantity = models.DecimalField(max_digits=6, decimal_places=2, default=1.00)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f"{self.description} ({self.total_amount})"
+
+
 class FeePayment(models.Model):
     """Payment record against an invoice"""
     PAYMENT_METHODS = [

@@ -14,6 +14,7 @@ urlpatterns = [
     path('fee-categories/<int:category_id>/delete/', views.fee_category_delete, name='fee_category_delete'),
     path('api/fee-categories/create/', views.api_create_fee_category, name='api_create_fee_category'),
     path('api/calculate-fee/', views.api_calculate_fee, name='api_calculate_fee'),
+    path('api/student-fee-items/', views.api_student_fee_items, name='api_student_fee_items'),
     path('cashflow/', views.cashflow_list, name='cashflow_list'),
     path('payroll/', views.payroll_list, name='payroll_list'),
 ]

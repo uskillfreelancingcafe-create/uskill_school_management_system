@@ -9,8 +9,8 @@
         <a href="{% url 'invoice_list' %}" class="text-decoration-none text-muted small">
             <i class="bi bi-arrow-left me-1"></i> Back to Invoices
         </a>
-        <h4 class="fw-bold m-0 text-dark mt-1">Issue Student Fee Invoice</h4>
-        <p class="text-muted small m-0">Select student, fee title, and let the system auto-calculate amounts according to student privilege</p>
+        <h4 class="fw-bold m-0 text-dark mt-1">Issue Student Fee Invoice & Collect Payment</h4>
+        <p class="text-muted small m-0">Bill multiple fee items (Tuition, Session, Exams, Lab) and collect full or partial payments instantly</p>
     </div>
     <a href="{% url 'student_annual_fees' %}" class="btn btn-outline-primary btn-sm fw-semibold">
         <i class="bi bi-calculator me-1"></i> View Annual Fees & Privileges
@@ -18,7 +18,7 @@
 </div>
 
 <div class="row justify-content-center">
-    <div class="col-lg-9 col-xl-8">
+    <div class="col-lg-10 col-xl-9">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
             <form method="post" id="invoiceForm">
                 {% csrf_token %}
@@ -29,7 +29,10 @@
                 </div>
                 {% endif %}
 
-                <!-- Student Selection & Privilege Banner -->
+                <!-- Hidden JSON field for multi-item line items -->
+                <input type="hidden" name="invoice_items_json" id="id_invoice_items_json" value="">
+
+                <!-- 1. Student Selection & Privilege Banner -->
                 <div class="mb-3">
                     <label class="form-label fw-semibold text-dark">{{ form.student.label }} <span class="text-danger">*</span></label>
                     {{ form.student }}
@@ -40,13 +43,14 @@
                         <div>
                             <span class="text-muted me-1">Student Privilege:</span>
                             <span id="studentPrivilegeBadge" class="badge bg-primary">Regular</span>
+                            <span id="studentClassBadge" class="badge bg-secondary ms-1">Class</span>
                         </div>
                         <span id="studentPrivilegeDesc" class="text-muted small">Standard fees apply</span>
                     </div>
                 </div>
 
-                <!-- Session Selection -->
-                <div class="row g-3 mb-3">
+                <!-- 2. Session & Due Date -->
+                <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold text-dark">{{ form.session.label }} <span class="text-danger">*</span></label>
                         {{ form.session }}
@@ -59,29 +63,101 @@
                     </div>
                 </div>
 
-                <!-- Fee Title Select List -->
-                <div class="mb-3">
-                    <label class="form-label fw-semibold text-dark">
-                        {{ form.title.label }} <span class="text-danger">*</span>
+                <!-- 3. Billing Mode Selector (Multi-Item vs Quick Single Title) -->
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <label class="form-label fw-bold text-dark m-0">
+                        <i class="bi bi-receipt-cutoff text-primary me-1"></i> Fee Items & Breakdown
                     </label>
-                    {{ form.title }}
-                    {% if form.title.errors %}<div class="text-danger small mt-1">{{ form.title.errors.0 }}</div>{% endif %}
-                    <small class="text-muted d-block mt-1">Select from standard monthly tuition, term examination, or annual school fees.</small>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <input type="radio" class="btn-check" name="billing_mode" id="modeMulti" value="MULTI" checked autocomplete="off">
+                        <label class="btn btn-outline-primary" for="modeMulti">
+                            <i class="bi bi-list-check me-1"></i> Multi-Item Invoice Builder
+                        </label>
 
-                    <!-- Custom Title Container (shows when 'CUSTOM' selected) -->
-                    <div id="customTitleContainer" class="mt-2" style="display: none;">
-                        <label class="form-label small fw-semibold text-secondary">Custom Title</label>
-                        {{ form.custom_title }}
-                        {% if form.custom_title.errors %}<div class="text-danger small mt-1">{{ form.custom_title.errors.0 }}</div>{% endif %}
+                        <input type="radio" class="btn-check" name="billing_mode" id="modeSingle" value="SINGLE" autocomplete="off">
+                        <label class="btn btn-outline-secondary" for="modeSingle">
+                            <i class="bi bi-card-text me-1"></i> Single Fee Title
+                        </label>
                     </div>
                 </div>
 
-                <!-- Total Amount & Concession Explanation -->
+                <!-- Multi-Item Invoice Builder Container -->
+                <div id="multiItemContainer" class="mb-4">
+                    <div class="border rounded-3 p-3 bg-light bg-opacity-25 mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold text-muted">
+                                Select the fee components to collect (e.g. Session fee, 6 months tuition, 1 exam, lab fee):
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnAddCustomItem">
+                                <i class="bi bi-plus-circle me-1"></i> Add Custom Fee Item
+                            </button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered bg-white align-middle m-0" id="feeItemsTable">
+                                <thead class="table-light small">
+                                    <tr>
+                                        <th style="width: 40px;" class="text-center">
+                                            <input type="checkbox" id="checkAllItems" class="form-check-input" checked title="Select/Deselect All">
+                                        </th>
+                                        <th>Fee Item / Category</th>
+                                        <th style="width: 120px;" class="text-end">Base Rate (৳)</th>
+                                        <th style="width: 170px;" class="text-center">Qty / Months / Terms</th>
+                                        <th style="width: 140px;" class="text-end">Waiver / Discount</th>
+                                        <th style="width: 130px;" class="text-end pe-3">Subtotal (৳)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="feeItemsTbody">
+                                    <tr id="noStudentRow">
+                                        <td colspan="6" class="text-center py-4 text-muted small">
+                                            <i class="bi bi-info-circle me-1"></i> Please select a student above to load class fee categories.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                                <tfoot class="table-light">
+                                    <tr>
+                                        <td colspan="5" class="text-end fw-bold">Multi-Item Calculated Total:</td>
+                                        <td class="text-end pe-3 fw-bold text-dark fs-6" id="multiItemTotalDisplay">৳0.00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Generated Invoice Title / Summary (editable) -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">
+                            Invoice Title / Description <small class="text-muted">(auto-generated from items, editable)</small>
+                        </label>
+                        <input type="text" id="multiItemTitleInput" class="form-control" placeholder="e.g. Fee Collection: Annual Session Fee (1x), Tuition Fee (6 Mos)...">
+                    </div>
+                </div>
+
+                <!-- Single Title Mode Container (hidden by default) -->
+                <div id="singleTitleContainer" class="mb-4" style="display: none;">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold text-dark">
+                            {{ form.title.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.title }}
+                        {% if form.title.errors %}<div class="text-danger small mt-1">{{ form.title.errors.0 }}</div>{% endif %}
+                        <small class="text-muted d-block mt-1">Select from standard monthly tuition, term examination, or annual school fees.</small>
+
+                        <!-- Custom Title Container (shows when 'CUSTOM' selected) -->
+                        <div id="customTitleContainer" class="mt-2" style="display: none;">
+                            <label class="form-label small fw-semibold text-secondary">Custom Fee Title</label>
+                            {{ form.custom_title }}
+                            {% if form.custom_title.errors %}<div class="text-danger small mt-1">{{ form.custom_title.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Total Amount Billed -->
                 <div class="mb-4">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label fw-semibold text-dark m-0">{{ form.total_amount.label }} ($) <span class="text-danger">*</span></label>
+                        <label class="form-label fw-semibold text-dark m-0">{{ form.total_amount.label }} (৳) <span class="text-danger">*</span></label>
                         <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnRecalculateAmount">
-                            <i class="bi bi-arrow-repeat me-1"></i> Auto-Calculate Amount
+                            <i class="bi bi-arrow-repeat me-1"></i> Refresh Amount
                         </button>
                     </div>
                     {{ form.total_amount }}
@@ -94,9 +170,84 @@
                     </div>
                 </div>
 
+                <!-- 5. Payment Collection Section (Immediate / Cashier Mode) -->
+                <div class="card border border-primary border-opacity-25 rounded-4 p-4 mb-4 bg-light bg-opacity-50">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            <h6 class="fw-bold text-dark m-0">
+                                <i class="bi bi-cash-stack text-success me-2"></i>Immediate Payment Collection (Cashier Mode)
+                            </h6>
+                            <small class="text-muted">Collect full or partial payment immediately upon issuing this invoice</small>
+                        </div>
+                        <div class="form-check form-switch fs-5 m-0">
+                            <input class="form-check-input" type="checkbox" id="collectPaymentNow" name="collect_payment_now" value="1">
+                        </div>
+                    </div>
+
+                    <div id="paymentCollectionFields" style="display: none;" class="pt-3 border-top mt-2">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small text-dark">Payment Mode</label>
+                                <div class="d-flex gap-3 mt-1">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="payment_type_radio" id="payTypeFull" value="FULL" checked>
+                                        <label class="form-check-label fw-semibold text-success" for="payTypeFull">Full Payment</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="payment_type_radio" id="payTypePartial" value="PARTIAL">
+                                        <label class="form-check-label fw-semibold text-warning-emphasis" for="payTypePartial">Partial Payment</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small text-dark">Amount Paying Now (৳) <span class="text-danger">*</span></label>
+                                <input type="number" step="0.01" min="0.01" name="amount_paid" id="id_amount_paid" class="form-control fw-bold fs-5 text-success" placeholder="0.00">
+                                <small class="text-muted" id="amountPaidHint">Enter the exact amount collected from the student/parent today.</small>
+                            </div>
+
+                            <!-- Dynamic Live Calculation Alert -->
+                            <div class="col-12">
+                                <div id="paymentSummaryAlert" class="alert alert-info py-2 px-3 small d-flex justify-content-between align-items-center m-0">
+                                    <div>
+                                        <span class="text-muted">Total Billed:</span> <strong id="lblTotalInvoiced">৳0.00</strong>
+                                        <span class="mx-2 text-muted">&bull;</span>
+                                        <span class="text-muted">Paying Now:</span> <strong id="lblAmountPaid" class="text-success">৳0.00</strong>
+                                        <span class="mx-2 text-muted">&bull;</span>
+                                        <span class="text-muted">Remaining Balance:</span> <strong id="lblRemainingDue" class="text-danger">৳0.00</strong>
+                                    </div>
+                                    <div>
+                                        <span id="lblStatusBadge" class="badge bg-success">PAID</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small text-dark">Payment Method</label>
+                                <select name="payment_method" class="form-select">
+                                    <option value="CASH" selected>Cash</option>
+                                    <option value="BANK">Bank Transfer</option>
+                                    <option value="MOBILE">Mobile Banking (bKash / Nagad / Rocket)</option>
+                                    <option value="CARD">Debit / Credit Card</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small text-dark">Payment Date</label>
+                                <input type="date" name="payment_date" class="form-control" value="{{ today_date }}">
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold small text-dark">Transaction ID / Reference (Optional)</label>
+                                <input type="text" name="transaction_id" class="form-control" placeholder="e.g. bKash TrxID or Bank Slip #">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="text-end pt-3 border-top">
                     <a href="{% url 'invoice_list' %}" class="btn btn-light border px-4 me-2">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm">
+                    <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm" id="btnSubmitInvoice">
                         <i class="bi bi-check-circle-fill me-1"></i> Generate Invoice
                     </button>
                 </div>
@@ -111,17 +262,48 @@
 document.addEventListener('DOMContentLoaded', function () {
     const studentsPrivMap = {{ students_priv_map_json|safe|default:"{}" }};
     const studentSelect = document.getElementById('id_student_select');
+    const sessionSelect = document.getElementById('id_session_select');
     const titleSelect = document.getElementById('id_fee_title_select');
     const customTitleContainer = document.getElementById('customTitleContainer');
     const customTitleInput = document.getElementById('id_custom_title');
-    const sessionSelect = document.getElementById('id_session_select');
     const totalAmountInput = document.getElementById('id_total_amount');
+    const invoiceForm = document.getElementById('invoiceForm');
+    const hiddenItemsJson = document.getElementById('id_invoice_items_json');
+
+    // Privilege banner elements
     const privBox = document.getElementById('studentPrivilegeBox');
     const privBadge = document.getElementById('studentPrivilegeBadge');
+    const privClassBadge = document.getElementById('studentClassBadge');
     const privDesc = document.getElementById('studentPrivilegeDesc');
+
+    // Billing mode elements
+    const modeMulti = document.getElementById('modeMulti');
+    const modeSingle = document.getElementById('modeSingle');
+    const multiItemContainer = document.getElementById('multiItemContainer');
+    const singleTitleContainer = document.getElementById('singleTitleContainer');
+    const feeItemsTbody = document.getElementById('feeItemsTbody');
+    const multiItemTotalDisplay = document.getElementById('multiItemTotalDisplay');
+    const multiItemTitleInput = document.getElementById('multiItemTitleInput');
+    const checkAllItems = document.getElementById('checkAllItems');
+    const btnAddCustomItem = document.getElementById('btnAddCustomItem');
+
+    // Payment collection elements
+    const collectPaymentNow = document.getElementById('collectPaymentNow');
+    const paymentCollectionFields = document.getElementById('paymentCollectionFields');
+    const payTypeFull = document.getElementById('payTypeFull');
+    const payTypePartial = document.getElementById('payTypePartial');
+    const amountPaidInput = document.getElementById('id_amount_paid');
+    const lblTotalInvoiced = document.getElementById('lblTotalInvoiced');
+    const lblAmountPaid = document.getElementById('lblAmountPaid');
+    const lblRemainingDue = document.getElementById('lblRemainingDue');
+    const lblStatusBadge = document.getElementById('lblStatusBadge');
+    const btnSubmitInvoice = document.getElementById('btnSubmitInvoice');
+    const btnRecalculate = document.getElementById('btnRecalculateAmount');
     const explanationBox = document.getElementById('amountExplanationBox');
     const explanationText = document.getElementById('amountExplanationText');
-    const btnRecalculate = document.getElementById('btnRecalculateAmount');
+
+    let currentStudentFeeItems = [];
+    let customItemCount = 0;
 
     // Privilege badge colors and descriptions
     const privilegeInfo = {
@@ -129,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function () {
         'HALF_TUITION': { class: 'bg-info text-dark', label: 'Half Tuition Fee', desc: '50% discount on tuition fees' },
         'SCHOLARSHIP': { class: 'bg-success', label: 'Scholarship', desc: '100% full tuition scholarship waiver' },
         'DONOR_FAMILY': { class: 'bg-warning text-dark', label: 'Donor Family', desc: '100% full institutional fee waiver' },
-        'SPECIAL_WAIVER': { class: 'bg-primary', label: 'Special Waiver', desc: 'Special concession waiver' }
+        'SPECIAL_WAIVER': { class: 'bg-primary', label: 'Special Waiver', desc: '50% Tuition, 25% Other Fees concession' }
     };
 
     function updateStudentPrivilegeUI() {
@@ -149,6 +331,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function toggleBillingMode() {
+        if (modeMulti.checked) {
+            multiItemContainer.style.display = 'block';
+            singleTitleContainer.style.display = 'none';
+            recalculateMultiItems();
+        } else {
+            multiItemContainer.style.display = 'none';
+            singleTitleContainer.style.display = 'block';
+            fetchSingleCalculatedAmount();
+        }
+    }
+
+    modeMulti.addEventListener('change', toggleBillingMode);
+    modeSingle.addEventListener('change', toggleBillingMode);
+
     function toggleCustomTitle() {
         if (!titleSelect || !customTitleContainer) return;
         if (titleSelect.value === 'CUSTOM') {
@@ -159,7 +356,336 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    async function fetchCalculatedAmount() {
+    // Toggle Payment Collection Box
+    collectPaymentNow.addEventListener('change', function () {
+        if (this.checked) {
+            paymentCollectionFields.style.display = 'block';
+            syncPaymentFields();
+            btnSubmitInvoice.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Generate Invoice & Collect Payment';
+        } else {
+            paymentCollectionFields.style.display = 'none';
+            btnSubmitInvoice.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Generate Invoice';
+        }
+    });
+
+    payTypeFull.addEventListener('change', function () {
+        if (this.checked) {
+            syncPaymentFields();
+        }
+    });
+
+    payTypePartial.addEventListener('change', function () {
+        if (this.checked) {
+            amountPaidInput.focus();
+            amountPaidInput.select();
+        }
+    });
+
+    amountPaidInput.addEventListener('input', function () {
+        if (payTypeFull.checked) {
+            const tot = parseFloat(totalAmountInput.value) || 0;
+            const paid = parseFloat(this.value) || 0;
+            if (Math.abs(paid - tot) > 0.01) {
+                payTypePartial.checked = true;
+            }
+        }
+        updatePaymentSummaryLive();
+    });
+
+    function syncPaymentFields() {
+        const total = parseFloat(totalAmountInput.value) || 0;
+        if (payTypeFull.checked) {
+            amountPaidInput.value = total.toFixed(2);
+        }
+        updatePaymentSummaryLive();
+    }
+
+    function updatePaymentSummaryLive() {
+        const total = parseFloat(totalAmountInput.value) || 0;
+        const paid = parseFloat(amountPaidInput.value) || 0;
+        const remaining = Math.max(0, total - paid);
+
+        lblTotalInvoiced.textContent = `৳${total.toFixed(2)}`;
+        lblAmountPaid.textContent = `৳${paid.toFixed(2)}`;
+        lblRemainingDue.textContent = `৳${remaining.toFixed(2)}`;
+
+        if (paid >= total && total > 0) {
+            lblStatusBadge.className = 'badge bg-success';
+            lblStatusBadge.textContent = 'PAID IN FULL';
+        } else if (paid > 0) {
+            lblStatusBadge.className = 'badge bg-warning text-dark';
+            lblStatusBadge.textContent = 'PARTIALLY PAID';
+        } else {
+            lblStatusBadge.className = 'badge bg-danger';
+            lblStatusBadge.textContent = 'UNPAID';
+        }
+    }
+
+    // Fetch student's fee categories for Multi-Item builder
+    async function fetchStudentFeeItems() {
+        const studentId = studentSelect ? studentSelect.value : '';
+        const sessionVal = sessionSelect ? sessionSelect.value : '';
+
+        if (!studentId) {
+            feeItemsTbody.innerHTML = `
+                <tr id="noStudentRow">
+                    <td colspan="6" class="text-center py-4 text-muted small">
+                        <i class="bi bi-info-circle me-1"></i> Please select a student above to load class fee categories.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        feeItemsTbody.innerHTML = `
+            <tr>
+                <td colspan="6" class="text-center py-3 text-muted small">
+                    <span class="spinner-border spinner-border-sm me-1 text-primary"></span> Loading fee items for student...
+                </td>
+            </tr>`;
+
+        try {
+            const params = new URLSearchParams({ student: studentId, session: sessionVal });
+            const res = await fetch(`{% url 'api_student_fee_items' %}?${params.toString()}`);
+            const data = await res.json();
+
+            if (data.success) {
+                currentStudentFeeItems = data.fee_items;
+                if (data.student.class_name && privClassBadge) {
+                    privClassBadge.textContent = data.student.class_name;
+                }
+                renderFeeItemsTable(data.fee_items, data.waiver_info);
+            }
+        } catch (e) {
+            console.error("Error fetching student fee items:", e);
+            feeItemsTbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center py-3 text-danger small">
+                        Failed to load fee items. You can still add custom items below.
+                    </td>
+                </tr>`;
+        }
+    }
+
+    function renderFeeItemsTable(items, waiverInfo) {
+        if (!items || items.length === 0) {
+            feeItemsTbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center py-3 text-muted small">
+                        No pre-configured fee structure found for this class. Click <strong>"Add Custom Fee Item"</strong> to add items.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        let html = '';
+        items.forEach((item, idx) => {
+            const isMonthly = item.is_tuition || item.frequency === 'MONTHLY';
+            const isTerm = item.frequency === 'PER_TERM';
+            const defaultQty = item.default_qty || 1;
+
+            let quickPresets = '';
+            if (isMonthly) {
+                quickPresets = `
+                    <div class="btn-group btn-group-sm mt-1" role="group">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 mo</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="3">3 mos</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="6">6 mos</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="12">12 mos</button>
+                    </div>`;
+            } else if (isTerm) {
+                quickPresets = `
+                    <div class="btn-group btn-group-sm mt-1" role="group">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 Term</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="2">2 Terms</button>
+                    </div>`;
+            }
+
+            const freqBadge = isMonthly ? '<span class="badge bg-info-subtle text-info border">Monthly</span>' :
+                              (isTerm ? '<span class="badge bg-primary-subtle text-primary border">Per Term</span>' :
+                              '<span class="badge bg-light text-dark border">Annual</span>');
+
+            html += `
+                <tr class="fee-item-row" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}">
+                    <td class="text-center">
+                        <input type="checkbox" class="form-check-input fee-item-check" checked>
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center justify-content-between">
+                            <span class="fw-semibold text-dark fee-item-name">${item.category_name}</span>
+                            ${freqBadge}
+                        </div>
+                        <input type="hidden" class="fee-item-desc" value="${item.category_name}">
+                    </td>
+                    <td class="text-end">
+                        <input type="number" step="0.01" class="form-control form-control-sm text-end fee-item-unit-price" value="${item.base_unit_price.toFixed(2)}">
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center justify-content-center gap-1">
+                            <input type="number" step="1" min="1" max="100" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}">
+                            <small class="text-muted">${item.qty_label || 'Qty'}</small>
+                        </div>
+                        ${quickPresets}
+                    </td>
+                    <td class="text-end text-success small">
+                        <span class="fee-item-discount-display">-৳0.00</span>
+                        <input type="hidden" class="fee-item-discount" value="0.00">
+                        ${item.discount_percent > 0 ? `<div class="text-muted" style="font-size: 0.75rem;">(${item.discount_percent}% waiver)</div>` : ''}
+                    </td>
+                    <td class="text-end pe-3 fw-bold text-dark fee-item-total" data-amount="0.00">
+                        ৳0.00
+                    </td>
+                </tr>`;
+        });
+
+        feeItemsTbody.innerHTML = html;
+        bindFeeItemEvents();
+        recalculateMultiItems();
+    }
+
+    function bindFeeItemEvents() {
+        // Preset buttons (1 mo, 6 mos, 1 term, etc.)
+        document.querySelectorAll('.btn-qty-preset').forEach(btn => {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                const row = this.closest('.fee-item-row');
+                const qtyInput = row.querySelector('.fee-item-qty');
+                qtyInput.value = this.dataset.qty;
+                recalculateMultiItems();
+            });
+        });
+
+        // Quantity and price inputs
+        document.querySelectorAll('.fee-item-qty, .fee-item-unit-price, .fee-item-check').forEach(el => {
+            el.addEventListener('input', recalculateMultiItems);
+            el.addEventListener('change', recalculateMultiItems);
+        });
+    }
+
+    // Add Custom Fee Item row
+    btnAddCustomItem.addEventListener('click', function () {
+        customItemCount++;
+        const tr = document.createElement('tr');
+        tr.className = 'fee-item-row custom-item-row';
+        tr.dataset.categoryId = '';
+        tr.dataset.isTuition = 'false';
+        tr.dataset.discountPct = '0';
+        tr.innerHTML = `
+            <td class="text-center">
+                <input type="checkbox" class="form-check-input fee-item-check" checked>
+            </td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <input type="text" class="form-control fee-item-name fee-item-desc" placeholder="e.g. Late Fine, Lab Caution, Uniform Fee" value="Custom Fee #${customItemCount}">
+                    <button type="button" class="btn btn-outline-danger btn-sm btn-remove-custom" title="Remove"><i class="bi bi-trash"></i></button>
+                </div>
+            </td>
+            <td class="text-end">
+                <input type="number" step="0.01" class="form-control form-control-sm text-end fee-item-unit-price" placeholder="0.00" value="100.00">
+            </td>
+            <td>
+                <div class="d-flex align-items-center justify-content-center gap-1">
+                    <input type="number" step="1" min="1" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="1">
+                    <small class="text-muted">Qty</small>
+                </div>
+            </td>
+            <td class="text-end text-muted small">
+                <span class="fee-item-discount-display">-</span>
+                <input type="hidden" class="fee-item-discount" value="0.00">
+            </td>
+            <td class="text-end pe-3 fw-bold text-dark fee-item-total" data-amount="0.00">
+                ৳0.00
+            </td>`;
+
+        feeItemsTbody.appendChild(tr);
+
+        tr.querySelector('.btn-remove-custom').addEventListener('click', function () {
+            tr.remove();
+            recalculateMultiItems();
+        });
+
+        tr.querySelectorAll('.fee-item-qty, .fee-item-unit-price, .fee-item-check, .fee-item-desc').forEach(el => {
+            el.addEventListener('input', recalculateMultiItems);
+            el.addEventListener('change', recalculateMultiItems);
+        });
+
+        recalculateMultiItems();
+    });
+
+    // Check / Uncheck all items
+    checkAllItems.addEventListener('change', function () {
+        const isChecked = this.checked;
+        document.querySelectorAll('.fee-item-check').forEach(chk => {
+            chk.checked = isChecked;
+        });
+        recalculateMultiItems();
+    });
+
+    // Recalculate Multi-Item Subtotals & Invoice Title
+    function recalculateMultiItems() {
+        if (!modeMulti.checked) return;
+
+        let grandTotal = 0;
+        const selectedTitles = [];
+
+        document.querySelectorAll('.fee-item-row').forEach(row => {
+            const chk = row.querySelector('.fee-item-check');
+            const nameEl = row.querySelector('.fee-item-name');
+            const descEl = row.querySelector('.fee-item-desc');
+            const name = descEl ? descEl.value.trim() : (nameEl ? nameEl.textContent.trim() : 'Fee Item');
+            const unitPrice = parseFloat(row.querySelector('.fee-item-unit-price').value) || 0;
+            const qty = parseFloat(row.querySelector('.fee-item-qty').value) || 1;
+            const discountPct = parseFloat(row.dataset.discountPct) || 0;
+
+            const gross = unitPrice * qty;
+            const discount = Math.round(gross * (discountPct / 100) * 100) / 100;
+            const subtotal = Math.max(0, gross - discount);
+
+            // Update row displays
+            const discDisplay = row.querySelector('.fee-item-discount-display');
+            const discInput = row.querySelector('.fee-item-discount');
+            const totalEl = row.querySelector('.fee-item-total');
+
+            if (discDisplay) {
+                discDisplay.textContent = discount > 0 ? `-৳${discount.toFixed(2)}` : '-';
+            }
+            if (discInput) {
+                discInput.value = discount.toFixed(2);
+            }
+            if (totalEl) {
+                totalEl.textContent = `৳${subtotal.toFixed(2)}`;
+                totalEl.dataset.amount = subtotal.toFixed(2);
+            }
+
+            if (chk && chk.checked) {
+                grandTotal += subtotal;
+
+                let periodText = `${qty}x`;
+                if (row.dataset.isTuition === 'true' || name.toLowerCase().includes('tuition')) {
+                    periodText = `${qty} ${qty > 1 ? 'Months' : 'Month'}`;
+                } else if (name.toLowerCase().includes('exam')) {
+                    periodText = `${qty} ${qty > 1 ? 'Terms' : 'Term'}`;
+                }
+                selectedTitles.push(`${name} (${periodText})`);
+            }
+        });
+
+        multiItemTotalDisplay.textContent = `৳${grandTotal.toFixed(2)}`;
+        totalAmountInput.value = grandTotal.toFixed(2);
+
+        // Auto-generate title if not manually customized
+        if (selectedTitles.length > 0) {
+            const autoTitle = "Fee Collection: " + selectedTitles.join(', ');
+            multiItemTitleInput.value = autoTitle;
+        } else {
+            multiItemTitleInput.value = "Student Fee Invoice";
+        }
+
+        // Sync payment collection
+        syncPaymentFields();
+    }
+
+    // Single mode calculation
+    async function fetchSingleCalculatedAmount() {
         const studentId = studentSelect ? studentSelect.value : '';
         const titleVal = titleSelect ? titleSelect.value : '';
         const sessionVal = sessionSelect ? sessionSelect.value : '';
@@ -187,37 +713,103 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else if (explanationBox) {
                     explanationBox.classList.add('d-none');
                 }
+                syncPaymentFields();
             }
         } catch (e) {
             console.error('Fee calculation error:', e);
         }
     }
 
+    // Form submission interceptor to pack multi-items into JSON
+    invoiceForm.addEventListener('submit', function (e) {
+        if (modeMulti.checked) {
+            const items = [];
+            document.querySelectorAll('.fee-item-row').forEach(row => {
+                const chk = row.querySelector('.fee-item-check');
+                if (chk && chk.checked) {
+                    const descInput = row.querySelector('.fee-item-desc');
+                    const name = descInput ? descInput.value.trim() : 'Fee Item';
+                    const unitPrice = parseFloat(row.querySelector('.fee-item-unit-price').value) || 0;
+                    const qty = parseFloat(row.querySelector('.fee-item-qty').value) || 1;
+                    const discount = parseFloat(row.querySelector('.fee-item-discount').value) || 0;
+                    const subtotal = parseFloat(row.querySelector('.fee-item-total').dataset.amount) || 0;
+                    const catId = row.dataset.categoryId ? parseInt(row.dataset.categoryId) : null;
+
+                    items.push({
+                        category_id: catId,
+                        description: name,
+                        unit_price: unitPrice,
+                        quantity: qty,
+                        discount_amount: discount,
+                        total_amount: subtotal
+                    });
+                }
+            });
+
+            if (items.length === 0) {
+                e.preventDefault();
+                alert("Please select at least one fee item to include in the invoice.");
+                return;
+            }
+
+            hiddenItemsJson.value = JSON.stringify(items);
+
+            // Populate form's title and custom_title cleanly
+            const generatedTitle = multiItemTitleInput.value.trim() || "Multi-Item Fee Collection";
+            titleSelect.value = 'CUSTOM';
+            if (customTitleInput) {
+                customTitleInput.value = generatedTitle;
+            }
+        } else {
+            hiddenItemsJson.value = '';
+        }
+    });
+
     if (studentSelect) {
         studentSelect.addEventListener('change', function () {
             updateStudentPrivilegeUI();
-            fetchCalculatedAmount();
+            fetchStudentFeeItems();
+            if (modeSingle.checked) {
+                fetchSingleCalculatedAmount();
+            }
         });
     }
 
     if (titleSelect) {
         titleSelect.addEventListener('change', function () {
             toggleCustomTitle();
-            fetchCalculatedAmount();
+            if (modeSingle.checked) {
+                fetchSingleCalculatedAmount();
+            }
         });
     }
 
     if (sessionSelect) {
-        sessionSelect.addEventListener('change', fetchCalculatedAmount);
+        sessionSelect.addEventListener('change', function () {
+            fetchStudentFeeItems();
+            if (modeSingle.checked) {
+                fetchSingleCalculatedAmount();
+            }
+        });
     }
 
     if (btnRecalculate) {
-        btnRecalculate.addEventListener('click', fetchCalculatedAmount);
+        btnRecalculate.addEventListener('click', function () {
+            if (modeMulti.checked) {
+                recalculateMultiItems();
+            } else {
+                fetchSingleCalculatedAmount();
+            }
+        });
     }
 
     // Initialize state on load
     updateStudentPrivilegeUI();
     toggleCustomTitle();
+    toggleBillingMode();
+    if (studentSelect && studentSelect.value) {
+        fetchStudentFeeItems();
+    }
 });
 </script>
 {% endblock %}

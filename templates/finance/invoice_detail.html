@@ -96,31 +96,62 @@
         <table class="table table-bordered align-middle">
             <thead class="table-light">
                 <tr>
-                    <th class="ps-3" style="width: 70%;">Billing Description</th>
-                    <th class="text-end pe-3" style="width: 30%;">Amount</th>
+                    <th class="ps-3">Fee Billing Item</th>
+                    <th class="text-center" style="width: 14%;">Unit Rate</th>
+                    <th class="text-center" style="width: 14%;">Qty / Period</th>
+                    <th class="text-end" style="width: 16%;">Discount / Concession</th>
+                    <th class="text-end pe-3" style="width: 18%;">Net Amount</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td class="ps-3">
-                        <strong class="text-dark">{{ invoice.title }}</strong>
-                        <small class="d-block text-muted">Academic billing for session {{ invoice.session.name }}</small>
-                    </td>
-                    <td class="text-end pe-3 fw-bold text-dark fs-6">${{ invoice.total_amount }}</td>
-                </tr>
+                {% if invoice.items.exists %}
+                    {% for item in invoice.items.all %}
+                    <tr>
+                        <td class="ps-3">
+                            <strong class="text-dark">{{ item.description }}</strong>
+                            {% if item.category %}
+                            <small class="d-block text-muted">{{ item.category.name }} ({{ item.category.get_frequency_display }})</small>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">৳{{ item.unit_price }}</td>
+                        <td class="text-center">
+                            <span class="badge bg-light text-dark border px-2 py-1">{{ item.quantity|floatformat:"-2" }}</span>
+                        </td>
+                        <td class="text-end text-success">
+                            {% if item.discount_amount > 0 %}
+                            -৳{{ item.discount_amount }}
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-3 fw-bold text-dark">৳{{ item.total_amount }}</td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td class="ps-3">
+                            <strong class="text-dark">{{ invoice.title }}</strong>
+                            <small class="d-block text-muted">Academic billing for session {{ invoice.session.name }}</small>
+                        </td>
+                        <td class="text-center">৳{{ invoice.total_amount }}</td>
+                        <td class="text-center"><span class="badge bg-light text-dark border px-2 py-1">1</span></td>
+                        <td class="text-end text-muted">-</td>
+                        <td class="text-end pe-3 fw-bold text-dark fs-6">৳{{ invoice.total_amount }}</td>
+                    </tr>
+                {% endif %}
             </tbody>
             <tfoot class="table-light">
                 <tr>
-                    <td class="text-end fw-bold ps-3">Total Amount Billed:</td>
-                    <td class="text-end pe-3 fw-bold text-dark">${{ invoice.total_amount }}</td>
+                    <td colspan="4" class="text-end fw-bold ps-3">Total Amount Billed:</td>
+                    <td class="text-end pe-3 fw-bold text-dark">৳{{ invoice.total_amount }}</td>
                 </tr>
                 <tr>
-                    <td class="text-end fw-bold ps-3 text-success">Total Amount Paid:</td>
-                    <td class="text-end pe-3 fw-bold text-success">${{ invoice.total_paid }}</td>
+                    <td colspan="4" class="text-end fw-bold ps-3 text-success">Total Amount Paid:</td>
+                    <td class="text-end pe-3 fw-bold text-success">৳{{ invoice.total_paid }}</td>
                 </tr>
                 <tr>
-                    <td class="text-end fw-bold ps-3 text-danger">Balance Outstanding:</td>
-                    <td class="text-end pe-3 fw-bold text-danger fs-5">${{ invoice.balance_due }}</td>
+                    <td colspan="4" class="text-end fw-bold ps-3 text-danger">Balance Outstanding:</td>
+                    <td class="text-end pe-3 fw-bold text-danger fs-5">৳{{ invoice.balance_due }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -151,7 +182,7 @@
                         <td><span class="badge bg-light text-dark border">{{ p.get_payment_method_display }}</span></td>
                         <td><small class="text-muted">{{ p.transaction_id|default:"-" }}</small></td>
                         <td><small>{{ p.received_by.get_full_name|default:p.received_by.username|default:"System" }}</small></td>
-                        <td class="text-end pe-3 fw-bold text-success">${{ p.amount_paid }}</td>
+                        <td class="text-end pe-3 fw-bold text-success">৳{{ p.amount_paid }}</td>
                     </tr>
                     {% empty %}
                     <tr>
@@ -194,7 +225,7 @@
                 <div class="modal-body py-4">
                     <div class="p-3 bg-light rounded-3 mb-3 text-center">
                         <small class="text-muted text-uppercase d-block fw-bold">Current Balance Due</small>
-                        <h4 class="fw-bold text-danger m-0">${{ invoice.balance_due }}</h4>
+                        <h4 class="fw-bold text-danger m-0">৳{{ invoice.balance_due }}</h4>
                     </div>
                     {{ payment_form|crispy }}
                 </div>

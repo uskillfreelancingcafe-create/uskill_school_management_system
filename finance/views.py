@@ -1,5 +1,6 @@
 import csv
 import json
+from datetime import date, datetime
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -9,10 +10,16 @@ from django.db.models import Sum, Q, Count
 from core.models import AcademicSession
 from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
-from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeCategory, FeeStructure, PrivilegeWaiverRule
+from .models import FeeInvoice, FeeInvoiceItem, FeePayment, Income, Expense, SalaryPayment, FeeCategory, FeeStructure, PrivilegeWaiverRule
 from .forms import FeeInvoiceForm, FeePaymentForm, IncomeForm, ExpenseForm, SalaryPaymentForm, FeeStructureForm, FeeCategoryForm
 from .pdf_generator import generate_invoice_pdf
-from .services import calculate_student_annual_fee, calculate_fee_for_title, seed_standard_fee_structures, seed_standard_fee_categories
+from .services import (
+    calculate_student_annual_fee,
+    calculate_fee_for_title,
+    seed_standard_fee_structures,
+    seed_standard_fee_categories,
+    get_default_fee_structure_templates_for_class,
+)
 
 @login_required
 def invoice_list(request):
@@ -59,7 +66,7 @@ def invoice_list(request):
 @login_required
 def invoice_detail(request, invoice_id):
     invoice = get_object_or_404(
-        FeeInvoice.objects.select_related('student', 'session').prefetch_related('payments__received_by'),
+        FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
     payment_form = FeePaymentForm()
@@ -75,7 +82,7 @@ def invoice_detail(request, invoice_id):
 @login_required
 def invoice_pdf(request, invoice_id):
     invoice = get_object_or_404(
-        FeeInvoice.objects.select_related('student', 'session').prefetch_related('payments__received_by'),
+        FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
 
@@ -98,6 +105,73 @@ def invoice_create(request):
         form = FeeInvoiceForm(request.POST)
         if form.is_valid():
             inv = form.save()
+
+            # Parse and save line items if submitted (Multi-item Fee Invoice)
+            items_json = request.POST.get('invoice_items_json', '').strip()
+            if items_json:
+                try:
+                    items_data = json.loads(items_json)
+                    for item in items_data:
+                        cat_id = item.get('category_id')
+                        category = FeeCategory.objects.filter(id=cat_id).first() if cat_id else None
+                        desc = (item.get('description') or (category.name if category else 'Fee Item')).strip()
+                        unit_p = Decimal(str(item.get('unit_price', 0)))
+                        qty = Decimal(str(item.get('quantity', 1)))
+                        disc = Decimal(str(item.get('discount_amount', 0)))
+                        tot = Decimal(str(item.get('total_amount', (unit_p * qty) - disc)))
+                        FeeInvoiceItem.objects.create(
+                            invoice=inv,
+                            category=category,
+                            description=desc,
+                            unit_price=unit_p,
+                            quantity=qty,
+                            discount_amount=disc,
+                            total_amount=tot
+                        )
+                except Exception as e:
+                    pass
+
+            # Handle immediate payment collection (Full or Partial Payment)
+            collect_now = request.POST.get('collect_payment_now') in ['1', 'true', 'on', True]
+            amount_paid_raw = request.POST.get('amount_paid', '').strip()
+            if collect_now and amount_paid_raw:
+                try:
+                    amount_paid = Decimal(amount_paid_raw)
+                    if amount_paid > 0:
+                        pay_method = request.POST.get('payment_method', 'CASH')
+                        pay_date_raw = request.POST.get('payment_date', '').strip()
+                        pay_date = date.today()
+                        if pay_date_raw:
+                            try:
+                                pay_date = datetime.strptime(pay_date_raw, '%Y-%m-%d').date()
+                            except ValueError:
+                                pass
+                        trx_id = request.POST.get('transaction_id', '').strip()
+
+                        payment = FeePayment.objects.create(
+                            invoice=inv,
+                            amount_paid=amount_paid,
+                            payment_method=pay_method,
+                            payment_date=pay_date,
+                            transaction_id=trx_id or None,
+                            received_by=request.user
+                        )
+                        inv.refresh_from_db()
+                        if inv.status == 'PAID':
+                            messages.success(
+                                request,
+                                f"Invoice '{inv.invoice_number}' created and fully paid (৳{amount_paid:,.2f})! Receipt: {payment.receipt_number}"
+                            )
+                        else:
+                            messages.success(
+                                request,
+                                f"Invoice '{inv.invoice_number}' created! Initial partial payment of ৳{amount_paid:,.2f} recorded (Receipt: {payment.receipt_number}). Balance due: ৳{inv.balance_due:,.2f}."
+                            )
+                        return redirect('invoice_detail', invoice_id=inv.id)
+                except Exception as e:
+                    messages.warning(request, f"Invoice created, but payment recording failed: {e}")
+                    return redirect('invoice_detail', invoice_id=inv.id)
+
             messages.success(request, f"Invoice '{inv.invoice_number}' created for {inv.student.full_name}!")
             return redirect('invoice_detail', invoice_id=inv.id)
     else:
@@ -128,6 +202,155 @@ def invoice_create(request):
     return render(request, 'finance/invoice_form.html', {
         'form': form,
         'students_priv_map_json': json.dumps(students_priv_map),
+        'today_date': date.today().strftime('%Y-%m-%d'),
+    })
+
+
+@login_required
+def api_student_fee_items(request):
+    """
+    AJAX endpoint returning student details, class fee categories, unit rates,
+    privilege discounts, and suggested quantities for multi-item invoice builder.
+    """
+    student_id = request.GET.get('student') or request.GET.get('student_id')
+    session_id = request.GET.get('session') or request.GET.get('session_id')
+
+    if not student_id:
+        return JsonResponse({'success': False, 'error': 'No student selected.'}, status=400)
+
+    student = Student.objects.filter(id=student_id).first()
+    if not student:
+        return JsonResponse({'success': False, 'error': 'Student not found.'}, status=404)
+
+    session = None
+    if session_id:
+        session = AcademicSession.objects.filter(id=session_id).first()
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+
+    enrollment = StudentEnrollment.objects.filter(student=student, session=session).select_related('class_level').first()
+    if not enrollment:
+        enrollment = student.enrollments.select_related('class_level').order_by('-session__start_date').first()
+        if enrollment and not session:
+            session = enrollment.session
+
+    class_level = enrollment.class_level if enrollment else None
+    privilege = student.privilege or 'REGULAR'
+    waiver = PrivilegeWaiverRule.get_waiver_for(privilege)
+    tuition_discount_pct = float(waiver['tuition_pct'])
+    other_discount_pct = float(waiver['other_pct'])
+
+    structures = []
+    if session and class_level:
+        structures = list(FeeStructure.objects.filter(
+            session=session, class_level=class_level
+        ).select_related('category').order_by('category__name'))
+
+    fee_items = []
+    if structures:
+        for fs in structures:
+            cat = fs.category
+            cat_name = cat.name
+            freq = cat.frequency
+            is_tuition = cat.is_tuition or ('tuition' in cat_name.lower())
+            base_amt = float(fs.amount)
+            discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
+
+            if is_tuition or freq == 'MONTHLY':
+                default_qty = 1
+                qty_label = "Months"
+                unit_label = "/ month"
+            elif freq == 'PER_TERM':
+                default_qty = 1
+                qty_label = "Terms"
+                unit_label = "/ term"
+            else:
+                default_qty = 1
+                qty_label = "Times / Year"
+                unit_label = "/ year"
+
+            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
+            net_unit_price = round(base_amt - unit_discount, 2)
+
+            fee_items.append({
+                'category_id': cat.id,
+                'category_name': cat_name,
+                'frequency': freq,
+                'frequency_display': cat.get_frequency_display() if hasattr(cat, 'get_frequency_display') else freq,
+                'is_tuition': is_tuition,
+                'base_unit_price': base_amt,
+                'discount_percent': discount_pct,
+                'unit_discount': unit_discount,
+                'net_unit_price': net_unit_price,
+                'default_qty': default_qty,
+                'qty_label': qty_label,
+                'unit_label': unit_label,
+            })
+    elif class_level:
+        templates = get_default_fee_structure_templates_for_class(class_level)
+        for t in templates:
+            cat_name = t['name']
+            freq = t['frequency']
+            is_tuition = t['is_tuition']
+            base_amt = float(t['amount'])
+            discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
+
+            if is_tuition or freq == 'MONTHLY':
+                default_qty = 1
+                qty_label = "Months"
+                unit_label = "/ month"
+            elif freq == 'PER_TERM':
+                default_qty = 1
+                qty_label = "Terms"
+                unit_label = "/ term"
+            else:
+                default_qty = 1
+                qty_label = "Times / Year"
+                unit_label = "/ year"
+
+            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
+            net_unit_price = round(base_amt - unit_discount, 2)
+
+            cat = FeeCategory.objects.filter(name=cat_name).first()
+
+            fee_items.append({
+                'category_id': cat.id if cat else None,
+                'category_name': cat_name,
+                'frequency': freq,
+                'frequency_display': dict(FeeCategory.FREQUENCY_CHOICES).get(freq, freq),
+                'is_tuition': is_tuition,
+                'base_unit_price': base_amt,
+                'discount_percent': discount_pct,
+                'unit_discount': unit_discount,
+                'net_unit_price': net_unit_price,
+                'default_qty': default_qty,
+                'qty_label': qty_label,
+                'unit_label': unit_label,
+            })
+
+    all_categories = list(FeeCategory.objects.values('id', 'name', 'frequency', 'is_tuition'))
+
+    return JsonResponse({
+        'success': True,
+        'student': {
+            'id': student.id,
+            'name': student.full_name,
+            'admission_number': student.admission_number,
+            'class_name': class_level.name if class_level else '',
+            'privilege': privilege,
+            'privilege_display': student.get_privilege_display(),
+        },
+        'session': {
+            'id': session.id if session else None,
+            'name': session.name if session else '',
+        },
+        'waiver_info': {
+            'tuition_pct': tuition_discount_pct,
+            'other_pct': other_discount_pct,
+            'description': waiver.get('description', ''),
+        },
+        'fee_items': fee_items,
+        'all_categories': all_categories,
     })
 
 
