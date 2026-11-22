@@ -5,14 +5,14 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q, Count
 from core.models import AcademicSession
 from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
 from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeCategory, FeeStructure, PrivilegeWaiverRule
-from .forms import FeeInvoiceForm, FeePaymentForm, IncomeForm, ExpenseForm, SalaryPaymentForm, FeeStructureForm
+from .forms import FeeInvoiceForm, FeePaymentForm, IncomeForm, ExpenseForm, SalaryPaymentForm, FeeStructureForm, FeeCategoryForm
 from .pdf_generator import generate_invoice_pdf
-from .services import calculate_student_annual_fee, calculate_fee_for_title, seed_standard_fee_structures
+from .services import calculate_student_annual_fee, calculate_fee_for_title, seed_standard_fee_structures, seed_standard_fee_categories
 
 @login_required
 def invoice_list(request):
@@ -293,7 +293,7 @@ def student_annual_fees(request):
 def fee_structure_list(request):
     """
     Lists and manages class fee structures per academic session.
-    Allows seeding default fee structures with one click.
+    Allows adding, updating, and deleting class structures as well as seeding defaults.
     """
     sessions = AcademicSession.objects.all().order_by('-start_date')
     selected_session_id = request.GET.get('session')
@@ -310,13 +310,49 @@ def fee_structure_list(request):
             messages.success(request, f"Successfully created/verified standard fee structures for {selected_session.name}!")
             return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'create_structure':
-            form = FeeStructureForm(request.POST)
-            if form.is_valid():
-                fs = form.save()
-                messages.success(request, f"Fee structure for {fs.class_level.name} - {fs.category.name} saved (${fs.amount})!")
+            session_id = request.POST.get('session')
+            class_id = request.POST.get('class_level')
+            cat_id = request.POST.get('category')
+            amount_val = request.POST.get('amount')
+
+            sess = AcademicSession.objects.filter(id=session_id).first() or selected_session
+            cl = ClassLevel.objects.filter(id=class_id).first()
+            cat = FeeCategory.objects.filter(id=cat_id).first()
+
+            if sess and cl and cat and amount_val:
+                try:
+                    amt = Decimal(amount_val)
+                    fs, created = FeeStructure.objects.update_or_create(
+                        session=sess,
+                        class_level=cl,
+                        category=cat,
+                        defaults={'amount': amt}
+                    )
+                    action_word = "created" if created else "updated"
+                    messages.success(request, f"Fee structure for {cl.name} - {cat.name} {action_word} (${fs.amount})!")
+                    return redirect(f"{request.path}?session={sess.id}")
+                except Exception as e:
+                    messages.error(request, f"Error saving fee structure: {e}")
+            else:
+                messages.error(request, "Please fill in all required fields (Session, Class, Category, Amount).")
+        elif action == 'delete_structure':
+            fs_id = request.POST.get('structure_id')
+            fs = FeeStructure.objects.filter(id=fs_id, session=selected_session).first()
+            if fs:
+                cl_name = fs.class_level.name
+                cat_name = fs.category.name
+                fs.delete()
+                messages.success(request, f"Removed {cat_name} from {cl_name}.")
+            return redirect(f"{request.path}?session={selected_session.id}")
+        elif action == 'create_category':
+            cat_form = FeeCategoryForm(request.POST)
+            if cat_form.is_valid():
+                cat = cat_form.save()
+                messages.success(request, f"Fee category '{cat.name}' created successfully!")
                 return redirect(f"{request.path}?session={selected_session.id}")
             else:
-                messages.error(request, "Failed to save fee structure. Check errors below.")
+                err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in cat_form.errors.items()])
+                messages.error(request, f"Failed to create fee category: {err_msg}")
 
     classes = ClassLevel.objects.all().order_by('numeric_order')
     structures = FeeStructure.objects.filter(session=selected_session).select_related('class_level', 'category')
@@ -332,9 +368,10 @@ def fee_structure_list(request):
             'gross_annual': gross_annual,
         })
 
-    categories = FeeCategory.objects.all().order_by('name')
+    categories = FeeCategory.objects.annotate(structure_count=Count('feestructure')).order_by('name')
     waiver_rules = PrivilegeWaiverRule.objects.all()
     form = FeeStructureForm(initial={'session': selected_session})
+    category_form = FeeCategoryForm()
 
     context = {
         'sessions': sessions,
@@ -344,8 +381,139 @@ def fee_structure_list(request):
         'categories': categories,
         'waiver_rules': waiver_rules,
         'form': form,
+        'category_form': category_form,
     }
     return render(request, 'finance/fee_structure_list.html', context)
+
+
+@login_required
+def fee_category_list(request):
+    """
+    CRUD management for Fee Categories.
+    Lists categories with frequency, tuition status, and usage count across fee structures.
+    Supports creating, updating, deleting, and seeding standard categories.
+    """
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'create':
+            form = FeeCategoryForm(request.POST)
+            if form.is_valid():
+                cat = form.save()
+                messages.success(request, f"Fee category '{cat.name}' created successfully!")
+                return redirect('fee_category_list')
+            else:
+                err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in form.errors.items()])
+                messages.error(request, f"Failed to create fee category: {err_msg}")
+        elif action == 'update':
+            category_id = request.POST.get('category_id')
+            cat = get_object_or_404(FeeCategory, id=category_id)
+            form = FeeCategoryForm(request.POST, instance=cat)
+            if form.is_valid():
+                cat = form.save()
+                messages.success(request, f"Fee category '{cat.name}' updated successfully!")
+                return redirect('fee_category_list')
+            else:
+                err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in form.errors.items()])
+                messages.error(request, f"Failed to update fee category: {err_msg}")
+        elif action == 'delete':
+            category_id = request.POST.get('category_id')
+            cat = get_object_or_404(FeeCategory, id=category_id)
+            structure_count = cat.feestructure_set.count()
+            name = cat.name
+            cat.delete()
+            if structure_count > 0:
+                messages.success(request, f"Fee category '{name}' and its {structure_count} associated class structure(s) were deleted.")
+            else:
+                messages.success(request, f"Fee category '{name}' deleted successfully.")
+            return redirect('fee_category_list')
+        elif action == 'seed_defaults':
+            count = seed_standard_fee_categories()
+            messages.success(request, f"Successfully created/verified standard fee categories ({count} newly added)!")
+            return redirect('fee_category_list')
+
+    categories = FeeCategory.objects.annotate(structure_count=Count('feestructure')).order_by('name')
+    form = FeeCategoryForm()
+
+    context = {
+        'categories': categories,
+        'form': form,
+        'total_categories': categories.count(),
+        'tuition_categories': categories.filter(is_tuition=True).count(),
+        'annual_categories': categories.filter(frequency='ANNUAL').count(),
+        'monthly_categories': categories.filter(frequency='MONTHLY').count(),
+        'term_categories': categories.filter(frequency='PER_TERM').count(),
+    }
+    return render(request, 'finance/fee_category_list.html', context)
+
+
+@login_required
+def fee_category_edit(request, category_id):
+    """
+    Dedicated view to edit a single FeeCategory.
+    """
+    cat = get_object_or_404(FeeCategory, id=category_id)
+    if request.method == 'POST':
+        form = FeeCategoryForm(request.POST, instance=cat)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Fee category '{cat.name}' updated successfully.")
+            return redirect('fee_category_list')
+        else:
+            messages.error(request, "Failed to update category. Please check form errors below.")
+    else:
+        form = FeeCategoryForm(instance=cat)
+
+    return render(request, 'finance/fee_category_edit.html', {'form': form, 'category': cat})
+
+
+@login_required
+def fee_category_delete(request, category_id):
+    """
+    Confirmation view to delete a FeeCategory.
+    """
+    cat = get_object_or_404(FeeCategory, id=category_id)
+    structure_count = cat.feestructure_set.count()
+
+    if request.method == 'POST':
+        name = cat.name
+        cat.delete()
+        if structure_count > 0:
+            messages.success(request, f"Fee category '{name}' and its {structure_count} associated class structure(s) were deleted.")
+        else:
+            messages.success(request, f"Fee category '{name}' deleted successfully.")
+        return redirect('fee_category_list')
+
+    return render(request, 'finance/fee_category_confirm_delete.html', {
+        'category': cat,
+        'structure_count': structure_count,
+    })
+
+
+@login_required
+def api_create_fee_category(request):
+    """
+    AJAX endpoint to create a FeeCategory inline (e.g. from the Add/Configure Fee Structure modal).
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'POST method required.'}, status=405)
+
+    form = FeeCategoryForm(request.POST)
+    if form.is_valid():
+        cat = form.save()
+        return JsonResponse({
+            'success': True,
+            'category': {
+                'id': cat.id,
+                'name': cat.name,
+                'frequency': cat.frequency,
+                'frequency_display': cat.get_frequency_display(),
+                'is_tuition': cat.is_tuition,
+            },
+            'message': f"Fee category '{cat.name}' created successfully!"
+        })
+    else:
+        errors = '; '.join([f"{k}: {', '.join(v)}" for k, v in form.errors.items()])
+        return JsonResponse({'success': False, 'error': errors}, status=400)
 
 
 @login_required

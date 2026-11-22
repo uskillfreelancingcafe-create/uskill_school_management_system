@@ -11,6 +11,9 @@
         <p class="text-muted small m-0">Define catalog fees, frequencies, and annual fee benchmarks by academic session and class level</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary btn-sm fw-semibold">
+            <i class="bi bi-tags me-1"></i> Fee Categories
+        </a>
         <a href="{% url 'student_annual_fees' %}{% if selected_session %}?session={{ selected_session.id }}{% endif %}" class="btn btn-outline-primary btn-sm fw-semibold">
             <i class="bi bi-calculator me-1"></i> Student Annual Fees
         </a>
@@ -39,7 +42,7 @@
                     </select>
                 </form>
             </div>
-            <div class="col-md-7 col-lg-8 text-md-end">
+            <div class="col-md-7 col-lg-8 text-md-end d-flex flex-wrap justify-content-md-end gap-2">
                 <form method="post" class="d-inline-block">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="seed_defaults">
@@ -47,6 +50,9 @@
                         <i class="bi bi-magic me-1"></i> Seed Standard NCTB Fee Structures
                     </button>
                 </form>
+                <a href="{% url 'fee_category_list' %}" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-gear me-1"></i> Manage Fee Categories
+                </a>
             </div>
         </div>
     </div>
@@ -102,7 +108,7 @@
 </div>
 
 <!-- Class Fee Structures Matrix -->
-<div class="row g-4">
+<div class="row g-4 mb-5">
     {% for item in class_matrix %}
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
@@ -124,7 +130,8 @@
                                 <th class="ps-4">Fee Category</th>
                                 <th>Frequency</th>
                                 <th class="text-end">Base Rate</th>
-                                <th class="text-end pe-4">Annual Total</th>
+                                <th class="text-end">Annual Total</th>
+                                <th class="text-end pe-3" style="width: 50px;"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -144,8 +151,18 @@
                                 <td class="text-end fw-semibold">
                                     ${{ fs.amount|floatformat:2 }}
                                 </td>
-                                <td class="text-end pe-4 fw-bold text-dark">
+                                <td class="text-end fw-bold text-dark">
                                     ${{ fs.annual_amount|floatformat:2 }}
+                                </td>
+                                <td class="text-end pe-3">
+                                    <form method="post" class="d-inline" onsubmit="return confirm('Remove {{ fs.category.name }} from {{ item.class_level.name }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_structure">
+                                        <input type="hidden" name="structure_id" value="{{ fs.id }}">
+                                        <button type="submit" class="btn btn-link text-danger p-0" title="Remove fee structure">
+                                            <i class="bi bi-x-circle"></i>
+                                        </button>
+                                    </form>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -153,7 +170,8 @@
                         <tfoot class="table-light border-top">
                             <tr>
                                 <td colspan="3" class="ps-4 fw-bold text-dark">Class {{ item.class_level.name }} Gross Benchmark:</td>
-                                <td class="text-end pe-4 fw-bold text-primary">${{ item.gross_annual|floatformat:2 }}</td>
+                                <td class="text-end fw-bold text-primary">${{ item.gross_annual|floatformat:2 }}</td>
+                                <td></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -177,11 +195,96 @@
     {% endfor %}
 </div>
 
+<!-- Fee Categories Quick Catalog Section -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 px-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold m-0 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-tags text-primary"></i> Fee Categories Catalog
+            </h5>
+            <small class="text-muted">Master categories available for assignment in class fee structures</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#quickCategoryModal">
+                <i class="bi bi-plus me-1"></i> Add Category
+            </button>
+            <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <i class="bi bi-pencil-square me-1"></i> Manage / Edit Categories
+            </a>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Category Name</th>
+                        <th>Billing Frequency</th>
+                        <th>Tuition Waiver Eligible</th>
+                        <th>Linked in Classes</th>
+                        <th>Description</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat in categories %}
+                    <tr>
+                        <td class="ps-4 fw-bold text-dark">{{ cat.name }}</td>
+                        <td>
+                            {% if cat.frequency == 'MONTHLY' %}
+                            <span class="badge bg-info text-dark">Monthly (12x/yr)</span>
+                            {% elif cat.frequency == 'PER_TERM' %}
+                            <span class="badge bg-warning text-dark">Per Term (3x/yr)</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Annual / One-Time (1x/yr)</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if cat.is_tuition %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                <i class="bi bi-check-circle-fill me-1"></i> Yes (Tuition)
+                            </span>
+                            {% else %}
+                            <span class="badge bg-light text-muted border">Institutional</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if cat.structure_count > 0 %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                {{ cat.structure_count }} class{{ cat.structure_count|pluralize:"es" }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-light text-muted border">0 classes</span>
+                            {% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ cat.description|default:"-" }}</small></td>
+                        <td class="text-end pe-4">
+                            <a href="{% url 'fee_category_edit' cat.id %}" class="btn btn-sm btn-outline-primary py-0 px-2" title="Modify category">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="{% url 'fee_category_delete' cat.id %}" class="btn btn-sm btn-outline-danger py-0 px-2 ms-1" title="Delete category">
+                                <i class="bi bi-trash"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="p-4 text-center text-muted">
+                            No fee categories found. Click <strong>Add Category</strong> or <strong>Manage Fee Categories</strong> to create categories.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: Add Fee Structure -->
 <div class="modal fade" id="addStructureModal" tabindex="-1" aria-labelledby="addStructureModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
-            <form method="post">
+            <form method="post" id="structureForm">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_structure">
                 <div class="modal-header border-bottom">
@@ -200,8 +303,14 @@
                         {{ form.class_level }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Fee Category</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold text-muted mb-0">Fee Category</label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" id="btnOpenCategoryQuickAdd">
+                                <i class="bi bi-plus-circle me-1"></i> + New Category
+                            </button>
+                        </div>
                         {{ form.category }}
+                        <small class="text-muted d-block mt-1">Select an existing category or click <strong>+ New Category</strong> to create one on the fly.</small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-muted">Amount ($ per occurrence)</label>
@@ -217,4 +326,141 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Quick Add Category (Accessible from within Add Structure or from page) -->
+<div class="modal fade" id="quickCategoryModal" tabindex="-1" aria-labelledby="quickCategoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form id="quickCategoryForm">
+                {% csrf_token %}
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold" id="quickCategoryModalLabel">
+                        <i class="bi bi-tag-fill text-primary me-2"></i> Add New Fee Category
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="quickCategoryError" class="alert alert-danger py-2 small d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-muted">Category Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="qcName" class="form-control" placeholder="e.g. Annual Session Fee, Lab Fee" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-muted">Billing Frequency <span class="text-danger">*</span></label>
+                        <select name="frequency" id="qcFrequency" class="form-select" required>
+                            <option value="MONTHLY">Monthly (12x/year)</option>
+                            <option value="ANNUAL" selected>Annual / One-Time (1x/year)</option>
+                            <option value="PER_TERM">Per Term (3x/year)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3 form-check p-3 bg-light rounded-3 ms-0 border">
+                        <div class="ms-4">
+                            <input type="checkbox" name="is_tuition" id="qcIsTuition" class="form-check-input">
+                            <label class="form-check-label fw-semibold text-dark" for="qcIsTuition">
+                                Tuition Fee Waiver Eligible
+                            </label>
+                            <small class="text-muted d-block">Eligible for Half-Tuition and Scholarship waivers.</small>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-muted">Description (Optional)</label>
+                        <textarea name="description" id="qcDescription" class="form-control" rows="2" placeholder="Brief note about this category"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold" id="btnSubmitQuickCategory">
+                        <i class="bi bi-check-circle me-1"></i> Create Category
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const structureModalEl = document.getElementById('addStructureModal');
+    const quickCategoryModalEl = document.getElementById('quickCategoryModal');
+    const structureModal = structureModalEl ? new bootstrap.Modal(structureModalEl) : null;
+    const quickCategoryModal = quickCategoryModalEl ? new bootstrap.Modal(quickCategoryModalEl) : null;
+    const btnOpenQuick = document.getElementById('btnOpenCategoryQuickAdd');
+    const categorySelect = document.getElementById('id_category');
+    const quickCatForm = document.getElementById('quickCategoryForm');
+    const quickCatError = document.getElementById('quickCategoryError');
+    const btnSubmit = document.getElementById('btnSubmitQuickCategory');
+
+    let openedFromStructureModal = false;
+
+    if (btnOpenQuick && structureModal && quickCategoryModal) {
+        btnOpenQuick.addEventListener('click', function (e) {
+            e.preventDefault();
+            openedFromStructureModal = true;
+            structureModal.hide();
+            setTimeout(() => {
+                quickCategoryModal.show();
+            }, 300);
+        });
+    }
+
+    if (quickCatForm) {
+        quickCatForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            quickCatError.classList.add('d-none');
+            quickCatError.textContent = '';
+            btnSubmit.disabled = true;
+            btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+
+            const formData = new FormData(quickCatForm);
+
+            try {
+                const res = await fetch("{% url 'api_create_fee_category' %}", {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': formData.get('csrfmiddlewaretoken')
+                    },
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    // Append new category to structure modal's category select
+                    if (categorySelect) {
+                        const opt = document.createElement('option');
+                        opt.value = data.category.id;
+                        opt.textContent = `${data.category.name} (${data.category.frequency_display})`;
+                        opt.selected = true;
+                        categorySelect.appendChild(opt);
+                    }
+
+                    // Reset form
+                    quickCatForm.reset();
+                    quickCategoryModal.hide();
+
+                    if (openedFromStructureModal) {
+                        openedFromStructureModal = false;
+                        setTimeout(() => {
+                            structureModal.show();
+                        }, 300);
+                    } else {
+                        // Reload page so matrix and list are fresh
+                        window.location.reload();
+                    }
+                } else {
+                    quickCatError.textContent = data.error || 'Failed to create fee category.';
+                    quickCatError.classList.remove('d-none');
+                }
+            } catch (err) {
+                quickCatError.textContent = 'Server error occurred: ' + err.message;
+                quickCatError.classList.remove('d-none');
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.innerHTML = '<i class="bi bi-check-circle me-1"></i> Create Category';
+            }
+        });
+    }
+});
+</script>
 {% endblock %}

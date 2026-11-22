@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit Fee Category - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary btn-sm mb-2">
+            <i class="bi bi-arrow-left me-1"></i> Back to Categories
+        </a>
+        <h4 class="fw-bold m-0 text-dark">Modify Fee Category: {{ category.name }}</h4>
+        <p class="text-muted small m-0">Update category details, frequency, and tuition waiver qualification</p>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-semibold text-dark">Category Name <span class="text-danger">*</span></label>
+                    {{ form.name }}
+                    {% if form.name.errors %}<div class="text-danger small mt-1">{{ form.name.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold text-dark">Billing Frequency <span class="text-danger">*</span></label>
+                    {{ form.frequency }}
+                    {% if form.frequency.errors %}<div class="text-danger small mt-1">{{ form.frequency.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="mb-3 form-check p-3 bg-light rounded-3 ms-0 border">
+                    <div class="ms-4">
+                        {{ form.is_tuition }}
+                        <label class="form-check-label fw-semibold text-dark" for="{{ form.is_tuition.id_for_label }}">
+                            Tuition Fee Waiver Eligible
+                        </label>
+                        <small class="text-muted d-block">Eligible for Half-Tuition and Scholarship waivers.</small>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold text-dark">Description (Optional)</label>
+                    {{ form.description }}
+                </div>
+                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                    <a href="{% url 'fee_category_list' %}" class="btn btn-light fw-semibold">Cancel</a>
+                    <button type="submit" class="btn btn-primary fw-semibold px-4">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

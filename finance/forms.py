@@ -61,6 +61,37 @@ class FeeInvoiceForm(forms.ModelForm):
         return cleaned_data
 
 
+class FeeCategoryForm(forms.ModelForm):
+    class Meta:
+        model = FeeCategory
+        fields = ['name', 'frequency', 'is_tuition', 'description']
+        widgets = {
+            'name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g. Annual Session Fee, Examination Fee',
+                'required': True
+            }),
+            'frequency': forms.Select(attrs={'class': 'form-select'}),
+            'is_tuition': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'description': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 2,
+                'placeholder': 'Optional description of this fee category'
+            }),
+        }
+
+    def clean_name(self):
+        name = self.cleaned_data.get('name', '').strip()
+        if not name:
+            raise forms.ValidationError('Fee category name is required.')
+        qs = FeeCategory.objects.filter(name__iexact=name)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError(f"A fee category named '{name}' already exists.")
+        return name
+
+
 class FeeStructureForm(forms.ModelForm):
     class Meta:
         model = FeeStructure

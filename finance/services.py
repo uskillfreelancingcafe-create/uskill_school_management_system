@@ -96,6 +96,91 @@ def get_default_fee_structure_templates_for_class(class_level):
     ]
 
 
+def seed_standard_fee_categories():
+    """
+    Creates standard NCTB / School fee categories if they do not exist.
+    Returns the number of newly created categories.
+    """
+    standard_categories = [
+        {
+            'name': 'Tuition Fee',
+            'frequency': 'MONTHLY',
+            'is_tuition': True,
+            'description': 'Regular monthly tuition fee (eligible for scholarship & half-tuition waivers)'
+        },
+        {
+            'name': 'Annual Session Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Annual institution development and session fee (charged once per year)'
+        },
+        {
+            'name': 'Examination Fee',
+            'frequency': 'PER_TERM',
+            'is_tuition': False,
+            'description': 'Terminal and annual examination fee (charged 3 times per academic year)'
+        },
+        {
+            'name': 'ICT & Computer Lab Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Computer lab, internet, and digital education facility fee'
+        },
+        {
+            'name': 'Sports & Cultural Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Annual sports competition, physical training, and cultural events fee'
+        },
+        {
+            'name': 'Library & Student Welfare Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Library book maintenance, reading room, and student welfare fund'
+        },
+        {
+            'name': 'Admission / Re-admission Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'One-time admission or new session re-admission registration fee'
+        },
+        {
+            'name': 'Science Practical Lab Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Physics, Chemistry, and Biology laboratory chemicals and equipment fee'
+        },
+    ]
+
+    created_count = 0
+    for data in standard_categories:
+        cat, created = FeeCategory.objects.get_or_create(
+            name=data['name'],
+            defaults={
+                'frequency': data['frequency'],
+                'is_tuition': data['is_tuition'],
+                'description': data['description']
+            }
+        )
+        if created:
+            created_count += 1
+        else:
+            updated = False
+            if not cat.is_tuition and data['is_tuition']:
+                cat.is_tuition = True
+                updated = True
+            if not cat.frequency:
+                cat.frequency = data['frequency']
+                updated = True
+            if not cat.description and data['description']:
+                cat.description = data['description']
+                updated = True
+            if updated:
+                cat.save()
+
+    return created_count
+
+
 def seed_standard_fee_structures(session=None):
     """
     Seeds standard fee categories and class fee structures for an academic session.

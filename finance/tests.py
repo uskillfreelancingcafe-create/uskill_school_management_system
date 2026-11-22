@@ -487,3 +487,125 @@ class FinanceViewsExtendedTests(TestCase):
         self.assertEqual(res_add.status_code, 200)
         self.assertTrue(FeeStructure.objects.filter(category=new_cat, class_level=self.class_level).exists())
 
+        # 4. Remove fee structure via POST
+        fs_to_delete = FeeStructure.objects.filter(category=new_cat, class_level=self.class_level).first()
+        res_del = self.client.post(reverse('fee_structure_list'), {
+            'action': 'delete_structure',
+            'structure_id': fs_to_delete.id,
+        }, follow=True)
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(FeeStructure.objects.filter(id=fs_to_delete.id).exists())
+
+
+class FeeCategoryCRUDTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_cat', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        self.cat = FeeCategory.objects.create(
+            name="Tuition Fee", frequency="MONTHLY", is_tuition=True, description="Monthly tuition"
+        )
+
+    def test_fee_category_list_view(self):
+        res = self.client.get(reverse('fee_category_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Tuition Fee")
+        self.assertContains(res, "Monthly (12x/yr)")
+
+    def test_fee_category_create_action(self):
+        res = self.client.post(reverse('fee_category_list'), {
+            'action': 'create',
+            'name': 'Annual Session Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Yearly development charge'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(FeeCategory.objects.filter(name='Annual Session Fee').exists())
+        created = FeeCategory.objects.get(name='Annual Session Fee')
+        self.assertEqual(created.frequency, 'ANNUAL')
+        self.assertFalse(created.is_tuition)
+
+    def test_fee_category_update_action(self):
+        res = self.client.post(reverse('fee_category_list'), {
+            'action': 'update',
+            'category_id': self.cat.id,
+            'name': 'Updated Tuition Fee',
+            'frequency': 'MONTHLY',
+            'is_tuition': True,
+            'description': 'Updated description'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.cat.refresh_from_db()
+        self.assertEqual(self.cat.name, 'Updated Tuition Fee')
+        self.assertEqual(self.cat.description, 'Updated description')
+
+    def test_fee_category_delete_action(self):
+        to_delete = FeeCategory.objects.create(name="Temporary Fee", frequency="ANNUAL")
+        res = self.client.post(reverse('fee_category_list'), {
+            'action': 'delete',
+            'category_id': to_delete.id,
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(FeeCategory.objects.filter(id=to_delete.id).exists())
+
+    def test_fee_category_seed_defaults_action(self):
+        res = self.client.post(reverse('fee_category_list'), {'action': 'seed_defaults'}, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(FeeCategory.objects.filter(name='Examination Fee').exists())
+        self.assertTrue(FeeCategory.objects.filter(name='ICT & Computer Lab Fee').exists())
+        self.assertTrue(FeeCategory.objects.filter(name='Sports & Cultural Fee').exists())
+
+    def test_api_create_fee_category(self):
+        url = reverse('api_create_fee_category')
+        res = self.client.post(url, {
+            'name': 'Robotics Lab Fee',
+            'frequency': 'ANNUAL',
+            'is_tuition': False,
+            'description': 'Robotics workshop and hardware kit fee'
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['category']['name'], 'Robotics Lab Fee')
+        self.assertEqual(data['category']['frequency'], 'ANNUAL')
+        self.assertTrue(FeeCategory.objects.filter(name='Robotics Lab Fee').exists())
+
+    def test_api_create_fee_category_duplicate_error(self):
+        url = reverse('api_create_fee_category')
+        res = self.client.post(url, {
+            'name': 'Tuition Fee',  # already exists
+            'frequency': 'MONTHLY',
+        })
+        self.assertEqual(res.status_code, 400)
+        data = res.json()
+        self.assertFalse(data['success'])
+        self.assertIn('already exists', data['error'])
+
+    def test_fee_category_edit_view(self):
+        url = reverse('fee_category_edit', args=[self.cat.id])
+        res_get = self.client.get(url)
+        self.assertEqual(res_get.status_code, 200)
+
+        res_post = self.client.post(url, {
+            'name': 'Regular Tuition Fee',
+            'frequency': 'MONTHLY',
+            'is_tuition': True,
+            'description': 'Direct edit test'
+        }, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.cat.refresh_from_db()
+        self.assertEqual(self.cat.name, 'Regular Tuition Fee')
+
+    def test_fee_category_delete_view(self):
+        cat_del = FeeCategory.objects.create(name="Discontinued Transport Fee", frequency="MONTHLY")
+        url = reverse('fee_category_delete', args=[cat_del.id])
+        res_get = self.client.get(url)
+        self.assertEqual(res_get.status_code, 200)
+
+        res_post = self.client.post(url, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertFalse(FeeCategory.objects.filter(id=cat_del.id).exists())
+
+
