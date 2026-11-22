@@ -10,6 +10,12 @@
         border-color: #f59e0b !important;
         box-shadow: 0 0 0 0.2rem rgba(245, 158, 11, 0.25) !important;
     }
+    .mark-input.is-invalid, .grid-cell.is-invalid {
+        border-color: #dc3545 !important;
+        background-color: #fef2f2 !important;
+        box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25) !important;
+        background-image: none !important;
+    }
     .hud-card {
         background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
         border: 1px solid #c7d2fe !important;
@@ -137,21 +143,27 @@
         <div class="col-4 col-md-2">
             <label class="form-label small fw-semibold text-muted mb-1">CQ (Max {{ exam_subject.cq_full_marks|floatformat }})</label>
             <input type="number" step="0.01" min="0" max="{{ exam_subject.cq_full_marks }}" id="hudCqInput"
-                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.cq_full_marks|floatformat }}">
+                class="form-control form-control-sm text-center fw-bold mark-input"
+                data-type="cq" data-component="CQ" data-max="{{ exam_subject.cq_full_marks }}"
+                placeholder="0 - {{ exam_subject.cq_full_marks|floatformat }}">
         </div>
         {% endif %}
         {% if exam_subject.has_mcq %}
         <div class="col-4 col-md-2">
             <label class="form-label small fw-semibold text-muted mb-1">MCQ (Max {{ exam_subject.mcq_full_marks|floatformat }})</label>
             <input type="number" step="0.01" min="0" max="{{ exam_subject.mcq_full_marks }}" id="hudMcqInput"
-                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.mcq_full_marks|floatformat }}">
+                class="form-control form-control-sm text-center fw-bold mark-input"
+                data-type="mcq" data-component="MCQ" data-max="{{ exam_subject.mcq_full_marks }}"
+                placeholder="0 - {{ exam_subject.mcq_full_marks|floatformat }}">
         </div>
         {% endif %}
         {% if exam_subject.has_practical %}
         <div class="col-4 col-md-2">
             <label class="form-label small fw-semibold text-muted mb-1">Practical (Max {{ exam_subject.practical_full_marks|floatformat }})</label>
             <input type="number" step="0.01" min="0" max="{{ exam_subject.practical_full_marks }}" id="hudPracticalInput"
-                class="form-control form-control-sm text-center fw-bold mark-input" placeholder="0 - {{ exam_subject.practical_full_marks|floatformat }}">
+                class="form-control form-control-sm text-center fw-bold mark-input"
+                data-type="practical" data-component="Practical" data-max="{{ exam_subject.practical_full_marks }}"
+                placeholder="0 - {{ exam_subject.practical_full_marks|floatformat }}">
         </div>
         {% endif %}
         <div class="col-6 col-md-1 text-center">
@@ -226,7 +238,8 @@
                                 <input type="number" step="0.01" min="0" max="{{ exam_subject.cq_full_marks }}"
                                     name="cq_{{ row.student.id }}" value="{{ row.cq_marks }}"
                                     class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-cq"
-                                    data-sid="{{ row.student.id }}" data-type="cq"
+                                    data-sid="{{ row.student.id }}" data-type="cq" data-component="CQ"
+                                    data-max="{{ exam_subject.cq_full_marks }}"
                                     placeholder="0 - {{ exam_subject.cq_full_marks|floatformat }}"
                                     {% if row.is_absent %}disabled{% endif %}>
                             </td>
@@ -237,7 +250,8 @@
                                 <input type="number" step="0.01" min="0" max="{{ exam_subject.mcq_full_marks }}"
                                     name="mcq_{{ row.student.id }}" value="{{ row.mcq_marks }}"
                                     class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-mcq"
-                                    data-sid="{{ row.student.id }}" data-type="mcq"
+                                    data-sid="{{ row.student.id }}" data-type="mcq" data-component="MCQ"
+                                    data-max="{{ exam_subject.mcq_full_marks }}"
                                     placeholder="0 - {{ exam_subject.mcq_full_marks|floatformat }}"
                                     {% if row.is_absent %}disabled{% endif %}>
                             </td>
@@ -248,7 +262,8 @@
                                 <input type="number" step="0.01" min="0" max="{{ exam_subject.practical_full_marks }}"
                                     name="practical_{{ row.student.id }}" value="{{ row.practical_marks }}"
                                     class="form-control form-control-sm text-center fw-bold grid-cell mark-input cell-practical"
-                                    data-sid="{{ row.student.id }}" data-type="practical"
+                                    data-sid="{{ row.student.id }}" data-type="practical" data-component="Practical"
+                                    data-max="{{ exam_subject.practical_full_marks }}"
                                     placeholder="0 - {{ exam_subject.practical_full_marks|floatformat }}"
                                     {% if row.is_absent %}disabled{% endif %}>
                             </td>
@@ -559,6 +574,51 @@
         }
     }
 
+    // Single mark input validation helper
+    function validateMarkInput(input) {
+        if (!input || input.disabled) return { valid: true };
+        const valStr = input.value !== undefined ? String(input.value).trim() : '';
+        if (valStr === '') {
+            input.classList.remove('is-invalid');
+            input.removeAttribute('title');
+            return { valid: true, empty: true, value: 0 };
+        }
+        const val = parseFloat(valStr);
+        const type = input.dataset.type;
+        const compName = input.dataset.component || (type ? type.toUpperCase() : 'Mark');
+
+        let max = parseFloat(input.dataset.max || input.getAttribute('max'));
+        if (isNaN(max)) {
+            if (type === 'cq') max = cqFull;
+            else if (type === 'mcq') max = mcqFull;
+            else if (type === 'practical') max = practicalFull;
+            else max = totalFull;
+        }
+
+        if (isNaN(val)) {
+            input.classList.add('is-invalid');
+            const reason = `${compName} must be a valid number`;
+            input.setAttribute('title', reason);
+            return { valid: false, reason: reason, component: compName, value: valStr, max: max };
+        }
+        if (val < 0) {
+            input.classList.add('is-invalid');
+            const reason = `${compName} cannot be negative`;
+            input.setAttribute('title', reason);
+            return { valid: false, reason: reason, component: compName, value: val, max: max };
+        }
+        if (max > 0 && val > max) {
+            input.classList.add('is-invalid');
+            const reason = `${compName} (${val}) exceeds maximum allowed (${max})`;
+            input.setAttribute('title', reason);
+            return { valid: false, reason: reason, component: compName, value: val, max: max };
+        }
+
+        input.classList.remove('is-invalid');
+        input.removeAttribute('title');
+        return { valid: true, value: val, component: compName, max: max };
+    }
+
     // Pass / Fail & Grade Calculation Helper
     function calculateResult(cq, mcq, practical, isAbsent) {
         if (isAbsent) {
@@ -568,6 +628,18 @@
         const c = parseFloat(cq) || 0.0;
         const m = parseFloat(mcq) || 0.0;
         const p = parseFloat(practical) || 0.0;
+
+        // Validation bounds check
+        if (hasCq && (c < 0 || c > cqFull)) {
+            return { total: Math.round((c + m + p) * 100) / 100, isPassed: false, grade: '!', isInvalid: true, reasons: [`CQ exceeds max (${c}/${cqFull})`] };
+        }
+        if (hasMcq && (m < 0 || m > mcqFull)) {
+            return { total: Math.round((c + m + p) * 100) / 100, isPassed: false, grade: '!', isInvalid: true, reasons: [`MCQ exceeds max (${m}/${mcqFull})`] };
+        }
+        if (hasPractical && (p < 0 || p > practicalFull)) {
+            return { total: Math.round((c + m + p) * 100) / 100, isPassed: false, grade: '!', isInvalid: true, reasons: [`Practical exceeds max (${p}/${practicalFull})`] };
+        }
+
         const total = Math.round((c + m + p) * 100) / 100;
 
         const reasons = [];
@@ -724,7 +796,30 @@
                 return;
             }
 
+            // Check validity of HUD inputs
+            let hudInvalid = false;
+            let hudReason = '';
+            [hudCqInput, hudMcqInput, hudPracticalInput].forEach(inp => {
+                if (inp && !inp.disabled) {
+                    const v = validateMarkInput(inp);
+                    if (!v.valid) {
+                        hudInvalid = true;
+                        if (!hudReason) hudReason = v.reason;
+                    }
+                }
+            });
+
+            if (hudInvalid) {
+                hudLivePreview.innerHTML = `<span class="badge bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> Invalid Mark: ${hudReason}</span>`;
+                return;
+            }
+
             const res = calculateResult(cq, mcq, prac, isAbs);
+            if (res.isInvalid) {
+                hudLivePreview.innerHTML = `<span class="badge bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> Invalid Mark: ${res.reasons[0]}</span>`;
+                return;
+            }
+
             const statusHtml = res.isPassed
                 ? `<span class="badge status-badge-pass"><i class="bi bi-check-circle me-1"></i>PASS (${res.grade})</span>`
                 : `<span class="badge status-badge-fail"><i class="bi bi-x-circle me-1"></i>FAIL (${res.reasons.join(', ')})</span>`;
@@ -834,6 +929,26 @@
             const prac = hudPracticalInput ? hudPracticalInput.value.trim() : '';
             const isAbs = hudAbsentCheck ? hudAbsentCheck.checked : false;
 
+            // Client-side HUD validation check
+            if (!isAbs) {
+                let firstInvalid = null;
+                [hudCqInput, hudMcqInput, hudPracticalInput].forEach(inp => {
+                    if (inp && !inp.disabled && !firstInvalid) {
+                        const v = validateMarkInput(inp);
+                        if (!v.valid) {
+                            firstInvalid = { input: inp, reason: v.reason };
+                        }
+                    }
+                });
+
+                if (firstInvalid) {
+                    playChime(false);
+                    alert(`Cannot save marks: ${firstInvalid.reason}`);
+                    focusAndSelect(firstInvalid.input);
+                    return;
+                }
+            }
+
             btnSaveHud.disabled = true;
             btnSaveHud.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
 
@@ -914,16 +1029,20 @@
             if (cqInp) {
                 cqInp.value = data.is_absent ? '' : (data.cq_marks !== null && data.cq_marks !== undefined ? data.cq_marks : '');
                 cqInp.disabled = data.is_absent;
+                validateMarkInput(cqInp);
             }
             if (mcqInp) {
                 mcqInp.value = data.is_absent ? '' : (data.mcq_marks !== null && data.mcq_marks !== undefined ? data.mcq_marks : '');
                 mcqInp.disabled = data.is_absent;
+                validateMarkInput(mcqInp);
             }
             if (pracInp) {
                 pracInp.value = data.is_absent ? '' : (data.practical_marks !== null && data.practical_marks !== undefined ? data.practical_marks : '');
                 pracInp.disabled = data.is_absent;
+                validateMarkInput(pracInp);
             }
             if (absInp) absInp.checked = data.is_absent;
+            row.classList.remove('table-danger');
 
             if (data.is_absent) {
                 totalCell.textContent = 'Abs';
@@ -952,10 +1071,13 @@
         gridInputs.forEach((input, index) => {
             attachSelectOnFocus(input);
 
-            // Live calculation on change
-            input.addEventListener('input', () => {
-                const row = input.closest('tr');
-                recalcGridRow(row);
+            // Live calculation & validation on input, change, and blur
+            ['input', 'change', 'blur'].forEach(evt => {
+                input.addEventListener(evt, () => {
+                    validateMarkInput(input);
+                    const row = input.closest('tr');
+                    recalcGridRow(row);
+                });
             });
 
             // Enter key navigation across grid
@@ -1082,6 +1204,7 @@
         });
 
         function recalcGridRow(row) {
+            if (!row) return;
             const cqInp = row.querySelector('.cell-cq');
             const mcqInp = row.querySelector('.cell-mcq');
             const pracInp = row.querySelector('.cell-practical');
@@ -1091,18 +1214,51 @@
             const statusCell = row.querySelector('.cell-status');
 
             const isAbs = absInp ? absInp.checked : false;
-            const cq = cqInp ? cqInp.value : 0;
-            const mcq = mcqInp ? mcqInp.value : 0;
-            const prac = pracInp ? pracInp.value : 0;
 
             if (isAbs) {
                 totalCell.textContent = 'Abs';
                 gradeCell.innerHTML = '<span class="badge bg-secondary">Abs</span>';
                 statusCell.innerHTML = '<span class="badge bg-secondary">Absent</span>';
+                row.classList.remove('table-danger');
                 return;
             }
 
+            // Check if any mark in this row is invalid
+            let hasError = false;
+            let errorReason = '';
+            [cqInp, mcqInp, pracInp].forEach(inp => {
+                if (inp && !inp.disabled) {
+                    const vRes = validateMarkInput(inp);
+                    if (!vRes.valid) {
+                        hasError = true;
+                        if (!errorReason) errorReason = vRes.reason;
+                    }
+                }
+            });
+
+            if (hasError) {
+                row.classList.add('table-danger');
+                totalCell.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>Error</span>';
+                gradeCell.innerHTML = '<span class="badge bg-danger">!</span>';
+                statusCell.innerHTML = `<span class="badge bg-danger px-2 py-1" title="${errorReason}"><i class="bi bi-x-octagon-fill me-1"></i> INVALID</span><small class="d-block text-danger text-truncate" style="max-width: 130px;">${errorReason}</small>`;
+                return;
+            }
+
+            row.classList.remove('table-danger');
+
+            const cq = cqInp ? cqInp.value : 0;
+            const mcq = mcqInp ? mcqInp.value : 0;
+            const prac = pracInp ? pracInp.value : 0;
+
             const res = calculateResult(cq, mcq, prac, false);
+            if (res.isInvalid) {
+                row.classList.add('table-danger');
+                totalCell.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>Error</span>';
+                gradeCell.innerHTML = '<span class="badge bg-danger">!</span>';
+                statusCell.innerHTML = `<span class="badge bg-danger px-2 py-1" title="${res.reasons.join(', ')}"><i class="bi bi-x-octagon-fill me-1"></i> INVALID</span><small class="d-block text-danger text-truncate" style="max-width: 130px;">${res.reasons[0]}</small>`;
+                return;
+            }
+
             totalCell.textContent = res.total;
             gradeCell.innerHTML = (res.grade === 'F')
                 ? '<span class="badge bg-danger">F</span>'
@@ -1115,6 +1271,39 @@
                 statusCell.innerHTML = `<span class="badge status-badge-fail px-2 py-1" title="${res.reasons.join(', ')}"><i class="bi bi-x-circle me-1"></i> FAIL<small class="d-block text-truncate" style="max-width: 130px;">${reasonText}</small></span>`;
             }
         }
+
+        // Bulk Save Form submission validation
+        const bulkForm = document.getElementById('bulkMarksForm');
+        if (bulkForm) {
+            bulkForm.addEventListener('submit', function (e) {
+                let firstInvalid = null;
+                const activeInputs = Array.from(bulkForm.querySelectorAll('input.grid-cell:not([disabled])'));
+                for (const input of activeInputs) {
+                    const vRes = validateMarkInput(input);
+                    if (!vRes.valid) {
+                        firstInvalid = { input, reason: vRes.reason };
+                        break;
+                    }
+                }
+
+                if (firstInvalid) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    playChime(false);
+                    const row = firstInvalid.input.closest('tr');
+                    const roll = row ? row.dataset.roll : '';
+                    focusAndSelect(firstInvalid.input);
+                    firstInvalid.input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    alert(`Cannot save marks!\n\nRoll #${roll}: ${firstInvalid.reason}.\n\nPlease correct all highlighted invalid marks before saving.`);
+                    return false;
+                }
+            });
+        }
+
+        // Validate all rows on load
+        document.querySelectorAll('#marksGridTable tbody tr').forEach(row => {
+            recalcGridRow(row);
+        });
 
         // Prefill HUD with first roll on load if available
         const firstRollKey = Object.keys(studentsData)[0];

@@ -184,36 +184,63 @@ def marks_entry(request):
                 try:
                     cq = Decimal(str(cq_raw)) if cq_raw and not is_absent else Decimal('0.00')
                 except Exception:
-                    cq = Decimal('0.00')
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Invalid CQ marks value: '{cq_raw}'"
+                    }, status=400)
 
                 try:
                     mcq = Decimal(str(mcq_raw)) if mcq_raw and not is_absent else Decimal('0.00')
                 except Exception:
-                    mcq = Decimal('0.00')
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Invalid MCQ marks value: '{mcq_raw}'"
+                    }, status=400)
 
                 try:
                     prac = Decimal(str(prac_raw)) if prac_raw and not is_absent else Decimal('0.00')
                 except Exception:
-                    prac = Decimal('0.00')
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Invalid Practical marks value: '{prac_raw}'"
+                    }, status=400)
 
                 # Constraints validation
-                if exam_subject.has_cq and cq > exam_subject.cq_full_marks:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f"CQ marks ({cq:g}) exceeds full marks ({exam_subject.cq_full_marks:g})"
-                    }, status=400)
+                if exam_subject.has_cq:
+                    if cq < Decimal('0.00'):
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"CQ marks cannot be negative ({cq:g})"
+                        }, status=400)
+                    if cq > exam_subject.cq_full_marks:
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"CQ marks ({cq:g}) exceeds full marks ({exam_subject.cq_full_marks:g})"
+                        }, status=400)
 
-                if exam_subject.has_mcq and mcq > exam_subject.mcq_full_marks:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f"MCQ marks ({mcq:g}) exceeds full marks ({exam_subject.mcq_full_marks:g})"
-                    }, status=400)
+                if exam_subject.has_mcq:
+                    if mcq < Decimal('0.00'):
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"MCQ marks cannot be negative ({mcq:g})"
+                        }, status=400)
+                    if mcq > exam_subject.mcq_full_marks:
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"MCQ marks ({mcq:g}) exceeds full marks ({exam_subject.mcq_full_marks:g})"
+                        }, status=400)
 
-                if exam_subject.has_practical and prac > exam_subject.practical_full_marks:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f"Practical marks ({prac:g}) exceeds full marks ({exam_subject.practical_full_marks:g})"
-                    }, status=400)
+                if exam_subject.has_practical:
+                    if prac < Decimal('0.00'):
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"Practical marks cannot be negative ({prac:g})"
+                        }, status=400)
+                    if prac > exam_subject.practical_full_marks:
+                        return JsonResponse({
+                            'success': False,
+                            'error': f"Practical marks ({prac:g}) exceeds full marks ({exam_subject.practical_full_marks:g})"
+                        }, status=400)
 
                 mark, _ = StudentMark.objects.update_or_create(
                     exam_subject=exam_subject,
@@ -258,45 +285,122 @@ def marks_entry(request):
 
             else:
                 # Bulk Save: iterate through all students submitted in form
-                with transaction.atomic():
-                    student_ids = set()
-                    for key in request.POST.keys():
-                        if key.startswith('cq_') or key.startswith('mcq_') or key.startswith('practical_') or key.startswith('marks_') or key.startswith('absent_'):
-                            parts = key.split('_')
-                            if len(parts) > 1 and parts[1].isdigit():
-                                student_ids.add(int(parts[1]))
+                student_ids = set()
+                for key in request.POST.keys():
+                    if key.startswith('cq_') or key.startswith('mcq_') or key.startswith('practical_') or key.startswith('marks_') or key.startswith('absent_'):
+                        parts = key.split('_')
+                        if len(parts) > 1 and parts[1].isdigit():
+                            student_ids.add(int(parts[1]))
 
-                    for sid in student_ids:
-                        student = Student.objects.filter(id=sid).first()
-                        if not student:
-                            continue
+                enrollments_map = {
+                    enr.student_id: enr.roll_number
+                    for enr in StudentEnrollment.objects.filter(
+                        session=session, class_level=class_level, student_id__in=student_ids
+                    )
+                }
 
-                        is_absent = f"absent_{sid}" in request.POST
-                        remarks = request.POST.get(f"remarks_{sid}", "").strip()
+                validation_errors = []
+                parsed_entries = []
 
-                        cq_raw = request.POST.get(f"cq_{sid}", "").strip()
-                        mcq_raw = request.POST.get(f"mcq_{sid}", "").strip()
-                        prac_raw = request.POST.get(f"practical_{sid}", "").strip()
+                for sid in sorted(student_ids):
+                    student = Student.objects.filter(id=sid).first()
+                    if not student:
+                        continue
 
-                        # Fallback for legacy marks_ field
-                        if not cq_raw and not mcq_raw and not prac_raw and f"marks_{sid}" in request.POST:
-                            cq_raw = request.POST.get(f"marks_{sid}", "").strip()
+                    is_absent = f"absent_{sid}" in request.POST
+                    remarks = request.POST.get(f"remarks_{sid}", "").strip()
+                    roll_no = enrollments_map.get(sid)
+                    roll_str = f"Roll #{roll_no}" if roll_no is not None else student.full_name
 
-                        try:
-                            cq = Decimal(str(cq_raw)) if cq_raw and not is_absent else Decimal('0.00')
-                        except Exception:
-                            cq = Decimal('0.00')
+                    cq_raw = request.POST.get(f"cq_{sid}", "").strip()
+                    mcq_raw = request.POST.get(f"mcq_{sid}", "").strip()
+                    prac_raw = request.POST.get(f"practical_{sid}", "").strip()
 
-                        try:
-                            mcq = Decimal(str(mcq_raw)) if mcq_raw and not is_absent else Decimal('0.00')
-                        except Exception:
+                    # Fallback for legacy marks_ field
+                    is_legacy_total = (not cq_raw and not mcq_raw and not prac_raw and f"marks_{sid}" in request.POST)
+                    if is_legacy_total:
+                        cq_raw = request.POST.get(f"marks_{sid}", "").strip()
+
+                    if is_absent:
+                        cq = Decimal('0.00')
+                        mcq = Decimal('0.00')
+                        prac = Decimal('0.00')
+                    else:
+                        if is_legacy_total:
+                            # Validate legacy single total mark against full_marks
                             mcq = Decimal('0.00')
-
-                        try:
-                            prac = Decimal(str(prac_raw)) if prac_raw and not is_absent else Decimal('0.00')
-                        except Exception:
                             prac = Decimal('0.00')
+                            if cq_raw:
+                                try:
+                                    cq = Decimal(str(cq_raw))
+                                    if cq < Decimal('0.00'):
+                                        validation_errors.append(f"{roll_str}: Marks cannot be negative ({cq:g})")
+                                    elif cq > exam_subject.full_marks:
+                                        validation_errors.append(f"{roll_str}: Marks ({cq:g}) exceeds full marks ({exam_subject.full_marks:g})")
+                                except Exception:
+                                    validation_errors.append(f"{roll_str}: Invalid mark value '{cq_raw}'")
+                                    cq = Decimal('0.00')
+                            else:
+                                cq = Decimal('0.00')
+                        else:
+                            # CQ validation
+                            if cq_raw:
+                                try:
+                                    cq = Decimal(str(cq_raw))
+                                    if cq < Decimal('0.00'):
+                                        validation_errors.append(f"{roll_str}: CQ marks cannot be negative ({cq:g})")
+                                    elif exam_subject.has_cq and cq > exam_subject.cq_full_marks:
+                                        validation_errors.append(f"{roll_str}: CQ marks ({cq:g}) exceeds full marks ({exam_subject.cq_full_marks:g})")
+                                except Exception:
+                                    validation_errors.append(f"{roll_str}: Invalid CQ mark '{cq_raw}'")
+                                    cq = Decimal('0.00')
+                            else:
+                                cq = Decimal('0.00')
 
+                            # MCQ validation
+                            if mcq_raw:
+                                try:
+                                    mcq = Decimal(str(mcq_raw))
+                                    if mcq < Decimal('0.00'):
+                                        validation_errors.append(f"{roll_str}: MCQ marks cannot be negative ({mcq:g})")
+                                    elif exam_subject.has_mcq and mcq > exam_subject.mcq_full_marks:
+                                        validation_errors.append(f"{roll_str}: MCQ marks ({mcq:g}) exceeds full marks ({exam_subject.mcq_full_marks:g})")
+                                except Exception:
+                                    validation_errors.append(f"{roll_str}: Invalid MCQ mark '{mcq_raw}'")
+                                    mcq = Decimal('0.00')
+                            else:
+                                mcq = Decimal('0.00')
+
+                            # Practical validation
+                            if prac_raw:
+                                try:
+                                    prac = Decimal(str(prac_raw))
+                                    if prac < Decimal('0.00'):
+                                        validation_errors.append(f"{roll_str}: Practical marks cannot be negative ({prac:g})")
+                                    elif exam_subject.has_practical and prac > exam_subject.practical_full_marks:
+                                        validation_errors.append(f"{roll_str}: Practical marks ({prac:g}) exceeds full marks ({exam_subject.practical_full_marks:g})")
+                                except Exception:
+                                    validation_errors.append(f"{roll_str}: Invalid Practical mark '{prac_raw}'")
+                                    prac = Decimal('0.00')
+                            else:
+                                prac = Decimal('0.00')
+
+                            if (cq + mcq + prac) > exam_subject.full_marks:
+                                validation_errors.append(f"{roll_str}: Total marks ({cq + mcq + prac:g}) exceeds subject full marks ({exam_subject.full_marks:g})")
+
+                    parsed_entries.append((student, cq, mcq, prac, is_absent, remarks))
+
+                if validation_errors:
+                    err_msg = "; ".join(validation_errors[:5])
+                    if len(validation_errors) > 5:
+                        err_msg += f" (and {len(validation_errors) - 5} more errors)"
+                    if is_ajax:
+                        return JsonResponse({'success': False, 'error': err_msg}, status=400)
+                    messages.error(request, f"Cannot save marks due to invalid values: {err_msg}")
+                    return redirect(request.get_full_path())
+
+                with transaction.atomic():
+                    for student, cq, mcq, prac, is_absent, remarks in parsed_entries:
                         StudentMark.objects.update_or_create(
                             exam_subject=exam_subject,
                             student=student,

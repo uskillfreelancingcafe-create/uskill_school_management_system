@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.exceptions import ValidationError
 from core.models import AcademicSession, AcademicTerm
 from academics.models import ClassLevel, Section, Subject
 from students.models import Student
@@ -323,6 +324,26 @@ class StudentMark(models.Model):
 
     def __str__(self):
         return f"{self.student.full_name} - {self.exam_subject.subject.name}: {self.marks_obtained}"
+
+    def clean(self):
+        super().clean()
+        if not self.is_absent and hasattr(self, 'exam_subject') and self.exam_subject:
+            es = self.exam_subject
+            if self.cq_marks is not None:
+                if self.cq_marks < Decimal('0.00'):
+                    raise ValidationError({'cq_marks': 'CQ marks cannot be negative.'})
+                if es.has_cq and self.cq_marks > es.cq_full_marks:
+                    raise ValidationError({'cq_marks': f'CQ marks ({self.cq_marks:g}) cannot exceed full marks ({es.cq_full_marks:g}).'})
+            if self.mcq_marks is not None:
+                if self.mcq_marks < Decimal('0.00'):
+                    raise ValidationError({'mcq_marks': 'MCQ marks cannot be negative.'})
+                if es.has_mcq and self.mcq_marks > es.mcq_full_marks:
+                    raise ValidationError({'mcq_marks': f'MCQ marks ({self.mcq_marks:g}) cannot exceed full marks ({es.mcq_full_marks:g}).'})
+            if self.practical_marks is not None:
+                if self.practical_marks < Decimal('0.00'):
+                    raise ValidationError({'practical_marks': 'Practical marks cannot be negative.'})
+                if es.has_practical and self.practical_marks > es.practical_full_marks:
+                    raise ValidationError({'practical_marks': f'Practical marks ({self.practical_marks:g}) cannot exceed full marks ({es.practical_full_marks:g}).'})
 
     def save(self, *args, **kwargs):
         if self.is_absent:

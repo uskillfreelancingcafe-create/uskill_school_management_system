@@ -284,6 +284,83 @@ class ExaminationViewsTests(TestCase):
         self.assertFalse(json_res['success'])
         self.assertIn("exceeds full marks", json_res['error'])
 
+    def test_bulk_mark_entry_grid_validation(self):
+        self.exam_subject.has_cq = True
+        self.exam_subject.cq_full_marks = 50.00
+        self.exam_subject.has_mcq = True
+        self.exam_subject.mcq_full_marks = 25.00
+        self.exam_subject.has_practical = True
+        self.exam_subject.practical_full_marks = 25.00
+        self.exam_subject.save()
+
+        post_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+
+        # 1. Bulk save with CQ exceeding 50.00
+        bad_cq_data = {
+            f'cq_{self.student.id}': '55.00', # Exceeds 50
+            f'mcq_{self.student.id}': '20.00',
+            f'practical_{self.student.id}': '20.00',
+        }
+        res_bad_cq = self.client.post(post_url, data=bad_cq_data, follow=True)
+        self.assertEqual(res_bad_cq.status_code, 200)
+        # Verify mark was not created
+        mark = StudentMark.objects.filter(exam_subject=self.exam_subject, student=self.student).first()
+        self.assertIsNone(mark)
+        # Message should contain error info
+        messages_list = list(res_bad_cq.context['messages'])
+        self.assertTrue(any('exceeds full marks' in str(m) for m in messages_list))
+
+        # 2. Bulk save with negative mark
+        bad_neg_data = {
+            f'cq_{self.student.id}': '40.00',
+            f'mcq_{self.student.id}': '-5.00', # Negative
+            f'practical_{self.student.id}': '20.00',
+        }
+        res_bad_neg = self.client.post(post_url, data=bad_neg_data, follow=True)
+        self.assertEqual(res_bad_neg.status_code, 200)
+        mark = StudentMark.objects.filter(exam_subject=self.exam_subject, student=self.student).first()
+        self.assertIsNone(mark)
+
+        # 3. Bulk save via AJAX with MCQ exceeding 25.00
+        bad_ajax_data = {
+            f'cq_{self.student.id}': '40.00',
+            f'mcq_{self.student.id}': '30.00', # Exceeds 25
+            f'practical_{self.student.id}': '20.00',
+        }
+        res_bad_ajax = self.client.post(post_url, data=bad_ajax_data, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_bad_ajax.status_code, 400)
+        json_bad = res_bad_ajax.json()
+        self.assertFalse(json_bad['success'])
+        self.assertIn('MCQ marks (30.00) exceeds full marks (25.00)', json_bad['error'])
+
+        # 4. Valid bulk save saves properly
+        valid_data = {
+            f'cq_{self.student.id}': '45.00',
+            f'mcq_{self.student.id}': '20.00',
+            f'practical_{self.student.id}': '22.00',
+        }
+        res_valid = self.client.post(post_url, data=valid_data, follow=True)
+        self.assertEqual(res_valid.status_code, 200)
+        mark = StudentMark.objects.filter(exam_subject=self.exam_subject, student=self.student).first()
+        self.assertIsNotNone(mark)
+        self.assertEqual(float(mark.cq_marks), 45.00)
+        self.assertEqual(float(mark.mcq_marks), 20.00)
+        self.assertEqual(float(mark.practical_marks), 22.00)
+        self.assertEqual(float(mark.marks_obtained), 87.00)
+
+    def test_marks_entry_template_validation_features(self):
+        self.exam_subject.has_cq = True
+        self.exam_subject.cq_full_marks = 70.00
+        self.exam_subject.save()
+        get_url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}&subject={self.subject.id}"
+        res = self.client.get(get_url)
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode('utf-8')
+        self.assertIn('validateMarkInput', content)
+        self.assertIn('bulkMarksForm', content)
+        self.assertIn('data-max="70.00"', content)
+        self.assertIn('is-invalid', content)
+
 
     def test_report_card_view(self):
         StudentMark.objects.create(
