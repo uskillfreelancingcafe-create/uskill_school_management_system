@@ -15,7 +15,7 @@ class FeeCategory(models.Model):
     FREQUENCY_CHOICES = [
         ('MONTHLY', 'Monthly (12x/year)'),
         ('ANNUAL', 'Annual / One-Time (1x/year)'),
-        ('PER_TERM', 'Per Term (3x/year)'),
+        ('PER_TERM', 'Per Term (2x/year)'),
     ]
 
     name = models.CharField(max_length=100, unique=True)
@@ -61,7 +61,7 @@ class FeeStructure(models.Model):
         if freq == 'MONTHLY' or self.category.is_tuition:
             return self.amount * 12
         elif freq == 'PER_TERM':
-            return self.amount * 3
+            return self.amount * 2
         return self.amount
 
 

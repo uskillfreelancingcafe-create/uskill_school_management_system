@@ -349,7 +349,7 @@
                             {% if cat.frequency == 'MONTHLY' %}
                             <span class="badge bg-info text-dark">Monthly (12x/yr)</span>
                             {% elif cat.frequency == 'PER_TERM' %}
-                            <span class="badge bg-warning text-dark">Per Term (3x/yr)</span>
+                            <span class="badge bg-warning text-dark">Per Term (2x/yr)</span>
                             {% else %}
                             <span class="badge bg-secondary">Annual / One-Time (1x/yr)</span>
                             {% endif %}
@@ -499,7 +499,7 @@
                         <select name="frequency" id="qcFrequency" class="form-select" required>
                             <option value="MONTHLY">Monthly (12x/year)</option>
                             <option value="ANNUAL" selected>Annual / One-Time (1x/year)</option>
-                            <option value="PER_TERM">Per Term (3x/year)</option>
+                            <option value="PER_TERM">Per Term (2x/year)</option>
                         </select>
                     </div>
                     <div class="mb-3 form-check p-3 bg-light rounded-3 ms-0 border">

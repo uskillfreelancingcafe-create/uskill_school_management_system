@@ -96,7 +96,7 @@
                             {% if cat.frequency == 'MONTHLY' %}
                             <span class="badge bg-info text-dark">Monthly (12x/yr)</span>
                             {% elif cat.frequency == 'PER_TERM' %}
-                            <span class="badge bg-warning text-dark">Per Term (3x/yr)</span>
+                            <span class="badge bg-warning text-dark">Per Term (2x/yr)</span>
                             {% else %}
                             <span class="badge bg-secondary">Annual / One-Time (1x/yr)</span>
                             {% endif %}
@@ -186,7 +186,7 @@
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-muted">Billing Frequency <span class="text-danger">*</span></label>
                         {{ form.frequency }}
-                        <small class="text-muted d-block mt-1">Used to compute annual base amount (Monthly: 12x, Per Term: 3x, Annual: 1x)</small>
+                        <small class="text-muted d-block mt-1">Used to compute annual base amount (Monthly: 12x, Per Term: 2x, Annual: 1x)</small>
                     </div>
                     <div class="mb-3 form-check p-3 bg-light rounded-3 ms-0 border">
                         <div class="ms-4">
@@ -235,7 +235,7 @@
                         <select name="frequency" id="editCategoryFrequency" class="form-select" required>
                             <option value="MONTHLY">Monthly (12x/year)</option>
                             <option value="ANNUAL">Annual / One-Time (1x/year)</option>
-                            <option value="PER_TERM">Per Term (3x/year)</option>
+                            <option value="PER_TERM">Per Term (2x/year)</option>
                         </select>
                     </div>
                     <div class="mb-3 form-check p-3 bg-light rounded-3 ms-0 border">

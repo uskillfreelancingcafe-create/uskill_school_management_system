@@ -25,8 +25,9 @@ def get_fee_title_choices():
         ('December Tuition Fee', 'December Tuition Fee'),
     ]
     exams = [
+        ('Half-Yearly Examination Fee', 'Half-Yearly Examination Fee (Term 1)'),
+        ('Annual Examination Fee', 'Annual Examination Fee (Term 2)'),
         ('First Term Exam Fee', 'First Term Exam Fee'),
-        ('Mid-Term Exam Fee', 'Mid-Term Exam Fee'),
         ('Final Exam Fee', 'Final Exam Fee'),
     ]
     annual = [
@@ -131,7 +132,7 @@ def seed_standard_fee_categories():
             'name': 'Examination Fee',
             'frequency': 'PER_TERM',
             'is_tuition': False,
-            'description': 'Terminal and annual examination fee (charged 3 times per academic year)'
+            'description': 'Half-yearly and annual examination fee (charged 2 times per academic year)'
         },
         {
             'name': 'ICT & Computer Lab Fee',
@@ -279,7 +280,7 @@ def calculate_student_annual_fee(student, session=None):
             freq = t['frequency']
             is_tuition = t['is_tuition']
             base_amt = t['amount']
-            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (3 if freq == 'PER_TERM' else 1)
+            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (2 if freq == 'PER_TERM' else 1)
             gross_annual = base_amt * multiplier
 
             discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
@@ -289,7 +290,7 @@ def calculate_student_annual_fee(student, session=None):
             items.append({
                 'category_name': cat_name,
                 'frequency': freq,
-                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (3x)' if multiplier == 3 else 'Annual (1x)'),
+                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (2x)' if multiplier == 2 else 'Annual (1x)'),
                 'base_amount': base_amt,
                 'multiplier': multiplier,
                 'gross_annual': gross_annual,
@@ -306,7 +307,7 @@ def calculate_student_annual_fee(student, session=None):
             freq = fs.category.frequency
             is_tuition = fs.category.is_tuition or ('tuition' in cat_name.lower())
             base_amt = fs.amount
-            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (3 if freq == 'PER_TERM' else 1)
+            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (2 if freq == 'PER_TERM' else 1)
             gross_annual = base_amt * multiplier
 
             discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
@@ -316,7 +317,7 @@ def calculate_student_annual_fee(student, session=None):
             items.append({
                 'category_name': cat_name,
                 'frequency': freq,
-                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (3x)' if multiplier == 3 else 'Annual (1x)'),
+                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (2x)' if multiplier == 2 else 'Annual (1x)'),
                 'base_amount': base_amt,
                 'multiplier': multiplier,
                 'gross_annual': gross_annual,

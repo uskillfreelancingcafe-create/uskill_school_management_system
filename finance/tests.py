@@ -55,6 +55,11 @@ class FinanceModelTests(TestCase):
         fs = FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=cat, amount=1200.00)
         self.assertEqual(str(fs), "Grade 10 - Tuition Fee: $1200.0")
 
+        # 2 terms for PER_TERM
+        exam_cat = FeeCategory.objects.create(name="Term Exam Fee", frequency='PER_TERM')
+        fs_exam = FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=exam_cat, amount=300.00)
+        self.assertEqual(fs_exam.annual_amount, Decimal('600.00'))  # 300 * 2 = 600
+
     def test_invoice_creation_and_payment_status_transitions(self):
         invoice = FeeInvoice.objects.create(
             student=self.student,
@@ -286,46 +291,46 @@ class AnnualFeeCalculationTests(TestCase):
         FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_tuition, amount=1000.00)
         # Annual $2000 * 1 = $2,000
         FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_session, amount=2000.00)
-        # Per Term $500 * 3 = $1,500
+        # Per Term $500 * 2 = $1,000 (2 exam terms per year)
         FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_exam, amount=500.00)
-        # Total standard gross = 12000 + 2000 + 1500 = 15500
+        # Total standard gross = 12000 + 2000 + 1000 = 15000
 
     def test_regular_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_reg, self.session)
-        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
         self.assertEqual(calc['total_discount'], Decimal('0.00'))
-        self.assertEqual(calc['net_annual_total'], Decimal('15500.00'))
-        self.assertEqual(calc['remaining_annual_due'], Decimal('15500.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('15000.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('15000.00'))
 
     def test_half_tuition_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_half, self.session)
-        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
         # 50% discount on tuition ($12,000) = $6,000; non-tuition discount = $0
         self.assertEqual(calc['total_discount'], Decimal('6000.00'))
-        self.assertEqual(calc['net_annual_total'], Decimal('9500.00'))
-        self.assertEqual(calc['remaining_annual_due'], Decimal('9500.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('9000.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('9000.00'))
 
     def test_scholarship_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_sch, self.session)
-        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
         # 100% discount on tuition ($12,000) = $12,000; non-tuition discount = $0
         self.assertEqual(calc['total_discount'], Decimal('12000.00'))
-        self.assertEqual(calc['net_annual_total'], Decimal('3500.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('3000.00'))
 
     def test_donor_family_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_donor, self.session)
-        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
-        # 100% discount on all fees = $15,500
-        self.assertEqual(calc['total_discount'], Decimal('15500.00'))
+        self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
+        # 100% discount on all fees = $15,000
+        self.assertEqual(calc['total_discount'], Decimal('15000.00'))
         self.assertEqual(calc['net_annual_total'], Decimal('0.00'))
         self.assertEqual(calc['remaining_annual_due'], Decimal('0.00'))
 
     def test_special_waiver_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_spec, self.session)
-        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
-        # 50% on tuition ($6,000) + 25% on other ($3,500 * 0.25 = $875) = $6,875
-        self.assertEqual(calc['total_discount'], Decimal('6875.00'))
-        self.assertEqual(calc['net_annual_total'], Decimal('8625.00'))
+        self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
+        # 50% on tuition ($6,000) + 25% on other ($3,000 * 0.25 = $750) = $6,750
+        self.assertEqual(calc['total_discount'], Decimal('6750.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('8250.00'))
 
     def test_calculate_fee_for_title_helper(self):
         # Tuition fee for regular student = $1000
