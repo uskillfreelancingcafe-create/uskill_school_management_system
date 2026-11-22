@@ -183,3 +183,22 @@ class CoreViewsTests(TestCase):
         # Verify admin user remains
         self.assertTrue(User.objects.filter(id=self.admin.id).exists())
 
+    def test_mobile_responsive_navbar_and_offcanvas_sidebar(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+
+        # 1. Responsive offcanvas navigation element
+        self.assertContains(res, 'id="sidebarNav"')
+        self.assertContains(res, 'class="sidebar offcanvas-md offcanvas-start shadow-sm"')
+
+        # 2. Hamburger menu toggle button for mobile
+        self.assertContains(res, 'data-bs-toggle="offcanvas"')
+        self.assertContains(res, 'data-bs-target="#sidebarNav"')
+        self.assertContains(res, 'btn-hamburger d-md-none')
+
+        # 3. Offcanvas close button for mobile
+        self.assertContains(res, 'data-bs-dismiss="offcanvas"')
+        self.assertContains(res, 'btn-close-white')
+
+

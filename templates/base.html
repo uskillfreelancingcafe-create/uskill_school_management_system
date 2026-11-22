@@ -19,10 +19,34 @@
 
         .sidebar {
             width: 260px;
-            min-height: 100vh;
             background: #1e293b;
             color: #fff;
-            transition: all 0.3s;
+            transition: transform 0.3s ease-in-out;
+            z-index: 1045;
+        }
+
+        @media (min-width: 768px) {
+            .sidebar {
+                min-height: 100vh;
+                position: sticky;
+                top: 0;
+                height: 100vh;
+                overflow-y: auto;
+                flex-shrink: 0;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .sidebar.offcanvas-md {
+                background: #1e293b !important;
+                --bs-offcanvas-bg: #1e293b;
+                --bs-offcanvas-color: #fff;
+                width: 280px;
+                max-width: 85vw;
+            }
+            .sidebar.offcanvas-md .offcanvas-body {
+                overflow-y: auto;
+            }
         }
 
         .sidebar .nav-link {
@@ -56,7 +80,8 @@
 
         .main-content {
             flex-grow: 1;
-            overflow-y: auto;
+            min-width: 0;
+            width: 100%;
             min-height: 100vh;
         }
 
@@ -64,24 +89,55 @@
             background-color: #ffffff;
             border-bottom: 1px solid #e2e8f0;
         }
+
+        .btn-hamburger {
+            color: #1e293b;
+            background: transparent;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 0.35rem 0.6rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+
+        .btn-hamburger:hover,
+        .btn-hamburger:focus {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
 
 <body>
 
-    <div class="d-flex">
-        <!-- Sidebar -->
+    <div class="d-flex min-vh-100">
+        <!-- Sidebar Navigation (Responsive Offcanvas on mobile, fixed/sticky sidebar on desktop) -->
         {% if user.is_authenticated %}
-        <nav class="sidebar d-none d-md-block shadow-sm">
-            <div class="p-3 text-center border-bottom border-secondary">
+        <nav class="sidebar offcanvas-md offcanvas-start shadow-sm" id="sidebarNav" tabindex="-1" aria-labelledby="sidebarNavLabel">
+            <!-- Mobile Offcanvas Header (visible on < md) -->
+            <div class="offcanvas-header p-3 border-bottom border-secondary d-md-none">
+                <div class="d-flex align-items-center gap-2 text-truncate">
+                    <i class="bi bi-mortarboard-fill text-primary fs-4"></i>
+                    <div class="text-truncate">
+                        <h6 class="m-0 fw-bold text-white text-truncate" id="sidebarNavLabel">{{ school.school_name }}</h6>
+                        <small class="text-secondary d-block text-truncate" style="font-size: 0.75rem;">{{ school.school_motto|default:"School Management" }}</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebarNav" aria-label="Close"></button>
+            </div>
+
+            <!-- Desktop Header (visible on >= md) -->
+            <div class="p-3 text-center border-bottom border-secondary d-none d-md-block">
                 <h5 class="m-0 fw-bold text-white text-truncate px-2">
                     <i class="bi bi-mortarboard-fill text-primary me-2"></i>{{ school.school_name }}
                 </h5>
                 <small class="text-secondary">{{ school.school_motto|default:"School Management" }}</small>
             </div>
 
-            <div class="py-3">
+            <div class="offcanvas-body flex-column p-0 py-2 py-md-3">
                 {% if user.is_student or user.is_parent %}
                 <!-- Student / Parent Navigation -->
                 <div class="sidebar-heading">Student Portal</div>
@@ -205,19 +261,30 @@
         <div class="main-content d-flex flex-column">
             <!-- Top Navbar -->
             {% if user.is_authenticated %}
-            <nav class="navbar navbar-expand-lg navbar-custom px-4 py-2 sticky-top shadow-sm">
-                <div class="container-fluid p-0">
-                    <span class="navbar-brand text-muted fs-6">
-                        <i class="bi bi-calendar3 me-1"></i> Academic Session: <strong>{{ active_session.name|default:"2026-2027" }}</strong>
-                    </span>
+            <nav class="navbar navbar-expand navbar-custom px-3 px-md-4 py-2 sticky-top shadow-sm">
+                <div class="container-fluid p-0 d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center min-w-0">
+                        <!-- Hamburger Menu Button (mobile only) -->
+                        <button class="btn btn-hamburger d-md-none me-2"
+                            type="button"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#sidebarNav"
+                            aria-controls="sidebarNav"
+                            aria-label="Toggle navigation">
+                            <i class="bi bi-list fs-4"></i>
+                        </button>
+                        <span class="navbar-brand text-muted fs-6 m-0 text-truncate">
+                            <i class="bi bi-calendar3 me-1"></i> <span class="d-none d-sm-inline">Academic Session: </span><strong>{{ active_session.name|default:"2026-2027" }}</strong>
+                        </span>
+                    </div>
 
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="badge bg-primary px-3 py-2 rounded-pill">{{ user.get_role_display }}</span>
+                    <div class="d-flex align-items-center gap-2 gap-md-3 ms-2">
+                        <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">{{ user.get_role_display }}</span>
                         <div class="dropdown">
-                            <button class="btn btn-light dropdown-toggle d-flex align-items-center gap-2 border"
+                            <button class="btn btn-light dropdown-toggle d-flex align-items-center gap-1 gap-md-2 border py-1 px-2"
                                 type="button" data-bs-toggle="dropdown">
                                 <i class="bi bi-person-circle fs-5"></i>
-                                <span>{{ user.username }}</span>
+                                <span class="d-none d-sm-inline">{{ user.username }}</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow">
                                 <li><a class="dropdown-item" href="/admin/password_change/"><i
@@ -240,7 +307,7 @@
             {% endif %}
 
             <!-- Content Area -->
-            <main class="p-4 flex-grow-1">
+            <main class="p-3 p-md-4 flex-grow-1">
                 {% if messages %}
                 {% for message in messages %}
                 <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
@@ -262,6 +329,36 @@
 
     <!-- Bootstrap 5 Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Auto-close offcanvas on mobile when clicking an anchor or link
+            var sidebar = document.getElementById('sidebarNav');
+            if (sidebar) {
+                sidebar.querySelectorAll('.nav-link').forEach(function (link) {
+                    link.addEventListener('click', function () {
+                        if (window.innerWidth < 768) {
+                            var offcanvas = bootstrap.Offcanvas.getInstance(sidebar);
+                            if (offcanvas) {
+                                offcanvas.hide();
+                            }
+                        }
+                    });
+                });
+
+                // Active link highlighting based on current URL path
+                var currentPath = window.location.pathname;
+                sidebar.querySelectorAll('.nav-link').forEach(function (link) {
+                    var href = link.getAttribute('href');
+                    if (href && href !== '#' && !href.startsWith('javascript:')) {
+                        var linkPath = href.split('#')[0].split('?')[0];
+                        if (linkPath === currentPath) {
+                            link.classList.add('active');
+                        }
+                    }
+                });
+            }
+        });
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 
