@@ -496,6 +496,49 @@ class FinanceViewsExtendedTests(TestCase):
         self.assertEqual(res_del.status_code, 200)
         self.assertFalse(FeeStructure.objects.filter(id=fs_to_delete.id).exists())
 
+    def test_save_grade_fee_matrix(self):
+        class6 = ClassLevel.objects.create(name="Class 6", numeric_order=6)
+        class10 = ClassLevel.objects.create(name="Class 10", numeric_order=10)
+
+        # POST bulk matrix save
+        matrix_data = {
+            'action': 'save_matrix',
+            f'fee_{self.cat_tuition.id}_{class6.id}': '120.00',
+            f'fee_{self.cat_tuition.id}_{class10.id}': '200.00',
+        }
+        res = self.client.post(reverse('fee_structure_list'), data=matrix_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        fs6 = FeeStructure.objects.get(session=self.session, class_level=class6, category=self.cat_tuition)
+        fs10 = FeeStructure.objects.get(session=self.session, class_level=class10, category=self.cat_tuition)
+        self.assertEqual(fs6.amount, Decimal('120.00'))
+        self.assertEqual(fs10.amount, Decimal('200.00'))
+
+    def test_update_single_structure_action(self):
+        fs = FeeStructure.objects.filter(session=self.session, class_level=self.class_level, category=self.cat_tuition).first()
+        res = self.client.post(reverse('fee_structure_list'), {
+            'action': 'update_structure',
+            'structure_id': fs.id,
+            'amount': '135.00',
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        fs.refresh_from_db()
+        self.assertEqual(fs.amount, Decimal('135.00'))
+
+    def test_progressive_default_benchmarks(self):
+        from finance.services import get_default_fee_structure_templates_for_class
+        cl6 = ClassLevel(name="Class 6", numeric_order=6)
+        cl10 = ClassLevel(name="Class 10", numeric_order=10)
+
+        t6 = get_default_fee_structure_templates_for_class(cl6)
+        t10 = get_default_fee_structure_templates_for_class(cl10)
+
+        t6_tuition = next(item['amount'] for item in t6 if item['name'] == 'Tuition Fee')
+        t10_tuition = next(item['amount'] for item in t10 if item['name'] == 'Tuition Fee')
+
+        self.assertEqual(t6_tuition, Decimal('120.00'))
+        self.assertEqual(t10_tuition, Decimal('200.00'))
+
 
 class FeeCategoryCRUDTests(TestCase):
     def setUp(self):

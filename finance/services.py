@@ -65,27 +65,40 @@ def get_fee_title_choices():
 
 def get_default_fee_structure_templates_for_class(class_level):
     """
-    Provides default NCTB benchmark fee items for a class level.
+    Provides standard progressive benchmark fee items for each class level.
+    Tuition fee scales with grade (e.g. Class 6 = 120 Tk, Class 7 = 140 Tk, Class 8 = 160 Tk, Class 9 = 180 Tk, Class 10 = 200 Tk).
     """
     order = class_level.numeric_order if hasattr(class_level, 'numeric_order') and class_level.numeric_order else 10
-    if order <= 7:
-        tuition_mo = Decimal('800.00')
-        session_fee = Decimal('2000.00')
-        exam_term = Decimal('400.00')
-        lab_fee = Decimal('300.00')
-        sports_fee = Decimal('300.00')
+    if order == 6:
+        tuition_mo = Decimal('120.00')
+        session_fee = Decimal('800.00')
+        exam_term = Decimal('200.00')
+        lab_fee = Decimal('100.00')
+        sports_fee = Decimal('100.00')
+    elif order == 7:
+        tuition_mo = Decimal('140.00')
+        session_fee = Decimal('900.00')
+        exam_term = Decimal('200.00')
+        lab_fee = Decimal('100.00')
+        sports_fee = Decimal('100.00')
     elif order == 8:
-        tuition_mo = Decimal('1000.00')
-        session_fee = Decimal('2500.00')
-        exam_term = Decimal('500.00')
-        lab_fee = Decimal('500.00')
-        sports_fee = Decimal('400.00')
-    else:  # Grades 9 & 10
-        tuition_mo = Decimal('1200.00')
-        session_fee = Decimal('3000.00')
-        exam_term = Decimal('600.00')
-        lab_fee = Decimal('800.00')
-        sports_fee = Decimal('500.00')
+        tuition_mo = Decimal('160.00')
+        session_fee = Decimal('1000.00')
+        exam_term = Decimal('250.00')
+        lab_fee = Decimal('150.00')
+        sports_fee = Decimal('100.00')
+    elif order == 9:
+        tuition_mo = Decimal('180.00')
+        session_fee = Decimal('1200.00')
+        exam_term = Decimal('300.00')
+        lab_fee = Decimal('200.00')
+        sports_fee = Decimal('150.00')
+    else:  # Grade 10 and above
+        tuition_mo = Decimal('200.00')
+        session_fee = Decimal('1200.00')
+        exam_term = Decimal('300.00')
+        lab_fee = Decimal('200.00')
+        sports_fee = Decimal('150.00')
 
     return [
         {'name': 'Tuition Fee', 'frequency': 'MONTHLY', 'is_tuition': True, 'amount': tuition_mo},

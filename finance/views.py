@@ -344,6 +344,38 @@ def fee_structure_list(request):
                 fs.delete()
                 messages.success(request, f"Removed {cat_name} from {cl_name}.")
             return redirect(f"{request.path}?session={selected_session.id}")
+        elif action == 'save_matrix':
+            updated_count = 0
+            for cat in FeeCategory.objects.all():
+                for cl in ClassLevel.objects.all():
+                    key = f"fee_{cat.id}_{cl.id}"
+                    val = request.POST.get(key, '').strip()
+                    if val != '':
+                        try:
+                            amt = Decimal(val)
+                            FeeStructure.objects.update_or_create(
+                                session=selected_session,
+                                class_level=cl,
+                                category=cat,
+                                defaults={'amount': amt}
+                            )
+                            updated_count += 1
+                        except Exception:
+                            pass
+            messages.success(request, f"Successfully updated fee amounts across grades for {selected_session.name} ({updated_count} items updated)!")
+            return redirect(f"{request.path}?session={selected_session.id}")
+        elif action == 'update_structure':
+            structure_id = request.POST.get('structure_id')
+            amount_val = request.POST.get('amount', '').strip()
+            fs = FeeStructure.objects.filter(id=structure_id, session=selected_session).first()
+            if fs and amount_val:
+                try:
+                    fs.amount = Decimal(amount_val)
+                    fs.save()
+                    messages.success(request, f"Updated fee for {fs.class_level.name} - {fs.category.name} to ৳{fs.amount}!")
+                except Exception as e:
+                    messages.error(request, f"Error updating fee: {e}")
+            return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'create_category':
             cat_form = FeeCategoryForm(request.POST)
             if cat_form.is_valid():
@@ -369,6 +401,24 @@ def fee_structure_list(request):
         })
 
     categories = FeeCategory.objects.annotate(structure_count=Count('feestructure')).order_by('name')
+
+    # Construct Grade Fee Matrix (Rows = Fee Categories, Columns = Classes)
+    fee_matrix = []
+    for cat in categories:
+        row_cells = []
+        for cl in classes:
+            fs = structures.filter(category=cat, class_level=cl).first()
+            row_cells.append({
+                'class_level': cl,
+                'structure': fs,
+                'amount': fs.amount if fs else None,
+                'field_name': f"fee_{cat.id}_{cl.id}",
+            })
+        fee_matrix.append({
+            'category': cat,
+            'cells': row_cells,
+        })
+
     waiver_rules = PrivilegeWaiverRule.objects.all()
     form = FeeStructureForm(initial={'session': selected_session})
     category_form = FeeCategoryForm()
@@ -378,6 +428,7 @@ def fee_structure_list(request):
         'selected_session': selected_session,
         'classes': classes,
         'class_matrix': class_matrix,
+        'fee_matrix': fee_matrix,
         'categories': categories,
         'waiver_rules': waiver_rules,
         'form': form,

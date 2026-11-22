@@ -8,7 +8,7 @@
         <h4 class="fw-bold m-0 text-dark d-flex align-items-center gap-2">
             <i class="bi bi-sliders text-primary"></i> Class Fee Structures
         </h4>
-        <p class="text-muted small m-0">Define catalog fees, frequencies, and annual fee benchmarks by academic session and class level</p>
+        <p class="text-muted small m-0">Define catalog fees, progressive grade rates, frequencies, and annual fee benchmarks by academic session</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'fee_category_list' %}" class="btn btn-outline-secondary btn-sm fw-semibold">
@@ -46,8 +46,8 @@
                 <form method="post" class="d-inline-block">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="seed_defaults">
-                    <button type="submit" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="return confirm('Populate standard NCTB fee categories and class benchmarks for {{ selected_session.name }}? Existing custom structures will be preserved.');">
-                        <i class="bi bi-magic me-1"></i> Seed Standard NCTB Fee Structures
+                    <button type="submit" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="return confirm('Populate standard NCTB progressive fee benchmarks (e.g. Class 6 = ৳120, Class 10 = ৳200) for {{ selected_session.name }}? Existing custom structures will be preserved.');">
+                        <i class="bi bi-magic me-1"></i> Seed Standard Grade Benchmarks
                     </button>
                 </form>
                 <a href="{% url 'fee_category_list' %}" class="btn btn-outline-primary btn-sm fw-semibold">
@@ -55,6 +55,106 @@
                 </a>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Grade-by-Grade Fee Definition Matrix (Bulk Editor) -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="fw-bold m-0 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-grid-3x3-gap-fill text-primary"></i> Grade-by-Grade Fee Definition Matrix
+            </h5>
+            <small class="text-muted">Define and adjust fee amounts across grades (e.g. Tuition: Class 6 = ৳120, Class 10 = ৳200). Edit values directly and save all in one go.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnAutoFillProgression">
+                <i class="bi bi-magic me-1"></i> Pre-fill Progressive Rates
+            </button>
+            <button type="submit" form="matrixForm" class="btn btn-primary btn-sm fw-semibold">
+                <i class="bi bi-check2-circle me-1"></i> Save All Grade Fees
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <form method="post" id="matrixForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_matrix">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4" style="min-width: 220px;">Fee Category</th>
+                            <th style="min-width: 140px;">Frequency</th>
+                            {% for cl in classes %}
+                            <th class="text-center" style="min-width: 130px;">
+                                <div class="fw-bold text-dark">{{ cl.name }}</div>
+                                <small class="text-muted" style="font-size: 0.7rem;">Grade {{ cl.numeric_order }}</small>
+                            </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in fee_matrix %}
+                        <tr>
+                            <td class="ps-4">
+                                <span class="fw-bold text-dark">{{ row.category.name }}</span>
+                                {% if row.category.is_tuition %}
+                                <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.65rem;">Tuition</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-secondary border">
+                                    {{ row.category.get_frequency_display }}
+                                </span>
+                            </td>
+                            {% for cell in row.cells %}
+                            <td class="text-center p-2">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-light text-muted px-2">৳</span>
+                                    <input type="number" step="0.01" min="0" 
+                                           name="{{ cell.field_name }}" 
+                                           id="{{ cell.field_name }}"
+                                           value="{% if cell.amount != None %}{{ cell.amount|floatformat:2 }}{% endif %}" 
+                                           placeholder="0.00" 
+                                           data-category-name="{{ row.category.name|lower }}"
+                                           data-grade="{{ cell.class_level.numeric_order }}"
+                                           class="form-control form-control-sm text-end fw-semibold fee-matrix-input">
+                                </div>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="{{ classes|length|add:2 }}" class="p-4 text-center text-muted">
+                                No fee categories available. Please add or seed categories first.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light border-top">
+                        <tr>
+                            <td colspan="2" class="ps-4 fw-bold text-dark">
+                                Class Annual Benchmark Gross:
+                            </td>
+                            {% for item in class_matrix %}
+                            <td class="text-center fw-bold text-primary">
+                                ৳{{ item.gross_annual|floatformat:2 }}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="p-3 bg-light border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <small class="text-muted">
+                    <i class="bi bi-info-circle me-1"></i> Amounts are per occurrence (e.g. monthly for Tuition, per-term for Exams, annual for Session Fee). Enter amounts in Taka (৳).
+                </small>
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">
+                    <i class="bi bi-check2-circle me-1"></i> Save All Grade Fees
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -107,7 +207,14 @@
     </div>
 </div>
 
-<!-- Class Fee Structures Matrix -->
+<!-- Class Fee Structures Detail Cards -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h5 class="fw-bold m-0 text-dark">Class-by-Class Fee Breakdowns</h5>
+        <small class="text-muted">Itemized structures and annual gross totals calculated for each class</small>
+    </div>
+</div>
+
 <div class="row g-4 mb-5">
     {% for item in class_matrix %}
     <div class="col-lg-6">
@@ -115,7 +222,7 @@
             <div class="card-header bg-white border-bottom py-3 px-4 d-flex justify-content-between align-items-center">
                 <div>
                     <h5 class="fw-bold m-0 text-dark">{{ item.class_level.name }}</h5>
-                    <small class="text-muted">Standard Gross Annual Total: <strong class="text-primary">${{ item.gross_annual|floatformat:2 }}</strong></small>
+                    <small class="text-muted">Standard Gross Annual Total: <strong class="text-primary">৳{{ item.gross_annual|floatformat:2 }}</strong></small>
                 </div>
                 <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addStructureModal" onclick="document.getElementById('id_class_level').value='{{ item.class_level.id }}';">
                     <i class="bi bi-plus me-1"></i> Add Item
@@ -131,7 +238,7 @@
                                 <th>Frequency</th>
                                 <th class="text-end">Base Rate</th>
                                 <th class="text-end">Annual Total</th>
-                                <th class="text-end pe-3" style="width: 50px;"></th>
+                                <th class="text-end pe-3" style="width: 70px;">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -149,13 +256,21 @@
                                     </span>
                                 </td>
                                 <td class="text-end fw-semibold">
-                                    ${{ fs.amount|floatformat:2 }}
+                                    ৳{{ fs.amount|floatformat:2 }}
                                 </td>
                                 <td class="text-end fw-bold text-dark">
-                                    ${{ fs.annual_amount|floatformat:2 }}
+                                    ৳{{ fs.annual_amount|floatformat:2 }}
                                 </td>
                                 <td class="text-end pe-3">
-                                    <form method="post" class="d-inline" onsubmit="return confirm('Remove {{ fs.category.name }} from {{ item.class_level.name }}?');">
+                                    <button type="button" class="btn btn-link text-primary p-0 btn-edit-fs"
+                                            data-id="{{ fs.id }}"
+                                            data-category="{{ fs.category.name }}"
+                                            data-class="{{ item.class_level.name }}"
+                                            data-amount="{{ fs.amount }}"
+                                            title="Edit fee amount">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form method="post" class="d-inline ms-1" onsubmit="return confirm('Remove {{ fs.category.name }} from {{ item.class_level.name }}?');">
                                         {% csrf_token %}
                                         <input type="hidden" name="action" value="delete_structure">
                                         <input type="hidden" name="structure_id" value="{{ fs.id }}">
@@ -170,7 +285,7 @@
                         <tfoot class="table-light border-top">
                             <tr>
                                 <td colspan="3" class="ps-4 fw-bold text-dark">Class {{ item.class_level.name }} Gross Benchmark:</td>
-                                <td class="text-end fw-bold text-primary">${{ item.gross_annual|floatformat:2 }}</td>
+                                <td class="text-end fw-bold text-primary">৳{{ item.gross_annual|floatformat:2 }}</td>
                                 <td></td>
                             </tr>
                         </tfoot>
@@ -180,7 +295,7 @@
                 <div class="p-4 text-center text-muted">
                     <i class="bi bi-inbox fs-3 d-block text-secondary opacity-50 mb-2"></i>
                     <p class="small mb-2">No fee structures configured yet for {{ item.class_level.name }}.</p>
-                    <small class="d-block text-muted">Click <strong>Seed Standard NCTB Fee Structures</strong> above to populate standard benchmark rates automatically.</small>
+                    <small class="d-block text-muted">Use the <strong>Grade-by-Grade Fee Definition Matrix</strong> above to set fees, or click <strong>Add Item</strong>.</small>
                 </div>
                 {% endif %}
             </div>
@@ -313,9 +428,9 @@
                         <small class="text-muted d-block mt-1">Select an existing category or click <strong>+ New Category</strong> to create one on the fly.</small>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Amount ($ per occurrence)</label>
+                        <label class="form-label small fw-semibold text-muted">Amount (৳ Taka per occurrence)</label>
                         {{ form.amount }}
-                        <small class="text-muted d-block mt-1">E.g., monthly rate for tuition, annual amount for session fee, term rate for exams.</small>
+                        <small class="text-muted d-block mt-1">E.g., monthly rate for tuition (120 for Class 6, 200 for Class 10), annual amount for session fee, term rate for exams.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-top">
@@ -327,7 +442,41 @@
     </div>
 </div>
 
-<!-- Modal: Quick Add Category (Accessible from within Add Structure or from page) -->
+<!-- Modal: Edit Single Fee Structure Amount -->
+<div class="modal fade" id="editStructureModal" tabindex="-1" aria-labelledby="editStructureModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form method="post" id="editStructureForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update_structure">
+                <input type="hidden" name="structure_id" id="editStructureId">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold" id="editStructureModalLabel">
+                        <i class="bi bi-pencil-square text-primary me-1"></i> Edit Fee Amount
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="small mb-1 text-muted">Class: <strong id="editStructureClass" class="text-dark"></strong></div>
+                    <div class="small mb-3 text-muted">Category: <strong id="editStructureCategory" class="text-dark"></strong></div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-dark">Amount (৳ Taka)</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light text-muted">৳</span>
+                            <input type="number" step="0.01" min="0" name="amount" id="editStructureAmount" class="form-control fw-bold" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top p-2">
+                    <button type="button" class="btn btn-light btn-sm fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Quick Add Category -->
 <div class="modal fade" id="quickCategoryModal" tabindex="-1" aria-labelledby="quickCategoryModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -384,8 +533,11 @@
 document.addEventListener('DOMContentLoaded', function () {
     const structureModalEl = document.getElementById('addStructureModal');
     const quickCategoryModalEl = document.getElementById('quickCategoryModal');
+    const editStructureModalEl = document.getElementById('editStructureModal');
     const structureModal = structureModalEl ? new bootstrap.Modal(structureModalEl) : null;
     const quickCategoryModal = quickCategoryModalEl ? new bootstrap.Modal(quickCategoryModalEl) : null;
+    const editStructureModal = editStructureModalEl ? new bootstrap.Modal(editStructureModalEl) : null;
+
     const btnOpenQuick = document.getElementById('btnOpenCategoryQuickAdd');
     const categorySelect = document.getElementById('id_category');
     const quickCatForm = document.getElementById('quickCategoryForm');
@@ -394,6 +546,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let openedFromStructureModal = false;
 
+    // Quick Add Category from structure modal
     if (btnOpenQuick && structureModal && quickCategoryModal) {
         btnOpenQuick.addEventListener('click', function (e) {
             e.preventDefault();
@@ -426,7 +579,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 const data = await res.json();
 
                 if (data.success) {
-                    // Append new category to structure modal's category select
                     if (categorySelect) {
                         const opt = document.createElement('option');
                         opt.value = data.category.id;
@@ -435,7 +587,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         categorySelect.appendChild(opt);
                     }
 
-                    // Reset form
                     quickCatForm.reset();
                     quickCategoryModal.hide();
 
@@ -445,7 +596,6 @@ document.addEventListener('DOMContentLoaded', function () {
                             structureModal.show();
                         }, 300);
                     } else {
-                        // Reload page so matrix and list are fresh
                         window.location.reload();
                     }
                 } else {
@@ -459,6 +609,62 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnSubmit.disabled = false;
                 btnSubmit.innerHTML = '<i class="bi bi-check-circle me-1"></i> Create Category';
             }
+        });
+    }
+
+    // Edit individual fee structure button handler
+    document.querySelectorAll('.btn-edit-fs').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.getElementById('editStructureId').value = this.dataset.id;
+            document.getElementById('editStructureClass').textContent = this.dataset.class;
+            document.getElementById('editStructureCategory').textContent = this.dataset.category;
+            document.getElementById('editStructureAmount').value = parseFloat(this.dataset.amount).toFixed(2);
+            editStructureModal.show();
+        });
+    });
+
+    // Auto-fill Progressive Rates button in Matrix
+    const btnAutoFill = document.getElementById('btnAutoFillProgression');
+    if (btnAutoFill) {
+        btnAutoFill.addEventListener('click', function () {
+            const inputs = document.querySelectorAll('.fee-matrix-input');
+            inputs.forEach(input => {
+                const catName = input.dataset.categoryName || '';
+                const grade = parseInt(input.dataset.grade, 10);
+                let suggested = null;
+
+                if (catName.includes('tuition')) {
+                    if (grade === 6) suggested = '120.00';
+                    else if (grade === 7) suggested = '140.00';
+                    else if (grade === 8) suggested = '160.00';
+                    else if (grade === 9) suggested = '180.00';
+                    else if (grade >= 10) suggested = '200.00';
+                } else if (catName.includes('session') || catName.includes('admission')) {
+                    if (grade <= 6) suggested = '800.00';
+                    else if (grade === 7) suggested = '900.00';
+                    else if (grade === 8) suggested = '1000.00';
+                    else suggested = '1200.00';
+                } else if (catName.includes('exam')) {
+                    if (grade <= 7) suggested = '200.00';
+                    else if (grade === 8) suggested = '250.00';
+                    else suggested = '300.00';
+                } else if (catName.includes('lab') || catName.includes('ict')) {
+                    if (grade <= 7) suggested = '100.00';
+                    else if (grade === 8) suggested = '150.00';
+                    else suggested = '200.00';
+                } else if (catName.includes('sports') || catName.includes('cultural')) {
+                    if (grade <= 8) suggested = '100.00';
+                    else suggested = '150.00';
+                }
+
+                if (suggested !== null) {
+                    input.value = suggested;
+                    input.classList.add('border-primary', 'bg-light');
+                    setTimeout(() => {
+                        input.classList.remove('bg-light');
+                    }, 1000);
+                }
+            });
         });
     }
 });
