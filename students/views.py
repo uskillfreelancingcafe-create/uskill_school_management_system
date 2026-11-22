@@ -174,6 +174,12 @@ def student_detail(request, student_id):
 
     qr_svg = get_student_qr_svg(student.admission_number, size=110)
 
+    # Annual Fee Assessment based on class fee structure and student privilege
+    from finance.services import calculate_student_annual_fee
+    annual_fee_data = calculate_student_annual_fee(
+        student, current_session or (latest_enrollment.session if latest_enrollment else None)
+    )
+
     context = {
         'student': student,
         'enrollments': enrollments,
@@ -181,6 +187,7 @@ def student_detail(request, student_id):
         'active_session_enrollment': active_session_enrollment,
         'current_enrollment': current_enrollment,
         'invoices': invoices,
+        'annual_fee_data': annual_fee_data,
         'marks': marks,
         'exams_data': exams_data,
         'attendance_records': attendance_records,

@@ -10,16 +10,91 @@
             <i class="bi bi-arrow-left me-1"></i> Back to Invoices
         </a>
         <h4 class="fw-bold m-0 text-dark mt-1">Issue Student Fee Invoice</h4>
+        <p class="text-muted small m-0">Select student, fee title, and let the system auto-calculate amounts according to student privilege</p>
     </div>
+    <a href="{% url 'student_annual_fees' %}" class="btn btn-outline-primary btn-sm fw-semibold">
+        <i class="bi bi-calculator me-1"></i> View Annual Fees & Privileges
+    </a>
 </div>
 
 <div class="row justify-content-center">
-    <div class="col-lg-8">
+    <div class="col-lg-9 col-xl-8">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
-            <form method="post">
+            <form method="post" id="invoiceForm">
                 {% csrf_token %}
-                {{ form|crispy }}
-                <div class="text-end pt-3">
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger py-2 small">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <!-- Student Selection & Privilege Banner -->
+                <div class="mb-3">
+                    <label class="form-label fw-semibold text-dark">{{ form.student.label }} <span class="text-danger">*</span></label>
+                    {{ form.student }}
+                    {% if form.student.errors %}<div class="text-danger small mt-1">{{ form.student.errors.0 }}</div>{% endif %}
+
+                    <!-- Student Privilege Live Badge -->
+                    <div id="studentPrivilegeBox" class="mt-2 p-2 px-3 rounded-3 bg-light border small d-none d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="text-muted me-1">Student Privilege:</span>
+                            <span id="studentPrivilegeBadge" class="badge bg-primary">Regular</span>
+                        </div>
+                        <span id="studentPrivilegeDesc" class="text-muted small">Standard fees apply</span>
+                    </div>
+                </div>
+
+                <!-- Session Selection -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold text-dark">{{ form.session.label }} <span class="text-danger">*</span></label>
+                        {{ form.session }}
+                        {% if form.session.errors %}<div class="text-danger small mt-1">{{ form.session.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold text-dark">{{ form.due_date.label }} <span class="text-danger">*</span></label>
+                        {{ form.due_date }}
+                        {% if form.due_date.errors %}<div class="text-danger small mt-1">{{ form.due_date.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <!-- Fee Title Select List -->
+                <div class="mb-3">
+                    <label class="form-label fw-semibold text-dark">
+                        {{ form.title.label }} <span class="text-danger">*</span>
+                    </label>
+                    {{ form.title }}
+                    {% if form.title.errors %}<div class="text-danger small mt-1">{{ form.title.errors.0 }}</div>{% endif %}
+                    <small class="text-muted d-block mt-1">Select from standard monthly tuition, term examination, or annual school fees.</small>
+
+                    <!-- Custom Title Container (shows when 'CUSTOM' selected) -->
+                    <div id="customTitleContainer" class="mt-2" style="display: none;">
+                        <label class="form-label small fw-semibold text-secondary">Custom Title</label>
+                        {{ form.custom_title }}
+                        {% if form.custom_title.errors %}<div class="text-danger small mt-1">{{ form.custom_title.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <!-- Total Amount & Concession Explanation -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-semibold text-dark m-0">{{ form.total_amount.label }} ($) <span class="text-danger">*</span></label>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnRecalculateAmount">
+                            <i class="bi bi-arrow-repeat me-1"></i> Auto-Calculate Amount
+                        </button>
+                    </div>
+                    {{ form.total_amount }}
+                    {% if form.total_amount.errors %}<div class="text-danger small mt-1">{{ form.total_amount.errors.0 }}</div>{% endif %}
+
+                    <!-- Auto Calculation Alert / Note -->
+                    <div id="amountExplanationBox" class="mt-2 alert alert-info py-2 px-3 small border-0 shadow-sm d-none">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        <span id="amountExplanationText"></span>
+                    </div>
+                </div>
+
+                <div class="text-end pt-3 border-top">
                     <a href="{% url 'invoice_list' %}" class="btn btn-light border px-4 me-2">Cancel</a>
                     <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm">
                         <i class="bi bi-check-circle-fill me-1"></i> Generate Invoice
@@ -29,4 +104,120 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const studentsPrivMap = {{ students_priv_map_json|safe|default:"{}" }};
+    const studentSelect = document.getElementById('id_student_select');
+    const titleSelect = document.getElementById('id_fee_title_select');
+    const customTitleContainer = document.getElementById('customTitleContainer');
+    const customTitleInput = document.getElementById('id_custom_title');
+    const sessionSelect = document.getElementById('id_session_select');
+    const totalAmountInput = document.getElementById('id_total_amount');
+    const privBox = document.getElementById('studentPrivilegeBox');
+    const privBadge = document.getElementById('studentPrivilegeBadge');
+    const privDesc = document.getElementById('studentPrivilegeDesc');
+    const explanationBox = document.getElementById('amountExplanationBox');
+    const explanationText = document.getElementById('amountExplanationText');
+    const btnRecalculate = document.getElementById('btnRecalculateAmount');
+
+    // Privilege badge colors and descriptions
+    const privilegeInfo = {
+        'REGULAR': { class: 'bg-secondary', label: 'Regular', desc: 'Standard 100% full fee' },
+        'HALF_TUITION': { class: 'bg-info text-dark', label: 'Half Tuition Fee', desc: '50% discount on tuition fees' },
+        'SCHOLARSHIP': { class: 'bg-success', label: 'Scholarship', desc: '100% full tuition scholarship waiver' },
+        'DONOR_FAMILY': { class: 'bg-warning text-dark', label: 'Donor Family', desc: '100% full institutional fee waiver' },
+        'SPECIAL_WAIVER': { class: 'bg-primary', label: 'Special Waiver', desc: 'Special concession waiver' }
+    };
+
+    function updateStudentPrivilegeUI() {
+        if (!studentSelect) return;
+        const studentId = studentSelect.value;
+        const studentData = studentsPrivMap[studentId];
+
+        if (studentData) {
+            const priv = studentData.privilege || 'REGULAR';
+            const meta = privilegeInfo[priv] || { class: 'bg-secondary', label: priv, desc: '' };
+            privBadge.className = `badge ${meta.class}`;
+            privBadge.textContent = studentData.privilege_display || meta.label;
+            privDesc.textContent = meta.desc;
+            privBox.classList.remove('d-none');
+        } else {
+            privBox.classList.add('d-none');
+        }
+    }
+
+    function toggleCustomTitle() {
+        if (!titleSelect || !customTitleContainer) return;
+        if (titleSelect.value === 'CUSTOM') {
+            customTitleContainer.style.display = 'block';
+            if (customTitleInput) customTitleInput.focus();
+        } else {
+            customTitleContainer.style.display = 'none';
+        }
+    }
+
+    async function fetchCalculatedAmount() {
+        const studentId = studentSelect ? studentSelect.value : '';
+        const titleVal = titleSelect ? titleSelect.value : '';
+        const sessionVal = sessionSelect ? sessionSelect.value : '';
+
+        if (!studentId || !titleVal || titleVal === 'CUSTOM') {
+            return;
+        }
+
+        try {
+            const params = new URLSearchParams({
+                student: studentId,
+                title: titleVal,
+                session: sessionVal
+            });
+            const res = await fetch(`{% url 'api_calculate_fee' %}?${params.toString()}`);
+            const data = await res.json();
+
+            if (data.success) {
+                if (totalAmountInput) {
+                    totalAmountInput.value = data.net_amount.toFixed(2);
+                }
+                if (data.explanation && explanationBox && explanationText) {
+                    explanationText.textContent = data.explanation;
+                    explanationBox.classList.remove('d-none');
+                } else if (explanationBox) {
+                    explanationBox.classList.add('d-none');
+                }
+            }
+        } catch (e) {
+            console.error('Fee calculation error:', e);
+        }
+    }
+
+    if (studentSelect) {
+        studentSelect.addEventListener('change', function () {
+            updateStudentPrivilegeUI();
+            fetchCalculatedAmount();
+        });
+    }
+
+    if (titleSelect) {
+        titleSelect.addEventListener('change', function () {
+            toggleCustomTitle();
+            fetchCalculatedAmount();
+        });
+    }
+
+    if (sessionSelect) {
+        sessionSelect.addEventListener('change', fetchCalculatedAmount);
+    }
+
+    if (btnRecalculate) {
+        btnRecalculate.addEventListener('click', fetchCalculatedAmount);
+    }
+
+    // Initialize state on load
+    updateStudentPrivilegeUI();
+    toggleCustomTitle();
+});
+</script>
 {% endblock %}

@@ -272,6 +272,113 @@
 
                 <!-- Fees Tab -->
                 <div class="tab-pane fade" id="feesTab">
+                    {% if annual_fee_data %}
+                    <!-- Annual Fee Assessment Card -->
+                    <div class="card border-0 bg-light rounded-3 p-3 p-md-4 mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold m-0 text-dark d-flex align-items-center gap-2">
+                                    <i class="bi bi-calculator text-primary"></i> Annual Fee Assessment ({{ annual_fee_data.session.name|default:"Current Session" }})
+                                </h6>
+                                <small class="text-muted">Class {{ annual_fee_data.class_level.name|default:"-" }} catalog fees adjusted for student privilege concession</small>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                {% if student.privilege == 'SCHOLARSHIP' %}
+                                <span class="badge bg-success px-3 py-2 fs-6"><i class="bi bi-award-fill me-1"></i> Scholarship (100% Tuition Waiver)</span>
+                                {% elif student.privilege == 'HALF_TUITION' %}
+                                <span class="badge bg-info text-dark px-3 py-2 fs-6"><i class="bi bi-percent me-1"></i> Half Tuition (50% Tuition Waiver)</span>
+                                {% elif student.privilege == 'DONOR_FAMILY' %}
+                                <span class="badge bg-warning text-dark px-3 py-2 fs-6"><i class="bi bi-star-fill me-1"></i> Donor Family (100% Full Waiver)</span>
+                                {% elif student.privilege == 'SPECIAL_WAIVER' %}
+                                <span class="badge bg-primary px-3 py-2 fs-6"><i class="bi bi-shield-check me-1"></i> Special Waiver</span>
+                                {% else %}
+                                <span class="badge bg-secondary px-3 py-2 fs-6">Regular (0% Waiver)</span>
+                                {% endif %}
+                                <a href="{% url 'invoice_create' %}?student={{ student.id }}" class="btn btn-sm btn-primary fw-semibold">
+                                    <i class="bi bi-plus-circle me-1"></i> Issue Invoice
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 4 Summary KPI blocks -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-6 col-md-3">
+                                <div class="bg-white p-2 p-md-3 rounded-3 border text-center">
+                                    <small class="text-muted text-uppercase fw-semibold" style="font-size: 0.7rem;">Catalog Gross</small>
+                                    <div class="h5 fw-bold text-secondary m-0 mt-1">${{ annual_fee_data.standard_annual_total|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="bg-white p-2 p-md-3 rounded-3 border text-center">
+                                    <small class="text-muted text-uppercase fw-semibold text-warning-emphasis" style="font-size: 0.7rem;">Privilege Concession</small>
+                                    <div class="h5 fw-bold text-warning-emphasis m-0 mt-1">-${{ annual_fee_data.total_discount|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="bg-white p-2 p-md-3 rounded-3 border text-center border-start border-3 border-primary">
+                                    <small class="text-muted text-uppercase fw-semibold text-primary" style="font-size: 0.7rem;">Net Fee / Year</small>
+                                    <div class="h5 fw-bold text-primary m-0 mt-1">${{ annual_fee_data.net_annual_total|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="bg-white p-2 p-md-3 rounded-3 border text-center">
+                                    <small class="text-muted text-uppercase fw-semibold text-danger" style="font-size: 0.7rem;">Annual Balance Due</small>
+                                    <div class="h5 fw-bold text-danger m-0 mt-1">${{ annual_fee_data.remaining_annual_due|floatformat:2 }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Itemized Structure Breakdown -->
+                        {% if annual_fee_data.items %}
+                        <div class="card border-0 shadow-none bg-white rounded-3 overflow-hidden">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3">Fee Item</th>
+                                            <th>Billing Frequency</th>
+                                            <th class="text-end">Base Rate</th>
+                                            <th class="text-end">Gross Total</th>
+                                            <th class="text-end">Privilege Discount</th>
+                                            <th class="text-end pe-3">Net Annual</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for itm in annual_fee_data.items %}
+                                        <tr>
+                                            <td class="ps-3 fw-semibold text-dark">
+                                                {{ itm.category_name }}
+                                                {% if itm.is_tuition %}
+                                                <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.65rem;">Tuition</span>
+                                                {% endif %}
+                                            </td>
+                                            <td><span class="badge bg-light text-secondary border">{{ itm.frequency_display }}</span></td>
+                                            <td class="text-end">${{ itm.base_amount|floatformat:2 }}</td>
+                                            <td class="text-end text-muted">${{ itm.gross_annual|floatformat:2 }}</td>
+                                            <td class="text-end">
+                                                {% if itm.discount_amount > 0 %}
+                                                <span class="text-danger fw-semibold">-${{ itm.discount_amount|floatformat:2 }}</span>
+                                                <small class="text-muted">({{ itm.discount_percent|floatformat:0 }}%)</small>
+                                                {% else %}
+                                                <span class="text-muted">$0.00</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-end pe-3 fw-bold text-dark">${{ itm.net_annual|floatformat:2 }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold m-0 text-dark">Invoice & Billing History</h6>
+                        <small class="text-muted">Total Paid to Date: <strong class="text-success">${{ annual_fee_data.total_paid|default:"0.00"|floatformat:2 }}</strong></small>
+                    </div>
+
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light">
@@ -310,7 +417,7 @@
                                 </tr>
                                 {% empty %}
                                 <tr>
-                                    <td colspan="6" class="text-center py-4 text-muted">No fee invoices recorded yet.
+                                    <td colspan="7" class="text-center py-4 text-muted">No fee invoices recorded yet.
                                     </td>
                                 </tr>
                                 {% endfor %}

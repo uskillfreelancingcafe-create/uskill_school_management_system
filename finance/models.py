@@ -12,14 +12,30 @@ from staff.models import StaffProfile
 
 class FeeCategory(models.Model):
     """E.g., Tuition Fee, Admission Fee, Lab Fee, Transport Fee, Exam Fee"""
+    FREQUENCY_CHOICES = [
+        ('MONTHLY', 'Monthly (12x/year)'),
+        ('ANNUAL', 'Annual / One-Time (1x/year)'),
+        ('PER_TERM', 'Per Term (3x/year)'),
+    ]
+
     name = models.CharField(max_length=100, unique=True)
+    frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES, default='ANNUAL')
+    is_tuition = models.BooleanField(default=False, help_text="Tuition fee eligible for Half Tuition / Scholarship waivers")
     description = models.TextField(blank=True, null=True)
 
     def __str__(self):
-        return self.name
+        return f"{self.name} ({self.get_frequency_display()})"
+
+    def save(self, *args, **kwargs):
+        if 'tuition' in self.name.lower():
+            self.is_tuition = True
+            if not self.frequency or self.frequency == 'ANNUAL':
+                self.frequency = 'MONTHLY'
+        super().save(*args, **kwargs)
 
     class Meta:
         verbose_name_plural = "Fee Categories"
+        ordering = ['name']
 
 
 class FeeStructure(models.Model):
@@ -27,13 +43,98 @@ class FeeStructure(models.Model):
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE)
     class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE)
     category = models.ForeignKey(FeeCategory, on_delete=models.CASCADE)
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, help_text="Amount per occurrence (e.g. monthly for tuition, annual for admission)")
 
     class Meta:
         unique_together = ('session', 'class_level', 'category')
+        ordering = ['session', 'class_level__numeric_order', 'category__name']
 
     def __str__(self):
         return f"{self.class_level.name} - {self.category.name}: ${self.amount}"
+
+    @property
+    def annual_amount(self):
+        """Calculates standard annual base total before privilege waivers."""
+        if not self.category:
+            return self.amount
+        freq = self.category.frequency
+        if freq == 'MONTHLY' or self.category.is_tuition:
+            return self.amount * 12
+        elif freq == 'PER_TERM':
+            return self.amount * 3
+        return self.amount
+
+
+class PrivilegeWaiverRule(models.Model):
+    """
+    Configurable rules for fee discounts / waivers based on student privilege.
+    """
+    privilege = models.CharField(
+        max_length=30,
+        choices=Student.PRIVILEGE_CHOICES,
+        unique=True,
+        help_text="Student privilege code"
+    )
+    tuition_discount_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0.00,
+        help_text="Percentage discount on tuition fees (e.g. 50.00 for Half Tuition, 100.00 for Scholarship)"
+    )
+    other_discount_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0.00,
+        help_text="Percentage discount on non-tuition fees (e.g. 0.00 or 100.00 for Donor Family)"
+    )
+    description = models.CharField(max_length=200, blank=True, null=True)
+
+    class Meta:
+        verbose_name = "Privilege Waiver Rule"
+        verbose_name_plural = "Privilege Waiver Rules"
+        ordering = ['privilege']
+
+    def __str__(self):
+        return f"{self.get_privilege_display()}: Tuition -{self.tuition_discount_percent}%, Other -{self.other_discount_percent}%"
+
+    @classmethod
+    def get_waiver_for(cls, privilege):
+        from decimal import Decimal
+        rule = cls.objects.filter(privilege=privilege).first()
+        if rule:
+            return {
+                'tuition_pct': Decimal(str(rule.tuition_discount_percent)),
+                'other_pct': Decimal(str(rule.other_discount_percent)),
+                'description': rule.description or rule.get_privilege_display(),
+            }
+        defaults = {
+            'REGULAR': {
+                'tuition_pct': Decimal('0.00'),
+                'other_pct': Decimal('0.00'),
+                'description': 'Regular (Standard full fee, 0% waiver)',
+            },
+            'HALF_TUITION': {
+                'tuition_pct': Decimal('50.00'),
+                'other_pct': Decimal('0.00'),
+                'description': 'Half Tuition Fee (50% Tuition Waiver)',
+            },
+            'SCHOLARSHIP': {
+                'tuition_pct': Decimal('100.00'),
+                'other_pct': Decimal('0.00'),
+                'description': 'Scholarship (100% Full Tuition Waiver)',
+            },
+            'DONOR_FAMILY': {
+                'tuition_pct': Decimal('100.00'),
+                'other_pct': Decimal('100.00'),
+                'description': 'Donor Family (100% Institutional Full Waiver)',
+            },
+            'SPECIAL_WAIVER': {
+                'tuition_pct': Decimal('50.00'),
+                'other_pct': Decimal('25.00'),
+                'description': 'Special Concession Waiver (50% Tuition, 25% Other Fees)',
+            },
+        }
+        return defaults.get(privilege, {'tuition_pct': Decimal('0.00'), 'other_pct': Decimal('0.00'), 'description': 'Standard'})
 
 
 class FeeInvoice(models.Model):

@@ -1,0 +1,370 @@
+from decimal import Decimal
+from core.models import AcademicSession
+from academics.models import ClassLevel
+from students.models import Student, StudentEnrollment
+from .models import FeeCategory, FeeStructure, PrivilegeWaiverRule
+
+
+def get_fee_title_choices():
+    """
+    Returns structured fee title choices for select dropdowns.
+    Grouped by Monthly Tuition, Term & Exams, Annual & Session, and Facility Fees.
+    """
+    monthly = [
+        ('January Tuition Fee', 'January Tuition Fee'),
+        ('February Tuition Fee', 'February Tuition Fee'),
+        ('March Tuition Fee', 'March Tuition Fee'),
+        ('April Tuition Fee', 'April Tuition Fee'),
+        ('May Tuition Fee', 'May Tuition Fee'),
+        ('June Tuition Fee', 'June Tuition Fee'),
+        ('July Tuition Fee', 'July Tuition Fee'),
+        ('August Tuition Fee', 'August Tuition Fee'),
+        ('September Tuition Fee', 'September Tuition Fee'),
+        ('October Tuition Fee', 'October Tuition Fee'),
+        ('November Tuition Fee', 'November Tuition Fee'),
+        ('December Tuition Fee', 'December Tuition Fee'),
+    ]
+    exams = [
+        ('First Term Exam Fee', 'First Term Exam Fee'),
+        ('Mid-Term Exam Fee', 'Mid-Term Exam Fee'),
+        ('Final Exam Fee', 'Final Exam Fee'),
+    ]
+    annual = [
+        ('Annual Admission Fee', 'Annual Admission Fee'),
+        ('Annual Session Fee', 'Annual Session Fee'),
+        ('Re-admission Fee', 'Re-admission Fee'),
+        ('Development Fee', 'Development Fee'),
+        ('Full Year Composite Fee', 'Full Year Composite Fee'),
+    ]
+    facility = [
+        ('Lab & ICT Fee', 'Lab & ICT Fee'),
+        ('Library Fee', 'Library Fee'),
+        ('Sports & Cultural Fee', 'Sports & Cultural Fee'),
+        ('Transport Fee', 'Transport Fee'),
+    ]
+
+    try:
+        db_cats = FeeCategory.objects.values_list('name', flat=True)
+        known = set([c[0] for g in [monthly, exams, annual, facility] for c in g])
+        extra = [(name, name) for name in db_cats if name not in known]
+    except Exception:
+        extra = []
+
+    groups = [
+        ('', [('', '-- Choose Fee Title --')]),
+        ('Monthly Tuition Fees', monthly),
+        ('Term & Examination Fees', exams),
+        ('Annual & Session Fees', annual),
+        ('Facility & Activity Fees', facility),
+    ]
+    if extra:
+        groups.append(('Custom Categories in System', extra))
+    groups.append(('Custom Entry', [('CUSTOM', 'Other / Custom Fee Title...')]))
+    return groups
+
+
+def get_default_fee_structure_templates_for_class(class_level):
+    """
+    Provides default NCTB benchmark fee items for a class level.
+    """
+    order = class_level.numeric_order if hasattr(class_level, 'numeric_order') and class_level.numeric_order else 10
+    if order <= 7:
+        tuition_mo = Decimal('800.00')
+        session_fee = Decimal('2000.00')
+        exam_term = Decimal('400.00')
+        lab_fee = Decimal('300.00')
+        sports_fee = Decimal('300.00')
+    elif order == 8:
+        tuition_mo = Decimal('1000.00')
+        session_fee = Decimal('2500.00')
+        exam_term = Decimal('500.00')
+        lab_fee = Decimal('500.00')
+        sports_fee = Decimal('400.00')
+    else:  # Grades 9 & 10
+        tuition_mo = Decimal('1200.00')
+        session_fee = Decimal('3000.00')
+        exam_term = Decimal('600.00')
+        lab_fee = Decimal('800.00')
+        sports_fee = Decimal('500.00')
+
+    return [
+        {'name': 'Tuition Fee', 'frequency': 'MONTHLY', 'is_tuition': True, 'amount': tuition_mo},
+        {'name': 'Annual Session Fee', 'frequency': 'ANNUAL', 'is_tuition': False, 'amount': session_fee},
+        {'name': 'Examination Fee', 'frequency': 'PER_TERM', 'is_tuition': False, 'amount': exam_term},
+        {'name': 'Lab & ICT Fee', 'frequency': 'ANNUAL', 'is_tuition': False, 'amount': lab_fee},
+        {'name': 'Sports & Cultural Fee', 'frequency': 'ANNUAL', 'is_tuition': False, 'amount': sports_fee},
+    ]
+
+
+def seed_standard_fee_structures(session=None):
+    """
+    Seeds standard fee categories and class fee structures for an academic session.
+    """
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+    if not session:
+        return 0
+
+    classes = ClassLevel.objects.all().order_by('numeric_order')
+    created_count = 0
+
+    for cl in classes:
+        templates = get_default_fee_structure_templates_for_class(cl)
+        for t in templates:
+            cat, _ = FeeCategory.objects.get_or_create(
+                name=t['name'],
+                defaults={
+                    'frequency': t['frequency'],
+                    'is_tuition': t['is_tuition'],
+                    'description': f"Standard {t['name']}"
+                }
+            )
+            # Update frequency/is_tuition if not set
+            if not cat.is_tuition and t['is_tuition']:
+                cat.is_tuition = True
+                cat.frequency = 'MONTHLY'
+                cat.save()
+
+            _, created = FeeStructure.objects.get_or_create(
+                session=session,
+                class_level=cl,
+                category=cat,
+                defaults={'amount': t['amount']}
+            )
+            if created:
+                created_count += 1
+
+    return created_count
+
+
+def calculate_student_annual_fee(student, session=None):
+    """
+    Calculates the complete yearly fee breakdown for an individual student
+    based on their class level fee structure and student privilege.
+    """
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+
+    enrollment = None
+    if session:
+        enrollment = StudentEnrollment.objects.filter(
+            student=student, session=session
+        ).select_related('class_level', 'section').first()
+
+    if not enrollment:
+        enrollment = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date').first()
+        if enrollment and not session:
+            session = enrollment.session
+
+    class_level = enrollment.class_level if enrollment else None
+    privilege = student.privilege or 'REGULAR'
+    waiver = PrivilegeWaiverRule.get_waiver_for(privilege)
+    tuition_discount_pct = waiver['tuition_pct']
+    other_discount_pct = waiver['other_pct']
+
+    items = []
+    standard_annual_total = Decimal('0.00')
+    total_discount = Decimal('0.00')
+
+    # Look up fee structures for this class and session
+    structures = []
+    if session and class_level:
+        structures = list(FeeStructure.objects.filter(
+            session=session, class_level=class_level
+        ).select_related('category').order_by('category__name'))
+
+    # If no structures configured yet, use benchmark templates
+    if not structures and class_level:
+        templates = get_default_fee_structure_templates_for_class(class_level)
+        for t in templates:
+            cat_name = t['name']
+            freq = t['frequency']
+            is_tuition = t['is_tuition']
+            base_amt = t['amount']
+            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (3 if freq == 'PER_TERM' else 1)
+            gross_annual = base_amt * multiplier
+
+            discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
+            discount_amt = round(gross_annual * (discount_pct / Decimal('100.00')), 2)
+            net_amt = gross_annual - discount_amt
+
+            items.append({
+                'category_name': cat_name,
+                'frequency': freq,
+                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (3x)' if multiplier == 3 else 'Annual (1x)'),
+                'base_amount': base_amt,
+                'multiplier': multiplier,
+                'gross_annual': gross_annual,
+                'discount_percent': discount_pct,
+                'discount_amount': discount_amt,
+                'net_annual': net_amt,
+                'is_tuition': is_tuition,
+            })
+            standard_annual_total += gross_annual
+            total_discount += discount_amt
+    else:
+        for fs in structures:
+            cat_name = fs.category.name
+            freq = fs.category.frequency
+            is_tuition = fs.category.is_tuition or ('tuition' in cat_name.lower())
+            base_amt = fs.amount
+            multiplier = 12 if (freq == 'MONTHLY' or is_tuition) else (3 if freq == 'PER_TERM' else 1)
+            gross_annual = base_amt * multiplier
+
+            discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
+            discount_amt = round(gross_annual * (discount_pct / Decimal('100.00')), 2)
+            net_amt = gross_annual - discount_amt
+
+            items.append({
+                'category_name': cat_name,
+                'frequency': freq,
+                'frequency_display': 'Monthly (12x)' if multiplier == 12 else ('Per Term (3x)' if multiplier == 3 else 'Annual (1x)'),
+                'base_amount': base_amt,
+                'multiplier': multiplier,
+                'gross_annual': gross_annual,
+                'discount_percent': discount_pct,
+                'discount_amount': discount_amt,
+                'net_annual': net_amt,
+                'is_tuition': is_tuition,
+            })
+            standard_annual_total += gross_annual
+            total_discount += discount_amt
+
+    net_annual_total = standard_annual_total - total_discount
+
+    # Aggregations for invoices and payments in this session
+    invoice_qs = student.invoices.filter(session=session) if session else student.invoices.none()
+    total_invoiced = sum((inv.total_amount for inv in invoice_qs), Decimal('0.00'))
+    total_paid = sum((Decimal(str(inv.total_paid)) for inv in invoice_qs), Decimal('0.00'))
+    unpaid_invoice_balance = sum((Decimal(str(inv.balance_due)) for inv in invoice_qs), Decimal('0.00'))
+    remaining_annual_due = max(Decimal('0.00'), net_annual_total - total_paid)
+
+    return {
+        'student': student,
+        'session': session,
+        'class_level': class_level,
+        'enrollment': enrollment,
+        'privilege': privilege,
+        'privilege_display': student.get_privilege_display(),
+        'waiver_info': waiver,
+        'items': items,
+        'standard_annual_total': standard_annual_total,
+        'total_discount': total_discount,
+        'net_annual_total': net_annual_total,
+        'total_invoiced': total_invoiced,
+        'total_paid': total_paid,
+        'unpaid_invoice_balance': unpaid_invoice_balance,
+        'remaining_annual_due': remaining_annual_due,
+    }
+
+
+def calculate_fee_for_title(student, session, title):
+    """
+    Calculates the suggested invoice amount for a specific fee title based on
+    the student's class fee structure and privilege.
+    """
+    if not student:
+        return {'success': False, 'error': 'Student not specified.'}
+
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+
+    enrollment = StudentEnrollment.objects.filter(student=student, session=session).select_related('class_level').first()
+    if not enrollment:
+        enrollment = student.enrollments.select_related('class_level').order_by('-session__start_date').first()
+
+    class_level = enrollment.class_level if enrollment else None
+    privilege = student.privilege or 'REGULAR'
+    waiver = PrivilegeWaiverRule.get_waiver_for(privilege)
+    tuition_pct = waiver['tuition_pct']
+    other_pct = waiver['other_pct']
+
+    title_lower = (title or '').lower()
+
+    # If full year composite fee requested
+    if 'full year' in title_lower or 'composite' in title_lower:
+        ann = calculate_student_annual_fee(student, session)
+        return {
+            'success': True,
+            'student_name': student.full_name,
+            'class_name': class_level.name if class_level else '',
+            'privilege': privilege,
+            'privilege_display': student.get_privilege_display(),
+            'standard_amount': float(ann['standard_annual_total']),
+            'discount_amount': float(ann['total_discount']),
+            'net_amount': float(ann['net_annual_total']),
+            'explanation': f"Full Year Fee for {student.get_privilege_display()} ({ann['waiver_info']['description']})"
+        }
+
+    # Find matching fee structure
+    base_amount = Decimal('0.00')
+    is_tuition = False
+
+    if class_level and session:
+        structures = FeeStructure.objects.filter(session=session, class_level=class_level).select_related('category')
+        matched_fs = None
+
+        if 'tuition' in title_lower:
+            is_tuition = True
+            matched_fs = structures.filter(category__is_tuition=True).first() or \
+                         structures.filter(category__name__icontains='tuition').first()
+        elif 'exam' in title_lower:
+            matched_fs = structures.filter(category__name__icontains='exam').first()
+        elif 'admission' in title_lower or 'session' in title_lower or 're-admission' in title_lower:
+            matched_fs = structures.filter(category__name__icontains='session').first() or \
+                         structures.filter(category__name__icontains='admission').first()
+        elif 'lab' in title_lower or 'ict' in title_lower:
+            matched_fs = structures.filter(category__name__icontains='lab').first()
+        elif 'sports' in title_lower or 'cultural' in title_lower:
+            matched_fs = structures.filter(category__name__icontains='sports').first()
+
+        if matched_fs:
+            base_amount = matched_fs.amount
+            if matched_fs.category.is_tuition or 'tuition' in matched_fs.category.name.lower():
+                is_tuition = True
+
+    # Fallback to default benchmarks if not configured
+    if base_amount == Decimal('0.00') and class_level:
+        templates = get_default_fee_structure_templates_for_class(class_level)
+        matched_t = None
+        if 'tuition' in title_lower:
+            is_tuition = True
+            matched_t = next((t for t in templates if t['is_tuition']), None)
+        elif 'exam' in title_lower:
+            matched_t = next((t for t in templates if 'exam' in t['name'].lower()), None)
+        elif 'admission' in title_lower or 'session' in title_lower:
+            matched_t = next((t for t in templates if 'session' in t['name'].lower() or 'admission' in t['name'].lower()), None)
+        elif 'lab' in title_lower or 'ict' in title_lower:
+            matched_t = next((t for t in templates if 'lab' in t['name'].lower()), None)
+        elif 'sports' in title_lower or 'cultural' in title_lower:
+            matched_t = next((t for t in templates if 'sports' in t['name'].lower()), None)
+
+        if matched_t:
+            base_amount = matched_t['amount']
+            is_tuition = matched_t['is_tuition']
+
+    discount_pct = tuition_pct if is_tuition else other_pct
+    discount_amount = round(base_amount * (discount_pct / Decimal('100.00')), 2)
+    net_amount = base_amount - discount_amount
+
+    explanation = ""
+    if discount_pct > Decimal('0.00'):
+        explanation = f"{discount_pct:g}% {student.get_privilege_display()} concession applied (Standard: ${base_amount:g} → Net: ${net_amount:g})"
+    elif base_amount > Decimal('0.00'):
+        explanation = f"Standard {student.get_privilege_display()} rate (${base_amount:g})"
+
+    return {
+        'success': True,
+        'status': 'success',
+        'student_name': student.full_name,
+        'class_name': class_level.name if class_level else '',
+        'privilege': privilege,
+        'privilege_display': student.get_privilege_display(),
+        'standard_amount': float(base_amount),
+        'discount_amount': float(discount_amount),
+        'discount_percent': float(discount_pct),
+        'net_amount': float(net_amount),
+        'amount': float(net_amount),
+        'is_tuition': is_tuition,
+        'explanation': explanation,
+    }

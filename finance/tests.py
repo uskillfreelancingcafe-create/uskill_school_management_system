@@ -1,12 +1,22 @@
 from datetime import date
+from decimal import Decimal
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from core.models import AcademicSession
-from academics.models import ClassLevel
-from students.models import Student
+from academics.models import ClassLevel, Section
+from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile, Department
-from finance.models import FeeCategory, FeeStructure, FeeInvoice, FeePayment, Income, IncomeCategory, Expense, ExpenseCategory, SalaryPayment
+from finance.models import (
+    FeeCategory, FeeStructure, FeeInvoice, FeePayment,
+    Income, IncomeCategory, Expense, ExpenseCategory, SalaryPayment,
+    PrivilegeWaiverRule
+)
+from finance.forms import FeeInvoiceForm, FeeStructureForm
+from finance.services import (
+    calculate_student_annual_fee, calculate_fee_for_title,
+    seed_standard_fee_structures, get_fee_title_choices
+)
 
 User = get_user_model()
 
@@ -208,3 +218,272 @@ class FinanceViewsTests(TestCase):
         self.assertIn(f"receipt_{self.invoice.invoice_number}", res['Content-Disposition'])
         self.assertTrue(res.content.startswith(b'%PDF-'))
         self.assertGreater(len(res.content), 1000)
+
+
+class AnnualFeeCalculationTests(TestCase):
+    def setUp(self):
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+
+        # 5 students covering all privilege types
+        self.student_reg = Student.objects.create(
+            admission_number="ADM-REG-01", first_name="Rahim", last_name="Ahmed",
+            gender="M", date_of_birth=date(2012, 1, 1), privilege='REGULAR'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_reg, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="1"
+        )
+
+        self.student_half = Student.objects.create(
+            admission_number="ADM-HALF-02", first_name="Karim", last_name="Hasan",
+            gender="M", date_of_birth=date(2012, 2, 2), privilege='HALF_TUITION'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_half, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="2"
+        )
+
+        self.student_sch = Student.objects.create(
+            admission_number="ADM-SCH-03", first_name="Fatima", last_name="Khatun",
+            gender="F", date_of_birth=date(2012, 3, 3), privilege='SCHOLARSHIP'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_sch, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="3"
+        )
+
+        self.student_donor = Student.objects.create(
+            admission_number="ADM-DONOR-04", first_name="Amina", last_name="Begum",
+            gender="F", date_of_birth=date(2012, 4, 4), privilege='DONOR_FAMILY'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_donor, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="4"
+        )
+
+        self.student_spec = Student.objects.create(
+            admission_number="ADM-SPEC-05", first_name="Tariq", last_name="Islam",
+            gender="M", date_of_birth=date(2012, 5, 5), privilege='SPECIAL_WAIVER'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student_spec, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="5"
+        )
+
+        # Standard Fee Categories and Structures
+        self.cat_tuition = FeeCategory.objects.create(name="Tuition Fee", frequency='MONTHLY', is_tuition=True)
+        self.cat_session = FeeCategory.objects.create(name="Annual Session Fee", frequency='ANNUAL', is_tuition=False)
+        self.cat_exam = FeeCategory.objects.create(name="Examination Fee", frequency='PER_TERM', is_tuition=False)
+
+        # Monthly $1000 * 12 = $12,000
+        FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_tuition, amount=1000.00)
+        # Annual $2000 * 1 = $2,000
+        FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_session, amount=2000.00)
+        # Per Term $500 * 3 = $1,500
+        FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_exam, amount=500.00)
+        # Total standard gross = 12000 + 2000 + 1500 = 15500
+
+    def test_regular_student_annual_fee(self):
+        calc = calculate_student_annual_fee(self.student_reg, self.session)
+        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        self.assertEqual(calc['total_discount'], Decimal('0.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('15500.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('15500.00'))
+
+    def test_half_tuition_student_annual_fee(self):
+        calc = calculate_student_annual_fee(self.student_half, self.session)
+        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        # 50% discount on tuition ($12,000) = $6,000; non-tuition discount = $0
+        self.assertEqual(calc['total_discount'], Decimal('6000.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('9500.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('9500.00'))
+
+    def test_scholarship_student_annual_fee(self):
+        calc = calculate_student_annual_fee(self.student_sch, self.session)
+        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        # 100% discount on tuition ($12,000) = $12,000; non-tuition discount = $0
+        self.assertEqual(calc['total_discount'], Decimal('12000.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('3500.00'))
+
+    def test_donor_family_student_annual_fee(self):
+        calc = calculate_student_annual_fee(self.student_donor, self.session)
+        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        # 100% discount on all fees = $15,500
+        self.assertEqual(calc['total_discount'], Decimal('15500.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('0.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('0.00'))
+
+    def test_special_waiver_student_annual_fee(self):
+        calc = calculate_student_annual_fee(self.student_spec, self.session)
+        self.assertEqual(calc['standard_annual_total'], Decimal('15500.00'))
+        # 50% on tuition ($6,000) + 25% on other ($3,500 * 0.25 = $875) = $6,875
+        self.assertEqual(calc['total_discount'], Decimal('6875.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('8625.00'))
+
+    def test_calculate_fee_for_title_helper(self):
+        # Tuition fee for regular student = $1000
+        res_reg = calculate_fee_for_title(self.student_reg, self.session, "Monthly Tuition Fee (January)")
+        self.assertEqual(res_reg['status'], 'success')
+        self.assertEqual(res_reg['amount'], 1000.0)
+
+        # Tuition fee for half-tuition student = $500
+        res_half = calculate_fee_for_title(self.student_half, self.session, "Monthly Tuition Fee (January)")
+        self.assertEqual(res_half['amount'], 500.0)
+
+        # Tuition fee for scholarship student = $0
+        res_sch = calculate_fee_for_title(self.student_sch, self.session, "Monthly Tuition Fee (January)")
+        self.assertEqual(res_sch['amount'], 0.0)
+
+
+class FeeInvoiceFormTests(TestCase):
+    def setUp(self):
+        self.session = AcademicSession.objects.create(
+            name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.student = Student.objects.create(
+            admission_number="ADM-FORM-01", first_name="Bilal", last_name="Khan",
+            gender="M", date_of_birth=date(2011, 5, 5)
+        )
+
+    def test_standard_title_choice_selection(self):
+        form = FeeInvoiceForm(data={
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'Monthly Tuition Fee (January)',
+            'total_amount': '1200.00',
+            'due_date': '2026-01-31',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['title'], 'Monthly Tuition Fee (January)')
+
+    def test_custom_title_handling(self):
+        form = FeeInvoiceForm(data={
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Robotics Competition Registration',
+            'total_amount': '250.00',
+            'due_date': '2026-03-15',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['title'], 'Robotics Competition Registration')
+
+    def test_custom_title_missing_error(self):
+        form = FeeInvoiceForm(data={
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': '',
+            'total_amount': '250.00',
+            'due_date': '2026-03-15',
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn('custom_title', form.errors)
+
+    def test_backward_compatible_arbitrary_string(self):
+        form = FeeInvoiceForm(data={
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'Mid-Term Lab Assessment Fee',
+            'total_amount': '450.00',
+            'due_date': '2026-04-01',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['title'], 'Mid-Term Lab Assessment Fee')
+
+
+class FinanceViewsExtendedTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_fin_ext', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Grade 7", numeric_order=7)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+
+        self.student = Student.objects.create(
+            admission_number="ADM-FIN-EXT", first_name="Zubair", last_name="Hossain",
+            gender="M", date_of_birth=date(2012, 6, 6), privilege='HALF_TUITION'
+        )
+        StudentEnrollment.objects.create(
+            student=self.student, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number="12"
+        )
+
+        self.cat_tuition = FeeCategory.objects.create(name="Tuition Fee", frequency='MONTHLY', is_tuition=True)
+        FeeStructure.objects.create(session=self.session, class_level=self.class_level, category=self.cat_tuition, amount=800.00)
+
+    def test_api_calculate_fee_endpoint(self):
+        url = reverse('api_calculate_fee')
+        res = self.client.get(url, {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'Monthly Tuition Fee (February)'
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['status'], 'success')
+        self.assertEqual(data['amount'], 400.0)  # 50% waiver of 800
+        self.assertEqual(data['privilege'], 'HALF_TUITION')
+        self.assertTrue(data['is_tuition'])
+
+    def test_student_annual_fees_view_and_csv_export(self):
+        # 1. HTML view
+        res = self.client.get(reverse('student_annual_fees'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Zubair Hossain")
+        self.assertContains(res, "Half Tuition")
+
+        # 2. Filter by privilege
+        res_filt = self.client.get(reverse('student_annual_fees'), {'privilege': 'HALF_TUITION'})
+        self.assertEqual(res_filt.status_code, 200)
+        self.assertContains(res_filt, "Zubair Hossain")
+
+        res_none = self.client.get(reverse('student_annual_fees'), {'privilege': 'SCHOLARSHIP'})
+        self.assertEqual(res_none.status_code, 200)
+        self.assertNotContains(res_none, "Zubair Hossain")
+
+        # 3. CSV export
+        res_csv = self.client.get(reverse('student_annual_fees'), {'export': 'csv'})
+        self.assertEqual(res_csv.status_code, 200)
+        self.assertEqual(res_csv['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertIn('attachment; filename="student_annual_fees_', res_csv['Content-Disposition'])
+        self.assertIn("ADM-FIN-EXT", res_csv.content.decode('utf-8'))
+        self.assertIn("Zubair Hossain", res_csv.content.decode('utf-8'))
+
+    def test_fee_structure_list_and_seeding(self):
+        # 1. GET page
+        res = self.client.get(reverse('fee_structure_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Grade 7")
+        self.assertContains(res, "Tuition Fee")
+
+        # 2. Seed default fee structures
+        res_seed = self.client.post(reverse('fee_structure_list'), {'action': 'seed_defaults'}, follow=True)
+        self.assertEqual(res_seed.status_code, 200)
+        # Verify additional categories created (Session Fee, Exam Fee, etc.)
+        self.assertTrue(FeeCategory.objects.filter(name='Annual Session Fee').exists())
+        self.assertTrue(FeeStructure.objects.filter(session=self.session, class_level=self.class_level).count() >= 3)
+
+        # 3. Add fee structure via POST
+        new_cat = FeeCategory.objects.create(name="Sports & Gymnasium", frequency='ANNUAL')
+        res_add = self.client.post(reverse('fee_structure_list'), {
+            'action': 'create_structure',
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'category': new_cat.id,
+            'amount': '300.00',
+        }, follow=True)
+        self.assertEqual(res_add.status_code, 200)
+        self.assertTrue(FeeStructure.objects.filter(category=new_cat, class_level=self.class_level).exists())
+

@@ -8,7 +8,13 @@
         <h4 class="fw-bold m-0 text-dark">Fee Collection & Invoices</h4>
         <p class="text-muted small m-0">Student billings, fee invoices, and payment tracking</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'student_annual_fees' %}" class="btn btn-outline-primary fw-semibold">
+            <i class="bi bi-calculator me-1"></i> Annual Fees & Privileges
+        </a>
+        <a href="{% url 'fee_structure_list' %}" class="btn btn-outline-secondary fw-semibold">
+            <i class="bi bi-sliders me-1"></i> Class Fee Structures
+        </a>
         <a href="{% url 'cashflow_list' %}" class="btn btn-outline-secondary fw-semibold">
             <i class="bi bi-graph-up-arrow me-1"></i> Cashflow & Expenses
         </a>

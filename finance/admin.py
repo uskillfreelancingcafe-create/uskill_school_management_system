@@ -1,17 +1,23 @@
 from django.contrib import admin
 from .models import (
-    FeeCategory, FeeStructure, FeeInvoice, FeePayment,
+    FeeCategory, FeeStructure, FeeInvoice, FeePayment, PrivilegeWaiverRule,
     IncomeCategory, Income, ExpenseCategory, Expense, SalaryPayment
 )
 
 @admin.register(FeeCategory)
 class FeeCategoryAdmin(admin.ModelAdmin):
-    list_display = ('name',)
+    list_display = ('name', 'frequency', 'is_tuition')
+    list_filter = ('frequency', 'is_tuition')
 
 @admin.register(FeeStructure)
 class FeeStructureAdmin(admin.ModelAdmin):
     list_display = ('class_level', 'category', 'session', 'amount')
     list_filter = ('session', 'class_level', 'category')
+
+@admin.register(PrivilegeWaiverRule)
+class PrivilegeWaiverRuleAdmin(admin.ModelAdmin):
+    list_display = ('privilege', 'tuition_discount_percent', 'other_discount_percent', 'description')
+    list_filter = ('privilege',)
 
 class FeePaymentInline(admin.TabularInline):
     model = FeePayment

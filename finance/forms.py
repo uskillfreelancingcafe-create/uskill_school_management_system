@@ -1,14 +1,75 @@
 from django import forms
-from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment
+from core.models import AcademicSession
+from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeStructure, FeeCategory
+from .services import get_fee_title_choices
 
 class FeeInvoiceForm(forms.ModelForm):
+    title = forms.ChoiceField(
+        choices=[],
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_fee_title_select'}),
+        label="Fee Title",
+        help_text="Select a standard school fee title or choose 'Other / Custom Fee Title...'"
+    )
+    custom_title = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Type custom fee title...', 'id': 'id_custom_title'}),
+        label="Custom Fee Title"
+    )
+
     class Meta:
         model = FeeInvoice
         fields = ['student', 'session', 'title', 'total_amount', 'due_date']
         widgets = {
             'due_date': forms.DateInput(attrs={'type': 'date'}),
-            'title': forms.TextInput(attrs={'placeholder': 'e.g. November 2026 Tuition & Exam Fee'}),
-            'total_amount': forms.NumberInput(attrs={'placeholder': '0.00'}),
+            'total_amount': forms.NumberInput(attrs={'placeholder': '0.00', 'step': '0.01', 'id': 'id_total_amount'}),
+            'student': forms.Select(attrs={'class': 'form-select', 'id': 'id_student_select'}),
+            'session': forms.Select(attrs={'class': 'form-select', 'id': 'id_session_select'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = get_fee_title_choices()
+
+        # Handle posted or existing titles that might not be in standard list
+        submitted_title = None
+        if self.data and 'title' in self.data:
+            submitted_title = self.data.get('title')
+        elif self.instance and self.instance.pk and self.instance.title:
+            submitted_title = self.instance.title
+
+        if submitted_title:
+            flat = [c[0] for g in choices for c in g[1]]
+            if submitted_title not in flat and submitted_title != 'CUSTOM':
+                choices.append(('Custom / Existing Title', [(submitted_title, submitted_title)]))
+
+        self.fields['title'].choices = choices
+
+        if not self.instance.pk and not self.initial.get('session'):
+            curr_session = AcademicSession.objects.filter(is_current=True).first()
+            if curr_session:
+                self.fields['session'].initial = curr_session.id
+
+    def clean(self):
+        cleaned_data = super().clean()
+        title = cleaned_data.get('title')
+        custom = cleaned_data.get('custom_title', '').strip()
+        if title == 'CUSTOM':
+            if not custom:
+                self.add_error('custom_title', 'Please provide a custom fee title.')
+            else:
+                cleaned_data['title'] = custom
+        return cleaned_data
+
+
+class FeeStructureForm(forms.ModelForm):
+    class Meta:
+        model = FeeStructure
+        fields = ['session', 'class_level', 'category', 'amount']
+        widgets = {
+            'amount': forms.NumberInput(attrs={'step': '0.01', 'placeholder': '0.00', 'class': 'form-control'}),
+            'session': forms.Select(attrs={'class': 'form-select'}),
+            'class_level': forms.Select(attrs={'class': 'form-select'}),
+            'category': forms.Select(attrs={'class': 'form-select'}),
         }
 
 
