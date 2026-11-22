@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.conf import settings
 from core.models import AcademicSession
@@ -157,6 +158,8 @@ class FeeInvoice(models.Model):
     def save(self, *args, **kwargs):
         if not self.invoice_number:
             self.invoice_number = f"INV-{uuid.uuid4().hex[:8].upper()}"
+        if self.total_amount is not None and self.total_amount <= 0:
+            self.status = 'PAID'
         super().save(*args, **kwargs)
 
     @property
@@ -166,11 +169,11 @@ class FeeInvoice(models.Model):
 
     @property
     def balance_due(self):
-        return self.total_amount - self.total_paid
+        return max(Decimal('0.00'), self.total_amount - self.total_paid)
 
     def update_status(self):
         paid = self.total_paid
-        if paid >= self.total_amount:
+        if paid >= self.total_amount or self.total_amount <= 0:
             self.status = 'PAID'
         elif paid > 0:
             self.status = 'PARTIAL'

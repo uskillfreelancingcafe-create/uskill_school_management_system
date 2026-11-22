@@ -448,9 +448,9 @@ def calculate_fee_for_title(student, session, title):
 
     explanation = ""
     if discount_pct > Decimal('0.00'):
-        explanation = f"{discount_pct:g}% {student.get_privilege_display()} concession applied (Standard: ${base_amount:g} → Net: ${net_amount:g})"
+        explanation = f"{discount_pct:g}% {student.get_privilege_display()} concession applied (Standard: ৳{base_amount:g} → Net: ৳{net_amount:g})"
     elif base_amount > Decimal('0.00'):
-        explanation = f"Standard {student.get_privilege_display()} rate (${base_amount:g})"
+        explanation = f"Standard {student.get_privilege_display()} rate (৳{base_amount:g})"
 
     return {
         'success': True,

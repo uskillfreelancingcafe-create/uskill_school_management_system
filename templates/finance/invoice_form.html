@@ -429,7 +429,10 @@ document.addEventListener('DOMContentLoaded', function () {
         lblAmountPaid.textContent = `৳${paid.toFixed(2)}`;
         lblRemainingDue.textContent = `৳${remaining.toFixed(2)}`;
 
-        if (paid >= total && total > 0) {
+        if (total === 0) {
+            lblStatusBadge.className = 'badge bg-success';
+            lblStatusBadge.textContent = '100% WAIVED';
+        } else if (paid >= total && total > 0) {
             lblStatusBadge.className = 'badge bg-success';
             lblStatusBadge.textContent = 'PAID IN FULL';
         } else if (paid > 0) {
@@ -645,6 +648,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!modeMulti.checked) return;
 
         let grandTotal = 0;
+        let totalGross = 0;
+        let totalDiscount = 0;
         const selectedTitles = [];
 
         document.querySelectorAll('.fee-item-row').forEach(row => {
@@ -677,6 +682,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (chk && chk.checked) {
+                totalGross += gross;
+                totalDiscount += discount;
                 grandTotal += subtotal;
 
                 let periodText = `${qty}x`;
@@ -691,6 +698,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
         multiItemTotalDisplay.textContent = `৳${grandTotal.toFixed(2)}`;
         totalAmountInput.value = grandTotal.toFixed(2);
+
+        // Update amount explanation banner
+        if (explanationBox && explanationText) {
+            const studentId = studentSelect ? studentSelect.value : '';
+            const studentData = studentsPrivMap[studentId] || {};
+            const privName = studentData.privilege_display || 'Regular';
+
+            if (totalDiscount > 0 && grandTotal === 0 && totalGross > 0) {
+                explanationText.innerHTML = `<strong>100% Full Waiver Applied:</strong> Net total is <strong>৳0.00</strong> because this student has <strong>${privName}</strong> privilege (100% waiver applied on all selected fees; Standard was ৳${totalGross.toFixed(2)}).`;
+                explanationBox.className = 'mt-2 alert alert-warning py-2 px-3 small border-0 shadow-sm';
+                explanationBox.classList.remove('d-none');
+            } else if (totalDiscount > 0) {
+                explanationText.innerHTML = `<strong>Concession Applied:</strong> Standard ৳${totalGross.toFixed(2)} &minus; Waiver Discount -৳${totalDiscount.toFixed(2)} (${privName}) &rarr; Net Payable: <strong>৳${grandTotal.toFixed(2)}</strong>.`;
+                explanationBox.className = 'mt-2 alert alert-info py-2 px-3 small border-0 shadow-sm';
+                explanationBox.classList.remove('d-none');
+            } else {
+                explanationBox.classList.add('d-none');
+            }
+        }
 
         // Auto-generate title if not manually customized
         if (selectedTitles.length > 0) {
@@ -738,6 +764,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 if (data.explanation && explanationBox && explanationText) {
                     explanationText.textContent = data.explanation;
+                    if (data.net_amount === 0 && data.discount_amount > 0) {
+                        explanationBox.className = 'mt-2 alert alert-warning py-2 px-3 small border-0 shadow-sm';
+                    } else {
+                        explanationBox.className = 'mt-2 alert alert-info py-2 px-3 small border-0 shadow-sm';
+                    }
                     explanationBox.classList.remove('d-none');
                 } else if (explanationBox) {
                     explanationBox.classList.add('d-none');
