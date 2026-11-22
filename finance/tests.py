@@ -320,10 +320,10 @@ class AnnualFeeCalculationTests(TestCase):
     def test_donor_family_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_donor, self.session)
         self.assertEqual(calc['standard_annual_total'], Decimal('15000.00'))
-        # 100% discount on all fees = $15,000
-        self.assertEqual(calc['total_discount'], Decimal('15000.00'))
-        self.assertEqual(calc['net_annual_total'], Decimal('0.00'))
-        self.assertEqual(calc['remaining_annual_due'], Decimal('0.00'))
+        # 100% discount on tuition only ($12,000) = $12,000; non-tuition discount = $0
+        self.assertEqual(calc['total_discount'], Decimal('12000.00'))
+        self.assertEqual(calc['net_annual_total'], Decimal('3000.00'))
+        self.assertEqual(calc['remaining_annual_due'], Decimal('3000.00'))
 
     def test_special_waiver_student_annual_fee(self):
         calc = calculate_student_annual_fee(self.student_spec, self.session)

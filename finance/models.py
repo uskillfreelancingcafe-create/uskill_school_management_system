@@ -122,12 +122,12 @@ class PrivilegeWaiverRule(models.Model):
             'SCHOLARSHIP': {
                 'tuition_pct': Decimal('100.00'),
                 'other_pct': Decimal('0.00'),
-                'description': 'Scholarship (100% Full Tuition Waiver)',
+                'description': 'Scholarship (100% Tuition Waiver)',
             },
             'DONOR_FAMILY': {
                 'tuition_pct': Decimal('100.00'),
-                'other_pct': Decimal('100.00'),
-                'description': 'Donor Family (100% Institutional Full Waiver)',
+                'other_pct': Decimal('0.00'),
+                'description': 'Donor Family (100% Tuition Waiver)',
             },
             'SPECIAL_WAIVER': {
                 'tuition_pct': Decimal('50.00'),

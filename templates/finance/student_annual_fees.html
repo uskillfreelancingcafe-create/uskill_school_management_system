@@ -35,35 +35,35 @@
     <div class="col-6 col-md-4 col-lg-2">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center h-100">
             <small class="text-muted text-uppercase fw-bold" style="font-size: 0.75rem;">Standard Gross</small>
-            <h3 class="fw-bold text-secondary m-0 mt-1">${{ total_gross|floatformat:0 }}</h3>
+            <h3 class="fw-bold text-secondary m-0 mt-1">৳{{ total_gross|floatformat:0 }}</h3>
             <small class="text-muted">Full catalog fees</small>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg-2">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center h-100">
             <small class="text-muted text-uppercase fw-bold text-warning-emphasis" style="font-size: 0.75rem;">Privilege Concessions</small>
-            <h3 class="fw-bold text-warning-emphasis m-0 mt-1">-${{ total_waivers|floatformat:0 }}</h3>
+            <h3 class="fw-bold text-warning-emphasis m-0 mt-1">-৳{{ total_waivers|floatformat:0 }}</h3>
             <small class="text-muted">Waivers granted</small>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg-2">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center border-start border-4 border-primary h-100">
             <small class="text-muted text-uppercase fw-bold text-primary" style="font-size: 0.75rem;">Net Annual Total</small>
-            <h3 class="fw-bold text-primary m-0 mt-1">${{ total_net|floatformat:0 }}</h3>
+            <h3 class="fw-bold text-primary m-0 mt-1">৳{{ total_net|floatformat:0 }}</h3>
             <small class="text-muted">Total student fees</small>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg-2">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center h-100">
             <small class="text-muted text-uppercase fw-bold text-success" style="font-size: 0.75rem;">Total Collected</small>
-            <h3 class="fw-bold text-success m-0 mt-1">${{ total_paid|floatformat:0 }}</h3>
-            <small class="text-muted">Invoiced: ${{ total_invoiced|floatformat:0 }}</small>
+            <h3 class="fw-bold text-success m-0 mt-1">৳{{ total_paid|floatformat:0 }}</h3>
+            <small class="text-muted">Invoiced: ৳{{ total_invoiced|floatformat:0 }}</small>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg-2">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center h-100">
             <small class="text-muted text-uppercase fw-bold text-danger" style="font-size: 0.75rem;">Annual Balance Due</small>
-            <h3 class="fw-bold text-danger m-0 mt-1">${{ total_due|floatformat:0 }}</h3>
+            <h3 class="fw-bold text-danger m-0 mt-1">৳{{ total_due|floatformat:0 }}</h3>
             <small class="text-muted">Remaining for year</small>
         </div>
     </div>
@@ -195,27 +195,27 @@
                             {% endif %}
                         </td>
                         <td class="text-end text-secondary fw-semibold">
-                            ${{ row.standard_annual_total|floatformat:2 }}
+                            ৳{{ row.standard_annual_total|floatformat:2 }}
                         </td>
                         <td class="text-end text-warning-emphasis fw-semibold">
                             {% if row.total_discount > 0 %}
-                            -${{ row.total_discount|floatformat:2 }}
+                            -৳{{ row.total_discount|floatformat:2 }}
                             <small class="d-block text-muted" style="font-size: 0.72rem;">{{ row.waiver_info.description }}</small>
                             {% else %}
                             <span class="text-muted">-</span>
                             {% endif %}
                         </td>
                         <td class="text-end fw-bold text-primary fs-6">
-                            ${{ row.net_annual_total|floatformat:2 }}
+                            ৳{{ row.net_annual_total|floatformat:2 }}
                         </td>
                         <td class="text-end text-muted">
-                            ${{ row.total_invoiced|floatformat:2 }}
+                            ৳{{ row.total_invoiced|floatformat:2 }}
                         </td>
                         <td class="text-end text-success fw-semibold">
-                            ${{ row.total_paid|floatformat:2 }}
+                            ৳{{ row.total_paid|floatformat:2 }}
                         </td>
                         <td class="text-end text-danger fw-bold pe-3">
-                            ${{ row.remaining_annual_due|floatformat:2 }}
+                            ৳{{ row.remaining_annual_due|floatformat:2 }}
                         </td>
                         <td class="text-end pe-4">
                             <div class="btn-group btn-group-sm">
@@ -278,16 +278,16 @@
                                                                 {% endif %}
                                                             </td>
                                                             <td><small class="text-muted">{{ itm.frequency_display }}</small></td>
-                                                            <td class="text-end">${{ itm.base_amount|floatformat:2 }}</td>
-                                                            <td class="text-end text-muted">${{ itm.gross_annual|floatformat:2 }}</td>
+                                                            <td class="text-end">৳{{ itm.base_amount|floatformat:2 }}</td>
+                                                            <td class="text-end text-muted">৳{{ itm.gross_annual|floatformat:2 }}</td>
                                                             <td class="text-end text-warning-emphasis">
                                                                 {% if itm.discount_amount > 0 %}
-                                                                -${{ itm.discount_amount|floatformat:2 }} ({{ itm.discount_percent|floatformat:0 }}%)
+                                                                -৳{{ itm.discount_amount|floatformat:2 }} ({{ itm.discount_percent|floatformat:0 }}%)
                                                                 {% else %}
-                                                                $0.00
+                                                                ৳0.00
                                                                 {% endif %}
                                                             </td>
-                                                            <td class="text-end fw-bold text-dark">${{ itm.net_annual|floatformat:2 }}</td>
+                                                            <td class="text-end fw-bold text-dark">৳{{ itm.net_annual|floatformat:2 }}</td>
                                                         </tr>
                                                         {% empty %}
                                                         <tr>
@@ -298,9 +298,9 @@
                                                     <tfoot class="table-light fw-bold">
                                                         <tr>
                                                             <td colspan="3" class="text-end">Annual Totals:</td>
-                                                            <td class="text-end text-muted">${{ row.standard_annual_total|floatformat:2 }}</td>
-                                                            <td class="text-end text-warning-emphasis">-${{ row.total_discount|floatformat:2 }}</td>
-                                                            <td class="text-end text-primary fs-6">${{ row.net_annual_total|floatformat:2 }}</td>
+                                                            <td class="text-end text-muted">৳{{ row.standard_annual_total|floatformat:2 }}</td>
+                                                            <td class="text-end text-warning-emphasis">-৳{{ row.total_discount|floatformat:2 }}</td>
+                                                            <td class="text-end text-primary fs-6">৳{{ row.net_annual_total|floatformat:2 }}</td>
                                                         </tr>
                                                     </tfoot>
                                                 </table>
@@ -310,15 +310,15 @@
                                             <div class="row g-2 mt-3 pt-3 border-top text-center">
                                                 <div class="col-4">
                                                     <small class="text-muted d-block">Invoiced to Date</small>
-                                                    <strong class="text-dark">${{ row.total_invoiced|floatformat:2 }}</strong>
+                                                    <strong class="text-dark">৳{{ row.total_invoiced|floatformat:2 }}</strong>
                                                 </div>
                                                 <div class="col-4">
                                                     <small class="text-muted d-block">Paid to Date</small>
-                                                    <strong class="text-success">${{ row.total_paid|floatformat:2 }}</strong>
+                                                    <strong class="text-success">৳{{ row.total_paid|floatformat:2 }}</strong>
                                                 </div>
                                                 <div class="col-4">
                                                     <small class="text-muted d-block">Remaining Due</small>
-                                                    <strong class="text-danger">${{ row.remaining_annual_due|floatformat:2 }}</strong>
+                                                    <strong class="text-danger">৳{{ row.remaining_annual_due|floatformat:2 }}</strong>
                                                 </div>
                                             </div>
                                         </div>
