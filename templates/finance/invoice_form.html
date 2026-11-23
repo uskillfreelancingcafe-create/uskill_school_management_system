@@ -580,8 +580,10 @@ document.addEventListener('DOMContentLoaded', function () {
             let statusBadge = '';
             if (isFullyPaid) {
                 statusBadge = `<span class="badge bg-success-subtle text-success border ms-1"><i class="bi bi-check-circle-fill me-1"></i>Already Paid (${item.already_paid_qty}/${item.annual_max_qty}) &bull; Disabled</span>`;
-            } else if (item.already_paid_qty > 0) {
-                statusBadge = `<span class="badge bg-info-subtle text-info-emphasis border ms-1"><i class="bi bi-clock-history me-1"></i>${item.already_paid_qty} ${item.qty_label} Paid &bull; ${item.remaining_qty} Left</span>`;
+            } else if (item.already_paid_amount > 0 || item.already_paid_qty > 0) {
+                const paidText = item.already_paid_amount > 0 ? `৳${item.already_paid_amount.toFixed(2)} Paid` : `${item.already_paid_qty} ${item.qty_label} Paid`;
+                const leftText = item.remaining_amount !== undefined ? `৳${item.remaining_amount.toFixed(2)} Left` : `${item.remaining_qty} Left`;
+                statusBadge = `<span class="badge bg-info-subtle text-info-emphasis border ms-1"><i class="bi bi-clock-history me-1"></i>${paidText} &bull; ${leftText}</span>`;
             }
 
             let quickPresets = '';
@@ -610,6 +612,23 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (buttons.length > 0) {
                         quickPresets = `<div class="btn-group btn-group-sm mt-1" role="group">${buttons.join('')}</div>`;
                     }
+                } else {
+                    const buttons = [];
+                    if (item.remaining_qty > 0) {
+                        if (item.remaining_qty < 1) {
+                            buttons.push(`<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">Remaining (${item.remaining_qty}x / 6 mos)</button>`);
+                        } else {
+                            if (item.already_paid_qty > 0) {
+                                buttons.push(`<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">Remaining (${item.remaining_qty}x)</button>`);
+                            } else {
+                                buttons.push(`<button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="0.5">0.5x (6 mos)</button>`);
+                                buttons.push(`<button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1x (Full Year)</button>`);
+                            }
+                        }
+                    }
+                    if (buttons.length > 0) {
+                        quickPresets = `<div class="btn-group btn-group-sm mt-1" role="group">${buttons.join('')}</div>`;
+                    }
                 }
             }
 
@@ -634,7 +653,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     </td>
                     <td>
                         <div class="d-flex align-items-center justify-content-center gap-1">
-                            <input type="number" step="1" min="${isFullyPaid ? '0' : '1'}" max="${maxQty}" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}" ${isFullyPaid ? 'disabled' : ''}>
+                            <input type="number" step="any" min="0" max="${maxQty}" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}" ${isFullyPaid ? 'disabled' : ''}>
                             <small class="text-muted">${item.qty_label || 'Qty'}</small>
                         </div>
                         ${quickPresets}
@@ -752,7 +771,7 @@ document.addEventListener('DOMContentLoaded', function () {
             </td>
             <td>
                 <div class="d-flex align-items-center justify-content-center gap-1">
-                    <input type="number" step="1" min="1" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="1">
+                    <input type="number" step="any" min="0.01" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="1">
                     <small class="text-muted">Qty</small>
                 </div>
             </td>
@@ -846,6 +865,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     periodText = `${qty} ${qty > 1 ? 'Months' : 'Month'}`;
                 } else if (name.toLowerCase().includes('exam')) {
                     periodText = `${qty} ${qty > 1 ? 'Terms' : 'Term'}`;
+                } else if (qty === 0.5) {
+                    periodText = '0.5x / 6 Mos';
                 }
                 selectedTitles.push(`${name} (${periodText})`);
             }

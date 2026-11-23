@@ -1303,6 +1303,135 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertEqual(data['amount'], 0.0)
         self.assertIn("Already Settled", data['explanation'])
 
+    def test_partial_annual_fee_payment_shows_remaining_balance_in_next_invoice(self):
+        """
+        When student pays 120 taka for ICT & Computer Lab Fee out of 240 taka (e.g. 0.5x / 6 months),
+        the next invoice generator must show the remaining 120 taka (remaining_qty=0.5, default_qty=0.5,
+        remaining_amount=120.0), NOT the full 240 taka.
+        """
+        # Ensure FeeStructure exists for ICT & Computer Lab Fee = 240
+        cat_ict, _ = FeeCategory.objects.get_or_create(
+            name="ICT & Computer Lab Fee",
+            defaults={'frequency': 'ANNUAL', 'is_tuition': False}
+        )
+        FeeStructure.objects.update_or_create(
+            session=self.session,
+            class_level=self.class_6,
+            category=cat_ict,
+            defaults={'amount': Decimal('240.00')}
+        )
+
+        # 1. Student pays 120 taka (0.5x) in first invoice
+        inv1 = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="First Semester Fee Collection",
+            total_amount=Decimal('120.00'),
+            due_date=date.today(),
+            status='PAID'
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv1,
+            category=cat_ict,
+            description="ICT & Computer Lab Fee",
+            unit_price=Decimal('240.00'),
+            quantity=Decimal('0.50'),
+            discount_amount=Decimal('0.00'),
+            total_amount=Decimal('120.00')
+        )
+        FeePayment.objects.create(
+            invoice=inv1,
+            amount_paid=Decimal('120.00'),
+            payment_method='CASH',
+            payment_date=date.today()
+        )
+
+        # 2. Check Single Fee Title calculation returns remaining 120.00
+        res_single = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'ICT & Computer Lab Fee'
+        })
+        self.assertEqual(res_single.status_code, 200)
+        single_data = res_single.json()
+        self.assertEqual(single_data['amount'], 120.0)
+        self.assertIn("Remaining Balance for ICT & Computer Lab Fee", single_data['explanation'])
+        self.assertIn("120.00", single_data['explanation'])
+
+        # 3. Check Multi-Item endpoint: api_student_fee_items
+        res_multi = self.client.get(reverse('api_student_fee_items'), {
+            'student': self.student.id,
+            'session': self.session.id
+        })
+        self.assertEqual(res_multi.status_code, 200)
+        multi_data = res_multi.json()
+        self.assertTrue(multi_data['success'])
+
+        items = {i['category_name']: i for i in multi_data['fee_items']}
+        self.assertIn("ICT & Computer Lab Fee", items)
+        ict_item = items["ICT & Computer Lab Fee"]
+
+        # Crucial checks: remaining quantity is 0.5, default_qty is 0.5, and remaining amount is 120.00!
+        self.assertFalse(ict_item['is_fully_paid'])
+        self.assertTrue(ict_item['default_checked'])
+        self.assertEqual(ict_item['base_unit_price'], 240.0)
+        self.assertEqual(ict_item['default_qty'], 0.5)
+        self.assertEqual(ict_item['remaining_qty'], 0.5)
+        self.assertEqual(ict_item['already_paid_amount'], 120.0)
+        self.assertEqual(ict_item['remaining_amount'], 120.0)
+
+        # 4. Generate the second invoice for remaining 120.00
+        import json
+        items_payload = [
+            {
+                'category_id': cat_ict.id,
+                'description': 'ICT & Computer Lab Fee (Remaining)',
+                'unit_price': 240.00,
+                'quantity': 0.50,
+                'discount_amount': 0.00,
+                'total_amount': 120.00
+            }
+        ]
+        post_data = {
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Fee Collection: ICT Remaining',
+            'total_amount': '120.00',
+            'due_date': '2026-12-31',
+            'invoice_items_json': json.dumps(items_payload),
+        }
+        res_post = self.client.post(reverse('invoice_create'), post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+
+        inv2 = FeeInvoice.objects.exclude(id=inv1.id).get(student=self.student, session=self.session)
+        self.assertEqual(inv2.total_amount, Decimal('120.00'))
+        item2 = inv2.items.first()
+        self.assertEqual(item2.quantity, Decimal('0.50'))
+        self.assertEqual(item2.total_amount, Decimal('120.00'))
+
+        # Record payment for inv2
+        FeePayment.objects.create(
+            invoice=inv2,
+            amount_paid=Decimal('120.00'),
+            payment_method='CASH',
+            payment_date=date.today()
+        )
+        inv2.refresh_from_db()
+        self.assertEqual(inv2.status, 'PAID')
+
+        # 5. After paying the second 120, ICT fee is now 100% fully settled!
+        res_after = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'ICT & Computer Lab Fee'
+        })
+        self.assertEqual(res_after.status_code, 200)
+        after_data = res_after.json()
+        self.assertEqual(after_data['amount'], 0.0)
+        self.assertIn("Already Settled", after_data['explanation'])
+
+
 
 
 

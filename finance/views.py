@@ -210,13 +210,16 @@ def invoice_create(request):
                             if u:
                                 annual_max = 12 if (category.is_tuition or category.frequency == 'MONTHLY') else (2 if category.frequency == 'PER_TERM' else 1)
                                 paid_qty = float(u['paid_qty'])
-                                is_fully_paid = (paid_qty >= annual_max) or (category.frequency == 'ANNUAL' and paid_qty >= 1)
+                                paid_amt = float(u['paid_amount'])
+                                annual_max_dec = Decimal(str(annual_max))
+                                paid_qty_dec = Decimal(str(round(paid_qty, 2)))
+                                remaining_qty = max(Decimal('0.00'), annual_max_dec - paid_qty_dec)
+                                is_fully_paid = (paid_qty >= annual_max) or (category.frequency == 'ANNUAL' and (paid_qty >= 1 or remaining_qty <= Decimal('0.00')))
                                 if is_fully_paid or qty <= 0:
                                     # Skip already settled or zero quantity items
                                     continue
-                                remaining_qty = max(0, annual_max - int(round(paid_qty)))
                                 if remaining_qty > 0 and qty > remaining_qty:
-                                    qty = Decimal(str(remaining_qty))
+                                    qty = remaining_qty
                                     if orig_qty > 0 and disc > 0:
                                         disc = round((disc * qty) / orig_qty, 2)
 
@@ -388,8 +391,18 @@ def api_student_fee_items(request):
             paid_amt = float(u['paid_amount'])
 
             annual_max_qty = 12 if (is_tuition or freq == 'MONTHLY') else (2 if freq == 'PER_TERM' else 1)
-            remaining_qty = max(0, annual_max_qty - int(round(paid_qty)))
-            is_fully_paid = (paid_qty >= annual_max_qty) or (freq == 'ANNUAL' and paid_qty >= 1)
+            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
+            net_unit_price = round(base_amt - unit_discount, 2)
+            annual_net_total = round(net_unit_price * annual_max_qty, 2)
+            remaining_amount = max(0.0, round(annual_net_total - paid_amt, 2))
+
+            raw_remaining_qty = max(0.0, round(float(annual_max_qty) - paid_qty, 2))
+            if raw_remaining_qty.is_integer():
+                remaining_qty = int(raw_remaining_qty)
+            else:
+                remaining_qty = raw_remaining_qty
+
+            is_fully_paid = (paid_qty >= annual_max_qty) or (remaining_amount <= 0.01 and paid_amt > 0) or (freq == 'ANNUAL' and paid_qty >= 1)
 
             if is_tuition or freq == 'MONTHLY':
                 qty_label = "Months"
@@ -401,17 +414,14 @@ def api_student_fee_items(request):
                 qty_label = "Times / Year"
                 unit_label = "/ year"
 
-            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
-            net_unit_price = round(base_amt - unit_discount, 2)
-
             # Smart defaults:
             # - Fully paid items are unchecked by default with default_qty = 0
-            # - Partially paid items (e.g. 6 of 12 months paid) are checked with default_qty = remaining_qty (6)
+            # - Partially paid items (e.g. 6 of 12 months paid, or 0.5 of annual fee paid) are checked with default_qty = remaining_qty
             # - Unpaid items default to 1 (or remaining_qty)
             if is_fully_paid:
                 default_checked = False
                 default_qty = 0
-            elif paid_qty > 0:
+            elif paid_qty > 0 or paid_amt > 0:
                 default_checked = True
                 default_qty = remaining_qty
             else:
@@ -431,9 +441,10 @@ def api_student_fee_items(request):
                 'default_qty': default_qty,
                 'default_checked': default_checked,
                 'annual_max_qty': annual_max_qty,
-                'already_paid_qty': round(paid_qty, 1),
-                'already_invoiced_qty': round(invoiced_qty, 1),
+                'already_paid_qty': round(paid_qty, 2),
+                'already_invoiced_qty': round(invoiced_qty, 2),
                 'already_paid_amount': round(paid_amt, 2),
+                'remaining_amount': round(remaining_amount, 2),
                 'remaining_qty': remaining_qty,
                 'is_fully_paid': is_fully_paid,
                 'qty_label': qty_label,
@@ -460,8 +471,18 @@ def api_student_fee_items(request):
             paid_amt = float(u['paid_amount'])
 
             annual_max_qty = 12 if (is_tuition or freq == 'MONTHLY') else (2 if freq == 'PER_TERM' else 1)
-            remaining_qty = max(0, annual_max_qty - int(round(paid_qty)))
-            is_fully_paid = (paid_qty >= annual_max_qty) or (freq == 'ANNUAL' and paid_qty >= 1)
+            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
+            net_unit_price = round(base_amt - unit_discount, 2)
+            annual_net_total = round(net_unit_price * annual_max_qty, 2)
+            remaining_amount = max(0.0, round(annual_net_total - paid_amt, 2))
+
+            raw_remaining_qty = max(0.0, round(float(annual_max_qty) - paid_qty, 2))
+            if raw_remaining_qty.is_integer():
+                remaining_qty = int(raw_remaining_qty)
+            else:
+                remaining_qty = raw_remaining_qty
+
+            is_fully_paid = (paid_qty >= annual_max_qty) or (remaining_amount <= 0.01 and paid_amt > 0) or (freq == 'ANNUAL' and paid_qty >= 1)
 
             if is_tuition or freq == 'MONTHLY':
                 qty_label = "Months"
@@ -473,13 +494,10 @@ def api_student_fee_items(request):
                 qty_label = "Times / Year"
                 unit_label = "/ year"
 
-            unit_discount = round(base_amt * (discount_pct / 100.0), 2)
-            net_unit_price = round(base_amt - unit_discount, 2)
-
             if is_fully_paid:
                 default_checked = False
                 default_qty = 0
-            elif paid_qty > 0:
+            elif paid_qty > 0 or paid_amt > 0:
                 default_checked = True
                 default_qty = remaining_qty
             else:
@@ -499,9 +517,10 @@ def api_student_fee_items(request):
                 'default_qty': default_qty,
                 'default_checked': default_checked,
                 'annual_max_qty': annual_max_qty,
-                'already_paid_qty': round(paid_qty, 1),
-                'already_invoiced_qty': round(invoiced_qty, 1),
+                'already_paid_qty': round(paid_qty, 2),
+                'already_invoiced_qty': round(invoiced_qty, 2),
                 'already_paid_amount': round(paid_amt, 2),
+                'remaining_amount': round(remaining_amount, 2),
                 'remaining_qty': remaining_qty,
                 'is_fully_paid': is_fully_paid,
                 'qty_label': qty_label,

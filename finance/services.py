@@ -517,7 +517,13 @@ def calculate_fee_for_title(student, session, title):
             annual_max_qty = 12 if (matched_fs.category.is_tuition or matched_fs.category.frequency == 'MONTHLY') else (2 if matched_fs.category.frequency == 'PER_TERM' else 1)
             if u:
                 paid_qty = float(u['paid_qty'])
-                is_fully_paid = (paid_qty >= annual_max_qty) or (matched_fs.category.frequency == 'ANNUAL' and paid_qty >= 1)
+                paid_amount = float(u['paid_amount'])
+                discount_pct = tuition_pct if is_tuition else other_pct
+                discount_amount = round(base_amount * (discount_pct / Decimal('100.00')), 2)
+                net_annual_amount = base_amount - discount_amount
+                remaining_cat_due = max(Decimal('0.00'), net_annual_amount - Decimal(str(paid_amount)))
+
+                is_fully_paid = (paid_qty >= annual_max_qty) or (matched_fs.category.frequency == 'ANNUAL' and (paid_qty >= 1 or remaining_cat_due <= Decimal('0.00') and paid_amount > 0)) or (remaining_cat_due <= Decimal('0.00') and paid_amount > 0)
                 if is_fully_paid:
                     return {
                         'success': True,
@@ -532,7 +538,26 @@ def calculate_fee_for_title(student, session, title):
                         'net_amount': 0.0,
                         'amount': 0.0,
                         'is_tuition': is_tuition,
-                        'explanation': f"Already Settled: {matched_fs.category.name} was already fully paid ({paid_qty:.1f}/{annual_max_qty}) for this student in {session.name}. Balance: ৳0.00.",
+                        'explanation': f"Already Settled: {matched_fs.category.name} was already fully paid ({paid_qty:.1f}/{annual_max_qty}, ৳{paid_amount:,.2f}) for this student in {session.name}. Balance: ৳0.00.",
+                    }
+                elif paid_amount > 0 or paid_qty > 0:
+                    suggested_amount = float(remaining_cat_due)
+                    return {
+                        'success': True,
+                        'status': 'success',
+                        'student_name': student.full_name,
+                        'class_name': class_level.name if class_level else '',
+                        'privilege': privilege,
+                        'privilege_display': student.get_privilege_display(),
+                        'standard_amount': float(base_amount),
+                        'discount_amount': float(discount_amount),
+                        'discount_percent': float(discount_pct),
+                        'net_amount': suggested_amount,
+                        'amount': suggested_amount,
+                        'total_paid': paid_amount,
+                        'remaining_annual_due': suggested_amount,
+                        'is_tuition': is_tuition,
+                        'explanation': f"Remaining Balance for {matched_fs.category.name}: ৳{suggested_amount:,.2f} (Annual Fee: ৳{float(net_annual_amount):,.2f} − Already Paid: ৳{paid_amount:,.2f})",
                     }
 
     # Fallback to default benchmarks if not configured
