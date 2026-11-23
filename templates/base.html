@@ -292,7 +292,7 @@
             </div>
         </nav>
         <script>
-            // Synchronous sidebar scroll restoration to eliminate visual jump on load
+            // Synchronous sidebar active item resolution and scroll restoration (prevents layout flash)
             (function () {
                 try {
                     var sb = document.getElementById('sidebarNav');
@@ -302,6 +302,57 @@
                         if (pos !== null) {
                             sc.scrollTop = parseInt(pos, 10);
                         }
+
+                        window.__smsResolveActiveLink = function () {
+                            var currentPath = window.location.pathname;
+                            if (!currentPath.endsWith('/')) {
+                                currentPath += '/';
+                            }
+                            var currentHash = window.location.hash || '';
+                            var currentFull = currentPath + currentHash;
+
+                            var links = sb.querySelectorAll('.nav-link');
+                            var bestMatch = null;
+                            var bestPriority = 0; // 0: none, 1: prefix, 2: exact path, 3: exact path+hash
+                            var longestPrefixLen = 0;
+
+                            links.forEach(function (link) {
+                                link.classList.remove('active');
+                                var rawHref = link.getAttribute('href');
+                                if (!rawHref || rawHref === '#' || rawHref.startsWith('javascript:')) {
+                                    return;
+                                }
+
+                                var parts = rawHref.split('#');
+                                var linkPath = parts[0].split('?')[0];
+                                if (linkPath && !linkPath.endsWith('/')) {
+                                    linkPath += '/';
+                                }
+                                var linkHash = parts.length > 1 && parts[1] ? ('#' + parts[1]) : '';
+                                var linkFull = linkPath + linkHash;
+
+                                if (linkHash && currentHash && linkFull === currentFull) {
+                                    bestMatch = link;
+                                    bestPriority = 3;
+                                } else if (!linkHash && linkPath === currentPath && bestPriority < 2) {
+                                    bestMatch = link;
+                                    bestPriority = 2;
+                                } else if (bestPriority < 2 && linkPath !== '/' && linkPath !== '' && currentPath.startsWith(linkPath)) {
+                                    if (linkPath.length > longestPrefixLen) {
+                                        longestPrefixLen = linkPath.length;
+                                        bestMatch = link;
+                                        bestPriority = 1;
+                                    }
+                                }
+                            });
+
+                            if (bestMatch) {
+                                bestMatch.classList.add('active');
+                            }
+                            return bestMatch;
+                        };
+
+                        window.__smsResolveActiveLink();
                     }
                 } catch (e) {}
             })();
@@ -386,22 +437,10 @@
             if (sidebar) {
                 var scrollEl = sidebar.querySelector('.offcanvas-body') || sidebar;
 
-                // 1. Active link highlighting based on current URL path
-                var currentPath = window.location.pathname;
-                var activeLink = null;
-                sidebar.querySelectorAll('.nav-link').forEach(function (link) {
-                    var href = link.getAttribute('href');
-                    if (href && href !== '#' && !href.startsWith('javascript:')) {
-                        var linkPath = href.split('#')[0].split('?')[0];
-                        // Match exact path or section parent path
-                        if (linkPath === currentPath || (linkPath !== '/' && linkPath !== '' && currentPath.startsWith(linkPath))) {
-                            link.classList.add('active');
-                            if (!activeLink || linkPath === currentPath) {
-                                activeLink = link;
-                            }
-                        }
-                    }
-                });
+                // 1. Resolve and highlight the single best active link
+                var activeLink = (typeof window.__smsResolveActiveLink === 'function')
+                    ? window.__smsResolveActiveLink()
+                    : null;
 
                 // 2. Restore saved scroll position
                 var savedPos = sessionStorage.getItem('sms_sidebar_scroll_top');
@@ -434,6 +473,13 @@
                             }
                         }
                     });
+                });
+
+                // 6. Support hashchange for student portal tabs
+                window.addEventListener('hashchange', function () {
+                    if (typeof window.__smsResolveActiveLink === 'function') {
+                        window.__smsResolveActiveLink();
+                    }
                 });
             }
         });
