@@ -1153,6 +1153,7 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertTrue(items_dict['Annual Session Fee']['is_fully_paid'])
         self.assertFalse(items_dict['Annual Session Fee']['default_checked'])
         self.assertEqual(items_dict['Annual Session Fee']['default_qty'], 0)
+        self.assertEqual(items_dict['Annual Session Fee']['remaining_qty'], 0)
 
         # Tuition fee: 6 months paid out of 12 -> remaining_qty=6, default_qty=6, checked=True
         self.assertFalse(items_dict['Tuition Fee']['is_fully_paid'])
@@ -1160,6 +1161,148 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertEqual(items_dict['Tuition Fee']['already_paid_qty'], 6.0)
         self.assertEqual(items_dict['Tuition Fee']['remaining_qty'], 6)
         self.assertEqual(items_dict['Tuition Fee']['default_qty'], 6)
+
+    def test_invoice_create_view_renders_hide_paid_fees_toggle(self):
+        """
+        Verify that the invoice create template contains the 'Hide fees already paid' toggle,
+        switch container, and count badge.
+        """
+        res = self.client.get(reverse('invoice_create'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'id="toggleHidePaidFees"')
+        self.assertContains(res, 'Hide fees already paid')
+        self.assertContains(res, 'id="hidePaidFeesSwitchContainer"')
+        self.assertContains(res, 'id="paidFeesCountBadge"')
+
+    def test_subsequent_invoice_server_validation_skips_paid_fees_and_clamps_qty(self):
+        """
+        Verify that when generating the next invoice for a student:
+        1. Fully paid items (e.g. Annual Session Fee) submitted in invoice_items_json are rejected/skipped.
+        2. Partially paid items (e.g. Tuition Fee with 6 months remaining) with excessive quantity (e.g. 10 months)
+           are clamped to the remaining quantity (6 months).
+        """
+        import json
+
+        # 1. First invoice: Student pays Annual Session Fee (800) and 6 months Tuition Fee (360)
+        inv1 = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="First Half Fees",
+            total_amount=Decimal('1160.00'),
+            due_date=date.today(),
+            status='PAID'
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv1,
+            category=self.cat_session,
+            description="Annual Session Fee",
+            unit_price=Decimal('800.00'),
+            quantity=Decimal('1.00'),
+            total_amount=Decimal('800.00')
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv1,
+            category=self.cat_tuition,
+            description="Tuition Fee (6 Months)",
+            unit_price=Decimal('120.00'),
+            quantity=Decimal('6.00'),
+            discount_amount=Decimal('360.00'),
+            total_amount=Decimal('360.00')
+        )
+        FeePayment.objects.create(
+            invoice=inv1,
+            amount_paid=Decimal('1160.00'),
+            payment_method='CASH',
+            payment_date=date.today()
+        )
+
+        # 2. Attempt to create next invoice attempting to re-bill Annual Session Fee + 10 months Tuition
+        # (even though Session fee is 100% paid, and only 6 months of tuition remain)
+        items_payload = [
+            {
+                'category_id': self.cat_session.id,
+                'description': 'Annual Session Fee',
+                'unit_price': 800.00,
+                'quantity': 1,
+                'discount_amount': 0.00,
+                'total_amount': 800.00
+            },
+            {
+                'category_id': self.cat_tuition.id,
+                'description': 'Tuition Fee (Remaining)',
+                'unit_price': 120.00,
+                'quantity': 10,  # exceeds 6 remaining!
+                'discount_amount': 600.00,
+                'total_amount': 600.00
+            },
+        ]
+
+        post_data = {
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Fee Collection: Remaining Tuition',
+            'total_amount': '1400.00',
+            'due_date': '2026-11-30',
+            'invoice_items_json': json.dumps(items_payload),
+        }
+
+        res = self.client.post(reverse('invoice_create'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        # Retrieve the newly created second invoice
+        inv2 = FeeInvoice.objects.exclude(id=inv1.id).get(student=self.student, session=self.session)
+
+        # The Annual Session Fee was skipped because it was already fully settled
+        # Only Tuition Fee was created, and its quantity was clamped to 6!
+        items = list(inv2.items.all())
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].category, self.cat_tuition)
+        self.assertEqual(items[0].quantity, Decimal('6.00'))  # Clamped to 6 remaining
+        # 6 * 120 = 720, 50% discount = 360 -> net 360
+        self.assertEqual(items[0].total_amount, Decimal('360.00'))
+        self.assertEqual(inv2.total_amount, Decimal('360.00'))
+
+    def test_calculate_fee_for_title_settled_tuition_when_all_12_months_paid(self):
+        """
+        Verify that calculate_fee_for_title recognizes when all 12 months of tuition
+        have been paid and returns 0.00 with 'Already Settled'.
+        """
+        # Create invoice where student pays all 12 months tuition
+        inv = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="Full Year Tuition",
+            total_amount=Decimal('720.00'),
+            due_date=date.today(),
+            status='PAID'
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv,
+            category=self.cat_tuition,
+            description="Tuition Fee (12 Months)",
+            unit_price=Decimal('120.00'),
+            quantity=Decimal('12.00'),
+            discount_amount=Decimal('720.00'),
+            total_amount=Decimal('720.00')
+        )
+        FeePayment.objects.create(
+            invoice=inv,
+            amount_paid=Decimal('720.00'),
+            payment_method='BANK',
+            payment_date=date.today()
+        )
+
+        res = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'Monthly Tuition Fee'
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['amount'], 0.0)
+        self.assertIn("Already Settled", data['explanation'])
+
 
 
 

@@ -358,7 +358,7 @@ def calculate_student_annual_fee(student, session=None):
     }
 
 
-def get_student_category_breakdown(student, session=None):
+def get_student_category_breakdown(student, session=None, exclude_invoice_id=None):
     """
     Computes already invoiced and paid quantities and amounts for each fee category
     for a student within an academic session.
@@ -384,6 +384,8 @@ def get_student_category_breakdown(student, session=None):
     }
 
     invoices = student.invoices.filter(session=session).prefetch_related('items__category', 'payments')
+    if exclude_invoice_id:
+        invoices = invoices.exclude(id=exclude_invoice_id)
     for inv in invoices:
         total_amt = Decimal(str(inv.total_amount))
         total_pd = Decimal(str(inv.total_paid))
@@ -509,25 +511,29 @@ def calculate_fee_for_title(student, session, title):
             if matched_fs.category.is_tuition or 'tuition' in matched_fs.category.name.lower():
                 is_tuition = True
 
-            # Check if this single annual category was already paid for this student in this session
+            # Check if this category was already paid for this student in this session
             usage = get_student_category_breakdown(student, session)
             u = usage.get(matched_fs.category.id)
-            if u and matched_fs.category.frequency == 'ANNUAL' and u['paid_qty'] >= 1:
-                return {
-                    'success': True,
-                    'status': 'success',
-                    'student_name': student.full_name,
-                    'class_name': class_level.name if class_level else '',
-                    'privilege': privilege,
-                    'privilege_display': student.get_privilege_display(),
-                    'standard_amount': float(base_amount),
-                    'discount_amount': 0.0,
-                    'discount_percent': 0.0,
-                    'net_amount': 0.0,
-                    'amount': 0.0,
-                    'is_tuition': False,
-                    'explanation': f"Already Settled: {matched_fs.category.name} was already paid (৳{float(u['paid_amount']):,.2f}) for this student in {session.name}. Balance: ৳0.00.",
-                }
+            annual_max_qty = 12 if (matched_fs.category.is_tuition or matched_fs.category.frequency == 'MONTHLY') else (2 if matched_fs.category.frequency == 'PER_TERM' else 1)
+            if u:
+                paid_qty = float(u['paid_qty'])
+                is_fully_paid = (paid_qty >= annual_max_qty) or (matched_fs.category.frequency == 'ANNUAL' and paid_qty >= 1)
+                if is_fully_paid:
+                    return {
+                        'success': True,
+                        'status': 'success',
+                        'student_name': student.full_name,
+                        'class_name': class_level.name if class_level else '',
+                        'privilege': privilege,
+                        'privilege_display': student.get_privilege_display(),
+                        'standard_amount': float(base_amount),
+                        'discount_amount': 0.0,
+                        'discount_percent': 0.0,
+                        'net_amount': 0.0,
+                        'amount': 0.0,
+                        'is_tuition': is_tuition,
+                        'explanation': f"Already Settled: {matched_fs.category.name} was already fully paid ({paid_qty:.1f}/{annual_max_qty}) for this student in {session.name}. Balance: ৳0.00.",
+                    }
 
     # Fallback to default benchmarks if not configured
     if base_amount == Decimal('0.00') and class_level:

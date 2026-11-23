@@ -118,10 +118,19 @@
                 <!-- Multi-Item Invoice Builder Container -->
                 <div id="multiItemContainer" class="mb-4">
                     <div class="border rounded-3 p-3 bg-light bg-opacity-25 mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="small fw-semibold text-muted">
-                                Select the fee components to collect (e.g. Session fee, 6 months tuition, 1 exam, lab fee):
-                            </span>
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-3 flex-wrap">
+                                <span class="small fw-semibold text-muted">
+                                    Select the fee components to collect (e.g. Session fee, 6 months tuition, 1 exam, lab fee):
+                                </span>
+                                <div class="form-check form-switch mb-0 d-none" id="hidePaidFeesSwitchContainer">
+                                    <input class="form-check-input" type="checkbox" id="toggleHidePaidFees" checked>
+                                    <label class="form-check-label small fw-semibold text-dark user-select-none" for="toggleHidePaidFees">
+                                        Hide fees already paid
+                                    </label>
+                                    <span class="badge bg-secondary-subtle text-secondary border ms-1" id="paidFeesCountBadge" style="display: none;">0 paid hidden</span>
+                                </div>
+                            </div>
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnAddCustomItem">
                                 <i class="bi bi-plus-circle me-1"></i> Add Custom Fee Item
                             </button>
@@ -555,6 +564,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         No pre-configured fee structure found for this class. Click <strong>"Add Custom Fee Item"</strong> to add items.
                     </td>
                 </tr>`;
+            updatePaidFeesVisibility();
             return;
         }
 
@@ -562,40 +572,45 @@ document.addEventListener('DOMContentLoaded', function () {
         items.forEach((item, idx) => {
             const isMonthly = item.is_tuition || item.frequency === 'MONTHLY';
             const isTerm = item.frequency === 'PER_TERM';
-            const isFullyPaid = item.is_fully_paid === true;
-            const isChecked = item.default_checked !== false;
-            const defaultQty = item.default_qty !== undefined ? item.default_qty : (isFullyPaid ? 0 : 1);
+            const isFullyPaid = item.is_fully_paid === true || (item.remaining_qty !== undefined && item.remaining_qty <= 0 && item.already_paid_qty > 0);
+            const isChecked = !isFullyPaid && item.default_checked !== false;
+            const defaultQty = isFullyPaid ? 0 : (item.default_qty !== undefined ? item.default_qty : 1);
+            const maxQty = isFullyPaid ? 0 : (item.remaining_qty > 0 ? item.remaining_qty : 100);
 
             let statusBadge = '';
             if (isFullyPaid) {
-                statusBadge = `<span class="badge bg-success-subtle text-success border ms-1"><i class="bi bi-check-circle-fill me-1"></i>Already Paid (${item.already_paid_qty}/${item.annual_max_qty})</span>`;
+                statusBadge = `<span class="badge bg-success-subtle text-success border ms-1"><i class="bi bi-check-circle-fill me-1"></i>Already Paid (${item.already_paid_qty}/${item.annual_max_qty}) &bull; Disabled</span>`;
             } else if (item.already_paid_qty > 0) {
-                statusBadge = `<span class="badge bg-info-subtle text-info-emphasis border ms-1">${item.already_paid_qty} ${item.qty_label} Paid &bull; ${item.remaining_qty} Left</span>`;
+                statusBadge = `<span class="badge bg-info-subtle text-info-emphasis border ms-1"><i class="bi bi-clock-history me-1"></i>${item.already_paid_qty} ${item.qty_label} Paid &bull; ${item.remaining_qty} Left</span>`;
             }
 
             let quickPresets = '';
-            if (isMonthly) {
-                const remainingPreset = (item.remaining_qty > 0 && item.remaining_qty !== 6 && item.remaining_qty !== 12)
-                    ? `<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">Remaining (${item.remaining_qty} mos)</button>`
-                    : '';
-                quickPresets = `
-                    <div class="btn-group btn-group-sm mt-1" role="group">
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 mo</button>
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="3">3 mos</button>
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="6">6 mos</button>
-                        ${remainingPreset}
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="12">12 mos</button>
-                    </div>`;
-            } else if (isTerm) {
-                const termPreset = (item.remaining_qty === 1)
-                    ? `<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="1">Remaining (1 Term)</button>`
-                    : '';
-                quickPresets = `
-                    <div class="btn-group btn-group-sm mt-1" role="group">
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 Term</button>
-                        ${termPreset}
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="2">2 Terms</button>
-                    </div>`;
+            if (!isFullyPaid) {
+                if (isMonthly) {
+                    const presetQtys = [1, 3, 6, 12];
+                    const buttons = [];
+                    presetQtys.forEach(pq => {
+                        if (pq <= item.remaining_qty) {
+                            buttons.push(`<button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="${pq}">${pq} mo${pq > 1 ? 's' : ''}</button>`);
+                        }
+                    });
+                    if (item.remaining_qty > 0 && !presetQtys.includes(item.remaining_qty)) {
+                        buttons.push(`<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">Remaining (${item.remaining_qty} mos)</button>`);
+                    }
+                    if (buttons.length > 0) {
+                        quickPresets = `<div class="btn-group btn-group-sm mt-1" role="group">${buttons.join('')}</div>`;
+                    }
+                } else if (isTerm) {
+                    const buttons = [];
+                    [1, 2].forEach(tq => {
+                        if (tq <= item.remaining_qty) {
+                            buttons.push(`<button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="${tq}">${tq} Term${tq > 1 ? 's' : ''}</button>`);
+                        }
+                    });
+                    if (buttons.length > 0) {
+                        quickPresets = `<div class="btn-group btn-group-sm mt-1" role="group">${buttons.join('')}</div>`;
+                    }
+                }
             }
 
             const freqBadge = isMonthly ? '<span class="badge bg-info-subtle text-info border">Monthly</span>' :
@@ -603,23 +618,23 @@ document.addEventListener('DOMContentLoaded', function () {
                               '<span class="badge bg-light text-dark border">Annual</span>');
 
             html += `
-                <tr class="fee-item-row ${isFullyPaid ? 'table-light' : ''}" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}" data-is-fully-paid="${isFullyPaid}" data-remaining-qty="${item.remaining_qty}">
+                <tr class="fee-item-row ${isFullyPaid ? 'table-light is-fully-paid-row' : ''}" style="${isFullyPaid ? 'opacity: 0.65;' : ''}" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}" data-is-fully-paid="${isFullyPaid}" data-remaining-qty="${item.remaining_qty}">
                     <td class="text-center">
-                        <input type="checkbox" class="form-check-input fee-item-check" ${isChecked ? 'checked' : ''}>
+                        <input type="checkbox" class="form-check-input fee-item-check" ${isChecked ? 'checked' : ''} ${isFullyPaid ? 'disabled title="Already fully paid for this session"' : ''}>
                     </td>
                     <td>
                         <div class="d-flex align-items-center justify-content-between">
-                            <span class="fw-semibold text-dark fee-item-name">${item.category_name}</span>
+                            <span class="fw-semibold text-dark fee-item-name ${isFullyPaid ? 'text-decoration-line-through text-muted' : ''}">${item.category_name}</span>
                             <div>${statusBadge} ${freqBadge}</div>
                         </div>
                         <input type="hidden" class="fee-item-desc" value="${item.category_name}">
                     </td>
                     <td class="text-end">
-                        <input type="number" step="0.01" class="form-control form-control-sm text-end fee-item-unit-price" value="${item.base_unit_price.toFixed(2)}">
+                        <input type="number" step="0.01" class="form-control form-control-sm text-end fee-item-unit-price" value="${item.base_unit_price.toFixed(2)}" ${isFullyPaid ? 'disabled' : ''}>
                     </td>
                     <td>
                         <div class="d-flex align-items-center justify-content-center gap-1">
-                            <input type="number" step="1" min="0" max="100" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}">
+                            <input type="number" step="1" min="${isFullyPaid ? '0' : '1'}" max="${maxQty}" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}" ${isFullyPaid ? 'disabled' : ''}>
                             <small class="text-muted">${item.qty_label || 'Qty'}</small>
                         </div>
                         ${quickPresets}
@@ -627,7 +642,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td class="text-end text-success small">
                         <span class="fee-item-discount-display">-৳0.00</span>
                         <input type="hidden" class="fee-item-discount" value="0.00">
-                        ${item.discount_percent > 0 ? `<div class="text-muted" style="font-size: 0.75rem;">(${item.discount_percent}% waiver)</div>` : ''}
+                        ${item.discount_percent > 0 && !isFullyPaid ? `<div class="text-muted" style="font-size: 0.75rem;">(${item.discount_percent}% waiver)</div>` : ''}
                     </td>
                     <td class="text-end pe-3 fw-bold text-dark fee-item-total" data-amount="0.00">
                         ৳0.00
@@ -637,6 +652,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         feeItemsTbody.innerHTML = html;
         bindFeeItemEvents();
+        updatePaidFeesVisibility();
         recalculateMultiItems();
     }
 
@@ -652,10 +668,64 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        // Quantity and price inputs
-        document.querySelectorAll('.fee-item-qty, .fee-item-unit-price, .fee-item-check').forEach(el => {
+        // Quantity inputs with clamping to max remaining allowed
+        document.querySelectorAll('.fee-item-qty').forEach(qtyInput => {
+            qtyInput.addEventListener('input', function () {
+                const maxVal = parseFloat(this.getAttribute('max'));
+                const minVal = parseFloat(this.getAttribute('min')) || 0;
+                let val = parseFloat(this.value);
+                if (!isNaN(maxVal) && !isNaN(val) && val > maxVal) {
+                    this.value = maxVal;
+                }
+                if (!isNaN(minVal) && !isNaN(val) && val < minVal) {
+                    this.value = minVal;
+                }
+                recalculateMultiItems();
+            });
+            qtyInput.addEventListener('change', recalculateMultiItems);
+        });
+
+        // Unit price and check inputs
+        document.querySelectorAll('.fee-item-unit-price, .fee-item-check').forEach(el => {
             el.addEventListener('input', recalculateMultiItems);
             el.addEventListener('change', recalculateMultiItems);
+        });
+    }
+
+    function updatePaidFeesVisibility() {
+        const toggleHidePaid = document.getElementById('toggleHidePaidFees');
+        const switchContainer = document.getElementById('hidePaidFeesSwitchContainer');
+        const countBadge = document.getElementById('paidFeesCountBadge');
+        const hidePaid = toggleHidePaid ? toggleHidePaid.checked : true;
+
+        const paidRows = document.querySelectorAll('.fee-item-row[data-is-fully-paid="true"]');
+        const paidCount = paidRows.length;
+
+        if (switchContainer) {
+            if (paidCount > 0) {
+                switchContainer.classList.remove('d-none');
+                if (countBadge) {
+                    countBadge.style.display = hidePaid ? 'inline-block' : 'none';
+                    countBadge.textContent = `${paidCount} paid hidden`;
+                }
+            } else {
+                switchContainer.classList.add('d-none');
+            }
+        }
+
+        paidRows.forEach(row => {
+            if (hidePaid) {
+                row.style.display = 'none';
+            } else {
+                row.style.display = '';
+            }
+        });
+    }
+
+    const toggleHidePaid = document.getElementById('toggleHidePaidFees');
+    if (toggleHidePaid) {
+        toggleHidePaid.addEventListener('change', function () {
+            updatePaidFeesVisibility();
         });
     }
 
@@ -709,11 +779,14 @@ document.addEventListener('DOMContentLoaded', function () {
         recalculateMultiItems();
     });
 
-    // Check / Uncheck all items
+    // Check / Uncheck all items (only checks enabled, visible items)
     checkAllItems.addEventListener('change', function () {
         const isChecked = this.checked;
-        document.querySelectorAll('.fee-item-check').forEach(chk => {
-            chk.checked = isChecked;
+        document.querySelectorAll('.fee-item-check:not(:disabled)').forEach(chk => {
+            const row = chk.closest('.fee-item-row');
+            if (row && row.style.display !== 'none') {
+                chk.checked = isChecked;
+            }
         });
         recalculateMultiItems();
     });
@@ -728,13 +801,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const selectedTitles = [];
 
         document.querySelectorAll('.fee-item-row').forEach(row => {
+            const isFullyPaid = row.dataset.isFullyPaid === 'true';
             const chk = row.querySelector('.fee-item-check');
             const nameEl = row.querySelector('.fee-item-name');
             const descEl = row.querySelector('.fee-item-desc');
             const name = descEl ? descEl.value.trim() : (nameEl ? nameEl.textContent.trim() : 'Fee Item');
             const unitPrice = parseFloat(row.querySelector('.fee-item-unit-price').value) || 0;
-            const qty = parseFloat(row.querySelector('.fee-item-qty').value) || 1;
+            const qtyInput = row.querySelector('.fee-item-qty');
+            let qty = parseFloat(qtyInput ? qtyInput.value : 1) || 0;
             const discountPct = parseFloat(row.dataset.discountPct) || 0;
+
+            if (isFullyPaid || (chk && chk.disabled)) {
+                qty = 0;
+                if (chk) chk.checked = false;
+            }
 
             const gross = unitPrice * qty;
             const discount = Math.round(gross * (discountPct / 100) * 100) / 100;
@@ -756,7 +836,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 totalEl.dataset.amount = subtotal.toFixed(2);
             }
 
-            if (chk && chk.checked) {
+            if (chk && chk.checked && !chk.disabled && !isFullyPaid) {
                 totalGross += gross;
                 totalDiscount += discount;
                 grandTotal += subtotal;
@@ -885,12 +965,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (modeMulti.checked) {
             const items = [];
             document.querySelectorAll('.fee-item-row').forEach(row => {
+                const isFullyPaid = row.dataset.isFullyPaid === 'true';
                 const chk = row.querySelector('.fee-item-check');
-                if (chk && chk.checked) {
+                if (chk && chk.checked && !chk.disabled && !isFullyPaid) {
                     const descInput = row.querySelector('.fee-item-desc');
                     const name = descInput ? descInput.value.trim() : 'Fee Item';
                     const unitPrice = parseFloat(row.querySelector('.fee-item-unit-price').value) || 0;
-                    const qty = parseFloat(row.querySelector('.fee-item-qty').value) || 1;
+                    const qty = parseFloat(row.querySelector('.fee-item-qty').value) || 0;
+                    if (qty <= 0) return;
                     const discount = parseFloat(row.querySelector('.fee-item-discount').value) || 0;
                     const subtotal = parseFloat(row.querySelector('.fee-item-total').dataset.amount) || 0;
                     const catId = row.dataset.categoryId ? parseInt(row.dataset.categoryId) : null;
@@ -922,6 +1004,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (customTitleInput) customTitleInput.value = generatedTitle;
         } else {
             hiddenItemsJson.value = '';
+            const totAmt = parseFloat(totalAmountInput ? totalAmountInput.value : 0) || 0;
+            const explanation = explanationText ? explanationText.textContent : '';
+            if (totAmt <= 0 && explanation.toLowerCase().includes('already settled')) {
+                e.preventDefault();
+                alert("This fee has already been fully settled for this student in this academic session. Please select a different fee title or switch to Multi-Item Invoice Builder.");
+                return;
+            }
             if (titleSelect && !titleSelect.value) {
                 e.preventDefault();
                 alert("Please select a fee title.");

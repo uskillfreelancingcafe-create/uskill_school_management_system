@@ -193,15 +193,35 @@ def invoice_create(request):
             if items_json:
                 try:
                     items_data = json.loads(items_json)
+                    usage = get_student_category_breakdown(inv.student, inv.session, exclude_invoice_id=inv.id)
+                    created_items = []
                     for item in items_data:
                         cat_id = item.get('category_id')
                         category = FeeCategory.objects.filter(id=cat_id).first() if cat_id else None
                         desc = (item.get('description') or (category.name if category else 'Fee Item')).strip()
                         unit_p = Decimal(str(item.get('unit_price', 0)))
-                        qty = Decimal(str(item.get('quantity', 1)))
+                        orig_qty = Decimal(str(item.get('quantity', 1)))
+                        qty = orig_qty
                         disc = Decimal(str(item.get('discount_amount', 0)))
-                        tot = Decimal(str(item.get('total_amount', (unit_p * qty) - disc)))
-                        FeeInvoiceItem.objects.create(
+
+                        # Check if this category is already fully settled or if quantity exceeds remaining
+                        if category:
+                            u = usage.get(category.id)
+                            if u:
+                                annual_max = 12 if (category.is_tuition or category.frequency == 'MONTHLY') else (2 if category.frequency == 'PER_TERM' else 1)
+                                paid_qty = float(u['paid_qty'])
+                                is_fully_paid = (paid_qty >= annual_max) or (category.frequency == 'ANNUAL' and paid_qty >= 1)
+                                if is_fully_paid or qty <= 0:
+                                    # Skip already settled or zero quantity items
+                                    continue
+                                remaining_qty = max(0, annual_max - int(round(paid_qty)))
+                                if remaining_qty > 0 and qty > remaining_qty:
+                                    qty = Decimal(str(remaining_qty))
+                                    if orig_qty > 0 and disc > 0:
+                                        disc = round((disc * qty) / orig_qty, 2)
+
+                        tot = Decimal(str((unit_p * qty) - disc))
+                        created_item = FeeInvoiceItem.objects.create(
                             invoice=inv,
                             category=category,
                             description=desc,
@@ -210,6 +230,13 @@ def invoice_create(request):
                             discount_amount=disc,
                             total_amount=tot
                         )
+                        created_items.append(created_item)
+
+                    if created_items:
+                        items_sum = sum(it.total_amount for it in created_items)
+                        if inv.total_amount != items_sum:
+                            inv.total_amount = items_sum
+                            inv.save()
                 except Exception as e:
                     pass
 
