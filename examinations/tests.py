@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal
 from django.test import TestCase, Client
@@ -1047,6 +1048,8 @@ class ExaminationViewsTests(TestCase):
         self.assertEqual(res['Content-Type'], 'application/pdf')
         self.assertTrue(res.content.startswith(b'%PDF-'))
         self.assertGreater(len(res.content), 2000)
+        pdf_pages = len(re.findall(rb'/Type\s*/Page\b', res.content))
+        self.assertEqual(pdf_pages, 1, "Report card PDF must fit strictly on 1 vertical page.")
 
     def test_tabulation_sheet_detailed_components_and_ranking(self):
         """
@@ -1174,6 +1177,65 @@ class ExaminationViewsTests(TestCase):
         self.assertFalse(res.context['all_passed'])
         self.assertEqual(res.context['overall_grade'], 'F')
         self.assertContains(res, "FAILED")
+
+    def test_report_card_single_page_vertical_layout(self):
+        """
+        Verify that both HTML print stylesheet and PDF generator format the marksheet
+        in vertical portrait A4 and compact it to strictly fit onto 1 single page.
+        """
+        # 1. Verify HTML print stylesheet contains vertical A4 portrait directives
+        html_url = reverse('report_card', args=[self.student.id, self.exam.id])
+        html_res = self.client.get(html_url)
+        self.assertEqual(html_res.status_code, 200)
+        self.assertContains(html_res, "size: A4 portrait;")
+        self.assertContains(html_res, "marksheet-card")
+        self.assertContains(html_res, "marksheet-table")
+        self.assertContains(html_res, "summary-card")
+        self.assertContains(html_res, "signature-row")
+
+        # 2. Verify PDF generation with a heavy curriculum load (14 subjects)
+        multi_student = Student.objects.create(
+            admission_number="ADM-PAGETEST", first_name="Tariq", last_name="Rahman",
+            gender="M", date_of_birth=date(2009, 5, 10),
+            parent_name="Parent Rahman", parent_phone="01700000000"
+        )
+        StudentEnrollment.objects.create(
+            student=multi_student, session=self.session,
+            class_level=self.class_level, section=self.section, roll_number=50
+        )
+        # Create 14 subjects with marks
+        for i in range(14):
+            subj, _ = Subject.objects.get_or_create(
+                code=f"SUBJ_P{i+1}",
+                defaults={
+                    "name": f"Secondary Subject {i+1}",
+                    "full_marks": Decimal("100.00"),
+                    "pass_marks": Decimal("33.00"),
+                    "has_cq": True, "cq_full_marks": Decimal("70.00"), "cq_pass_marks": Decimal("23.00"),
+                    "has_mcq": True, "mcq_full_marks": Decimal("30.00"), "mcq_pass_marks": Decimal("10.00"),
+                }
+            )
+            es, _ = ExamSubject.objects.get_or_create(
+                exam=self.exam, class_level=self.class_level, subject=subj,
+                defaults={
+                    "full_marks": Decimal("100.00"), "pass_marks": Decimal("33.00"),
+                    "has_cq": True, "cq_full_marks": Decimal("70.00"), "cq_pass_marks": Decimal("23.00"),
+                    "has_mcq": True, "mcq_full_marks": Decimal("30.00"), "mcq_pass_marks": Decimal("10.00"),
+                }
+            )
+            StudentMark.objects.create(
+                exam_subject=es, student=multi_student,
+                cq_marks=Decimal("55.00"), mcq_marks=Decimal("25.00")
+            )
+
+        pdf_url = reverse('report_card_pdf', args=[multi_student.id, self.exam.id])
+        pdf_res = self.client.get(pdf_url)
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        
+        pdf_pages = len(re.findall(rb'/Type\s*/Page\b', pdf_res.content))
+        self.assertEqual(pdf_pages, 1, f"Report card PDF for 14 subjects must generate exactly 1 page, got {pdf_pages}")
+
 
 
 

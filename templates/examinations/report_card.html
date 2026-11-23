@@ -4,23 +4,158 @@
 
 {% block content %}
 <style>
+    @page {
+        size: A4 portrait;
+        margin: 6mm 8mm 6mm 8mm;
+    }
     @media print {
-        nav, .navbar, .sidebar, .btn, .no-print, footer {
+        /* Hide all navigation, sidebars, buttons, chrome */
+        nav, .navbar, .sidebar, .btn, .no-print, footer, #sidebar, .sidebar-wrapper, header {
             display: none !important;
         }
-        body {
+        body, html {
             background-color: #fff !important;
             padding: 0 !important;
             margin: 0 !important;
+            font-size: 8.5pt !important;
+            line-height: 1.15 !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
-        .container, .container-fluid {
+        .container, .container-fluid, .content-wrapper, main {
             width: 100% !important;
             max-width: 100% !important;
             padding: 0 !important;
+            margin: 0 !important;
         }
-        .card {
-            border: 1px solid #ddd !important;
+        .card, .marksheet-card {
+            border: none !important;
             box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+        }
+        .marksheet-header {
+            padding-bottom: 3px !important;
+            margin-bottom: 5px !important;
+        }
+        .marksheet-header h2 {
+            font-size: 13.5pt !important;
+            margin-bottom: 1px !important;
+        }
+        .marksheet-header .school-motto {
+            font-size: 7.5pt !important;
+            margin-bottom: 1px !important;
+        }
+        .marksheet-header h5 {
+            font-size: 10pt !important;
+            margin-bottom: 1px !important;
+        }
+        .marksheet-header p {
+            font-size: 7.5pt !important;
+            margin-bottom: 0 !important;
+        }
+        .student-details-grid {
+            padding: 3px 6px !important;
+            margin-bottom: 5px !important;
+            background-color: #f8fafc !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 4px !important;
+        }
+        .student-details-grid .detail-label {
+            font-size: 6.5pt !important;
+            margin-bottom: 0 !important;
+            line-height: 1 !important;
+        }
+        .student-details-grid .detail-val {
+            font-size: 8pt !important;
+            line-height: 1.1 !important;
+        }
+        .marksheet-table-wrap {
+            margin-bottom: 5px !important;
+        }
+        .marksheet-table {
+            border: 1px solid #cbd5e1 !important;
+            margin-bottom: 0 !important;
+        }
+        .marksheet-table th, .marksheet-table td {
+            padding: 1.8px 3px !important;
+            font-size: 7.2pt !important;
+            line-height: 1.1 !important;
+            border-color: #cbd5e1 !important;
+        }
+        .marksheet-table thead th {
+            font-size: 7.2pt !important;
+            background-color: #f1f5f9 !important;
+            font-weight: 700 !important;
+        }
+        .marksheet-table tfoot td {
+            font-size: 7.5pt !important;
+            background-color: #f1f5f9 !important;
+            font-weight: 700 !important;
+        }
+        .badge {
+            font-size: 6.5pt !important;
+            padding: 1px 3px !important;
+            border: 1px solid rgba(0,0,0,0.1) !important;
+        }
+        .summary-row {
+            margin-bottom: 5px !important;
+            --bs-gutter-x: 0.5rem !important;
+            --bs-gutter-y: 0.5rem !important;
+        }
+        .summary-card {
+            padding: 2.5px 4px !important;
+            border: 1px solid #cbd5e1 !important;
+            box-shadow: none !important;
+            background-color: #f8fafc !important;
+            border-radius: 4px !important;
+        }
+        .summary-card .summary-title {
+            font-size: 6pt !important;
+            margin-bottom: 0 !important;
+            line-height: 1 !important;
+        }
+        .summary-card .summary-value {
+            font-size: 9.5pt !important;
+            margin-top: 1px !important;
+            margin-bottom: 0 !important;
+            line-height: 1.1 !important;
+        }
+        .summary-card .summary-sub {
+            font-size: 6pt !important;
+            margin-top: 0 !important;
+            line-height: 1 !important;
+        }
+        .grading-legend-row {
+            margin-bottom: 6px !important;
+        }
+        .grading-legend-box {
+            padding: 2.5px 5px !important;
+            background-color: #f8fafc !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 4px !important;
+        }
+        .grading-legend-box h6 {
+            font-size: 7pt !important;
+            margin-bottom: 1.5px !important;
+            font-weight: bold !important;
+        }
+        .grading-legend-box .badge {
+            font-size: 6pt !important;
+            padding: 1px 3px !important;
+        }
+        .signature-row {
+            margin-top: 12px !important;
+            padding-top: 0 !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+        }
+        .signature-line {
+            padding-top: 1px !important;
+            font-size: 7pt !important;
         }
     }
 </style>
@@ -43,12 +178,12 @@
     </div>
 </div>
 
-<div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white">
+<div class="card marksheet-card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white">
     <!-- Header -->
-    <div class="text-center border-bottom pb-4 mb-4">
+    <div class="marksheet-header text-center border-bottom pb-3 pb-md-4 mb-3 mb-md-4">
         <h2 class="fw-bold text-dark mb-1">{{ school.school_name }}</h2>
         {% if school.school_motto %}
-        <p class="text-muted fst-italic small mb-1">{{ school.school_motto }}</p>
+        <p class="school-motto text-muted fst-italic small mb-1">{{ school.school_motto }}</p>
         {% endif %}
         <h5 class="text-primary fw-semibold mb-1">{{ exam.name }}</h5>
         <p class="text-muted small m-0">
@@ -58,18 +193,18 @@
     </div>
 
     <!-- Student Details Grid -->
-    <div class="row g-3 p-3 bg-light rounded-3 mb-4">
+    <div class="row g-2 g-md-3 p-3 bg-light rounded-3 mb-3 mb-md-4 student-details-grid">
         <div class="col-sm-6 col-md-3">
-            <small class="text-muted d-block">Student Name</small>
-            <strong class="text-dark fs-6">{{ student.full_name }}</strong>
+            <small class="text-muted d-block detail-label">Student Name</small>
+            <strong class="text-dark fs-6 detail-val">{{ student.full_name }}</strong>
         </div>
         <div class="col-sm-6 col-md-3">
-            <small class="text-muted d-block">Admission Number</small>
-            <span class="badge bg-white text-dark border fw-bold">{{ student.admission_number }}</span>
+            <small class="text-muted d-block detail-label">Admission Number</small>
+            <span class="badge bg-white text-dark border fw-bold detail-val">{{ student.admission_number }}</span>
         </div>
         <div class="col-sm-6 col-md-3">
-            <small class="text-muted d-block">Class & Section</small>
-            <strong class="text-dark">
+            <small class="text-muted d-block detail-label">Class & Section</small>
+            <strong class="text-dark detail-val">
                 {% if enrollment %}
                 {{ enrollment.class_level.name }} - {{ enrollment.section.name }}
                 {% if enrollment.group %}
@@ -81,8 +216,8 @@
             </strong>
         </div>
         <div class="col-sm-6 col-md-3">
-            <small class="text-muted d-block">Roll Number</small>
-            <strong class="text-primary fs-6">
+            <small class="text-muted d-block detail-label">Roll Number</small>
+            <strong class="text-primary fs-6 detail-val">
                 {% if enrollment %}
                 #{{ enrollment.roll_number }}
                 {% else %}
@@ -93,8 +228,8 @@
     </div>
 
     <!-- Marks Table with CQ, MCQ, Practical, Total, Grading & Total Grade -->
-    <div class="table-responsive mb-4">
-        <table class="table table-bordered table-hover align-middle">
+    <div class="table-responsive marksheet-table-wrap mb-3 mb-md-4">
+        <table class="table table-bordered table-hover align-middle marksheet-table">
             <thead class="table-light text-center">
                 <tr>
                     <th rowspan="2" class="align-middle" style="width: 4%;">#</th>
@@ -255,39 +390,39 @@
     </div>
 
     <!-- Summary & Result Cards -->
-    <div class="row g-3 mb-4">
+    <div class="row g-2 g-md-3 mb-3 mb-md-4 summary-row">
         <div class="col-sm-6 col-md-3">
-            <div class="card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
-                <small class="text-muted text-uppercase fw-bold">Total Score</small>
-                <h4 class="fw-bold text-dark m-0 mt-1">{{ total_obtained|floatformat:1 }} <small class="text-muted fs-6">/ {{ total_full|floatformat:0 }}</small></h4>
-                <small class="text-muted mt-1">{{ overall_percentage }}%</small>
+            <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold summary-title">Total Score</small>
+                <h4 class="fw-bold text-dark m-0 mt-1 summary-value">{{ total_obtained|floatformat:1 }} <small class="text-muted fs-6">/ {{ total_full|floatformat:0 }}</small></h4>
+                <small class="text-muted mt-1 summary-sub">{{ overall_percentage }}%</small>
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
-            <div class="card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
-                <small class="text-muted text-uppercase fw-bold">Grade Point Average (GPA)</small>
-                <h4 class="fw-bold text-primary m-0 mt-1">{{ gpa|floatformat:2 }} <small class="text-muted fs-6">/ 5.00</small></h4>
-                <small class="text-muted mt-1">Curriculum Subjects</small>
+            <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold summary-title">Grade Point Average (GPA)</small>
+                <h4 class="fw-bold text-primary m-0 mt-1 summary-value">{{ gpa|floatformat:2 }} <small class="text-muted fs-6">/ 5.00</small></h4>
+                <small class="text-muted mt-1 summary-sub">Curriculum Subjects</small>
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
-            <div class="card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
-                <small class="text-muted text-uppercase fw-bold">Total Grade</small>
-                <h4 class="fw-bold text-success m-0 mt-1">
+            <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold summary-title">Total Grade</small>
+                <h4 class="fw-bold text-success m-0 mt-1 summary-value">
                     <span class="badge {% if all_passed %}bg-success{% else %}bg-danger{% endif %} fs-5 px-3">
                         {{ overall_grade }}
                     </span>
                 </h4>
-                <small class="text-muted mt-1">{{ overall_remark|default:"-" }}</small>
+                <small class="text-muted mt-1 summary-sub">{{ overall_remark|default:"-" }}</small>
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
-            <div class="card border-0 shadow-sm rounded-3 {% if all_passed %}bg-success-subtle border border-success-subtle{% else %}bg-danger-subtle border border-danger-subtle{% endif %} p-3 text-center">
-                <small class="text-uppercase fw-bold text-muted">Final Result Status</small>
-                <h4 class="fw-bold m-0 mt-1 {% if all_passed %}text-success{% else %}text-danger{% endif %}">
+            <div class="card summary-card border-0 shadow-sm rounded-3 {% if all_passed %}bg-success-subtle border border-success-subtle{% else %}bg-danger-subtle border border-danger-subtle{% endif %} p-3 text-center">
+                <small class="text-uppercase fw-bold text-muted summary-title">Final Result Status</small>
+                <h4 class="fw-bold m-0 mt-1 {% if all_passed %}text-success{% else %}text-danger{% endif %} summary-value">
                     {% if all_passed %}PASSED{% else %}FAILED{% endif %}
                 </h4>
-                <small class="text-muted mt-1">
+                <small class="text-muted mt-1 summary-sub">
                     {% if section_rank %}
                     Rank in Section: <strong>#{{ section_rank }}</strong> (of {{ total_section_students }})
                     {% elif all_passed %}
@@ -301,11 +436,11 @@
     </div>
 
     <!-- Grading Scale Reference -->
-    <div class="row g-4 align-items-center mb-5">
+    <div class="row g-2 g-md-4 align-items-center mb-4 mb-md-5 grading-legend-row">
         <div class="col-12">
-            <div class="p-3 border rounded-3 bg-light">
-                <h6 class="fw-bold mb-2 text-dark"><i class="bi bi-award me-1"></i>Grading System Reference (NCTB Standards)</h6>
-                <div class="d-flex flex-wrap gap-2">
+            <div class="p-2 p-md-3 border rounded-3 bg-light grading-legend-box">
+                <h6 class="fw-bold mb-1 mb-md-2 text-dark"><i class="bi bi-award me-1"></i>Grading System Reference (NCTB Standards)</h6>
+                <div class="d-flex flex-wrap gap-1 gap-md-2">
                     {% for g in grade_scales %}
                     <span class="badge bg-white text-dark border px-2 py-1">
                         <strong>{{ g.grade_name }}</strong>: {{ g.min_score|floatformat:0 }}-{{ g.max_score|floatformat:0 }}% &bull; GP: {{ g.grade_point }} ({{ g.remark }})
@@ -317,19 +452,19 @@
     </div>
 
     <!-- Signature Line -->
-    <div class="row pt-5 mt-4 text-center">
+    <div class="row pt-4 pt-md-5 mt-3 mt-md-4 text-center signature-row">
         <div class="col-4">
-            <div class="border-top pt-2 mx-3">
+            <div class="border-top pt-2 mx-2 mx-md-3 signature-line">
                 <small class="text-muted fw-semibold">Class Teacher</small>
             </div>
         </div>
         <div class="col-4">
-            <div class="border-top pt-2 mx-3">
+            <div class="border-top pt-2 mx-2 mx-md-3 signature-line">
                 <small class="text-muted fw-semibold">Head of Examinations</small>
             </div>
         </div>
         <div class="col-4">
-            <div class="border-top pt-2 mx-3">
+            <div class="border-top pt-2 mx-2 mx-md-3 signature-line">
                 <small class="text-muted fw-semibold">Principal / Headmaster</small>
             </div>
         </div>

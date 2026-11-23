@@ -113,21 +113,39 @@ def generate_report_card_pdf(student, exam, school=None):
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        rightMargin=36,
-        leftMargin=36,
-        topMargin=36,
-        bottomMargin=36
+        rightMargin=24,
+        leftMargin=24,
+        topMargin=18,
+        bottomMargin=18
     )
 
     styles = getSampleStyleSheet()
+
+    # Dynamic scaling based on subject count to guarantee single-page vertical fit
+    num_marks = len(marks)
+    if num_marks <= 10:
+        cell_font_size = 8.0
+        cell_leading = 9.8
+        pad_table = 3.0
+        spacer_gap = 6
+    elif num_marks <= 14:
+        cell_font_size = 7.5
+        cell_leading = 9.0
+        pad_table = 2.2
+        spacer_gap = 5
+    else:
+        cell_font_size = 7.0
+        cell_leading = 8.2
+        pad_table = 1.6
+        spacer_gap = 4
 
     # Custom typography styles
     style_school_name = ParagraphStyle(
         'SchoolName',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=18,
-        leading=22,
+        fontSize=15,
+        leading=18,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#0F172A')
     )
@@ -135,8 +153,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'SchoolMotto',
         parent=styles['Normal'],
         fontName='Helvetica-Oblique',
-        fontSize=9,
-        leading=12,
+        fontSize=8,
+        leading=10,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#475569')
     )
@@ -144,8 +162,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'SchoolContact',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8,
-        leading=11,
+        fontSize=7.5,
+        leading=9.5,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#64748B')
     )
@@ -153,8 +171,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'DocTitle',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=13,
-        leading=16,
+        fontSize=11,
+        leading=13,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#1E40AF')
     )
@@ -162,8 +180,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'ExamSubtitle',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=10,
-        leading=13,
+        fontSize=8.5,
+        leading=10.5,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#334155')
     )
@@ -172,8 +190,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'CellHeader',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8.5,
-        leading=11,
+        fontSize=cell_font_size,
+        leading=cell_leading,
         alignment=TA_CENTER,
         textColor=colors.white
     )
@@ -181,8 +199,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'CellBody',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8,
-        leading=10,
+        fontSize=cell_font_size,
+        leading=cell_leading,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#1E293B')
     )
@@ -190,8 +208,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'CellBodyLeft',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8,
-        leading=10,
+        fontSize=cell_font_size,
+        leading=cell_leading,
         alignment=TA_LEFT,
         textColor=colors.HexColor('#1E293B')
     )
@@ -199,40 +217,39 @@ def generate_report_card_pdf(student, exam, school=None):
         'MetaLabel',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8.5,
-        leading=11,
+        fontSize=8,
+        leading=9.5,
         textColor=colors.HexColor('#475569')
     )
     style_meta_value = ParagraphStyle(
         'MetaVal',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8.5,
-        leading=11,
+        fontSize=8,
+        leading=9.5,
         textColor=colors.HexColor('#0F172A')
     )
 
     story = []
 
     # 1. School Logo & Header
-    header_data = []
     logo_flowable = None
     if school.logo and hasattr(school.logo, 'path') and os.path.exists(school.logo.path):
         try:
-            logo_flowable = Image(school.logo.path, width=1.1*inch, height=1.1*inch)
+            logo_flowable = Image(school.logo.path, width=0.85*inch, height=0.85*inch)
         except Exception:
             logo_flowable = None
 
     header_text_cells = [
         Paragraph(school.school_name, style_school_name),
-        Spacer(1, 2),
+        Spacer(1, 1),
         Paragraph(school.school_motto or "School Management System", style_school_motto),
-        Spacer(1, 2),
+        Spacer(1, 1),
         Paragraph(f"{school.address or ''} &bull; Tel: {school.phone or ''} &bull; Email: {school.email or ''}", style_school_contact),
     ]
 
     if logo_flowable:
-        hdr_table = Table([[logo_flowable, header_text_cells]], colWidths=[1.3*inch, 6.0*inch])
+        hdr_table = Table([[logo_flowable, header_text_cells]], colWidths=[1.0*inch, 6.5*inch])
         hdr_table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
             ('ALIGN', (0,0), (0,0), 'CENTER'),
@@ -242,14 +259,14 @@ def generate_report_card_pdf(student, exam, school=None):
         for p in header_text_cells:
             story.append(p)
 
-    story.append(Spacer(1, 8))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor('#2563EB'), spaceAfter=8, spaceBefore=0))
+    story.append(Spacer(1, spacer_gap))
+    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#2563EB'), spaceAfter=spacer_gap, spaceBefore=0))
 
     # 2. Document Title
     story.append(Paragraph("OFFICIAL STUDENT ACADEMIC MARKSHEET", style_doc_title))
     term_str = f" &bull; {exam.term.name}" if exam.term else ""
     story.append(Paragraph(f"{exam.name} &bull; Session: {exam.session.name}{term_str}", style_exam_subtitle))
-    story.append(Spacer(1, 10))
+    story.append(Spacer(1, spacer_gap))
 
     # 3. Student Information Box (2-column table with background)
     class_str = enrollment.class_level.name if enrollment else "N/A"
@@ -272,23 +289,23 @@ def generate_report_card_pdf(student, exam, school=None):
         ],
         [
             Paragraph("Parent / Guardian:", style_meta_label),
-            Paragraph(student.parent_name, style_meta_value),
+            Paragraph(student.parent_name or "N/A", style_meta_value),
             Paragraph("Contact Phone:", style_meta_label),
-            Paragraph(student.parent_phone, style_meta_value),
+            Paragraph(student.parent_phone or "N/A", style_meta_value),
         ],
     ]
-    meta_table = Table(meta_table_data, colWidths=[1.5*inch, 2.3*inch, 1.4*inch, 2.1*inch])
+    meta_table = Table(meta_table_data, colWidths=[1.35*inch, 2.40*inch, 1.35*inch, 2.40*inch])
     meta_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F8FAFC')),
         ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#CBD5E1')),
         ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
-        ('TOPPADDING', (0, 0), (-1, -1), 4),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-        ('LEFTPADDING', (0, 0), (-1, -1), 6),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), 2.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 5),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 5),
     ]))
     story.append(meta_table)
-    story.append(Spacer(1, 12))
+    story.append(Spacer(1, spacer_gap))
 
     # 4. Subject Marks Table with CQ, MCQ, Practical, Total, Grading & Total Grade
     marks_table_data = [
@@ -309,7 +326,7 @@ def generate_report_card_pdf(student, exam, school=None):
         comb = m.get_combined_context()
         subj_display = m.exam_subject.subject.name
         if comb and not comb.get('standalone_fallback'):
-            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6.5' color='#4338CA'>Combined: {comb['combined_score']:g}/150 (Pass &ge; 49.5)</font>"
+            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/150</font>"
 
         if m.is_absent:
             cq_str = "-"
@@ -353,7 +370,7 @@ def generate_report_card_pdf(student, exam, school=None):
         Paragraph(result_badge, style_cell_body),
     ])
 
-    col_widths = [2.2*inch, 0.60*inch, 0.60*inch, 0.60*inch, 0.60*inch, 0.70*inch, 0.60*inch, 0.60*inch, 0.70*inch]
+    col_widths = [2.25*inch, 0.55*inch, 0.60*inch, 0.60*inch, 0.60*inch, 0.75*inch, 0.65*inch, 0.65*inch, 0.85*inch]
     marks_table = Table(marks_table_data, colWidths=col_widths, repeatRows=1)
     
     tstyle = [
@@ -361,8 +378,8 @@ def generate_report_card_pdf(student, exam, school=None):
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 4),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('TOPPADDING', (0, 0), (-1, -1), pad_table),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), pad_table),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
         ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#E2E8F0')),
     ]
@@ -372,7 +389,7 @@ def generate_report_card_pdf(student, exam, school=None):
             tstyle.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#F8FAFC')))
     marks_table.setStyle(TableStyle(tstyle))
     story.append(marks_table)
-    story.append(Spacer(1, 10))
+    story.append(Spacer(1, spacer_gap))
 
     # 5. Performance Summary Card (Totals, Percentage, GPA, Total Grade, Result)
     result_text = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
@@ -387,17 +404,17 @@ def generate_report_card_pdf(student, exam, school=None):
             Paragraph(f"<b>Result:</b> {result_text} {rank_html}", style_meta_value),
         ]
     ]
-    summary_table = Table(summary_data, colWidths=[1.6*inch, 1.3*inch, 1.3*inch, 1.7*inch, 1.3*inch])
+    summary_table = Table(summary_data, colWidths=[1.70*inch, 1.25*inch, 1.25*inch, 1.75*inch, 1.55*inch])
     summary_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#EEF2FF')),
-        ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#6366F1')),
+        ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#6366F1')),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 6),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), 3.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3.5),
     ]))
     story.append(summary_table)
-    story.append(Spacer(1, 12))
+    story.append(Spacer(1, spacer_gap))
 
     # 6. Compact Grading Scale Legend
     grade_scales = GradeScale.objects.all().order_by('-min_score')
@@ -408,19 +425,19 @@ def generate_report_card_pdf(student, exam, school=None):
         
         # Calculate dynamic column width
         num_scales = len(grade_scales)
-        remaining_width = 6.2 * inch
+        remaining_width = 6.4 * inch
         scale_col_width = remaining_width / max(num_scales, 1)
         scale_table = Table([legend_row], colWidths=[1.1*inch] + [scale_col_width]*num_scales)
         scale_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F1F5F9')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
-            ('TOPPADDING', (0, 0), (-1, -1), 3),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         story.append(scale_table)
 
-    story.append(Spacer(1, 24))
+    story.append(Spacer(1, int(spacer_gap * 2)))
 
     # 7. Signature Block (Teacher, Principal, Stamp)
     sig_data = [
@@ -430,11 +447,11 @@ def generate_report_card_pdf(student, exam, school=None):
             Paragraph("____________________________<br/><b>Date & Official Seal</b>", style_cell_body),
         ]
     ]
-    sig_table = Table(sig_data, colWidths=[2.4*inch, 2.5*inch, 2.4*inch])
+    sig_table = Table(sig_data, colWidths=[2.50*inch, 2.50*inch, 2.50*inch])
     sig_table.setStyle(TableStyle([
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'BOTTOM'),
-        ('TOPPADDING', (0, 0), (-1, -1), 8),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
     ]))
     story.append(KeepTogether(sig_table))
 
