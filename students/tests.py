@@ -679,6 +679,12 @@ class StudentViewsTests(TestCase):
         self.assertContains(res, self.student.admission_number)
         expected_dob_val = f'value="{self.student.date_of_birth.strftime("%Y-%m-%d")}"'
         self.assertIn(expected_dob_val, res.content.decode())
+        # Religion select list verification
+        self.assertContains(res, '<select name="religion"')
+        self.assertContains(res, '<option value="Islam"')
+        self.assertContains(res, '<option value="Hinduism"')
+        self.assertContains(res, '<option value="Christianity"')
+        self.assertContains(res, '<option value="Buddhism"')
 
     def test_bulk_student_admission_without_date_of_birth(self):
         self.client.force_login(self.admin)

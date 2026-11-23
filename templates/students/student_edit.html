@@ -363,7 +363,12 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold text-dark">Religion</label>
-                            <input type="text" name="religion" class="form-control" value="{{ form.religion.value|default:student.religion|default:'' }}" placeholder="e.g. Islam, Hinduism">
+                            <select name="religion" class="form-select">
+                                <option value="">Select Religion</option>
+                                {% for r in student.RELIGION_CHOICES %}
+                                <option value="{{ r.0 }}" {% if form.religion.value == r.0 or form.religion.value is None and student.religion == r.0 %}selected{% endif %}>{{ r.1 }}</option>
+                                {% endfor %}
+                            </select>
                             {% if form.religion.errors %}<div class="text-danger small mt-1">{{ form.religion.errors.0 }}</div>{% endif %}
                         </div>
                         <div class="col-md-4">

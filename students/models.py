@@ -25,6 +25,14 @@ class Student(models.Model):
         ('SPECIAL_WAIVER', 'Special Waiver'),
     ]
 
+    RELIGION_CHOICES = [
+        ('Islam', 'Islam'),
+        ('Hinduism', 'Hinduism'),
+        ('Christianity', 'Christianity'),
+        ('Buddhism', 'Buddhism'),
+        ('Other', 'Other'),
+    ]
+
     # Optional login account for the student
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -39,7 +47,7 @@ class Student(models.Model):
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
     date_of_birth = models.DateField(blank=True, null=True)
     blood_group = models.CharField(max_length=5, choices=BLOOD_GROUPS, blank=True, null=True)
-    religion = models.CharField(max_length=50, blank=True, null=True)
+    religion = models.CharField(max_length=50, choices=RELIGION_CHOICES, blank=True, null=True)
     privilege = models.CharField(max_length=30, choices=PRIVILEGE_CHOICES, default='REGULAR', blank=True, verbose_name="Privilege")
     photo = models.ImageField(upload_to='students/', blank=True, null=True)
     date_of_admission = models.DateField(auto_now_add=True)
