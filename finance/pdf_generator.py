@@ -552,51 +552,46 @@ def generate_3part_challan_pdf(invoice, school=None):
         elements.append(t_stu)
         elements.append(Spacer(1, 3))
 
-        # 5. Fee Line Items Table
+        # 5. Fee Line Items Table (2 Clean Columns for spacious layout)
         it_rows = [[
             Paragraph("Particulars", s_th),
-            Paragraph("Rate", s_th),
-            Paragraph("Disc", s_th),
-            Paragraph("Net (Tk.)", s_th),
+            Paragraph("Amount (Tk.)", s_th),
         ]]
 
         if invoice.items.exists():
             for it in invoice.items.all():
-                disc = f"-{it.discount_amount:g}" if it.discount_amount > 0 else "-"
+                if it.discount_amount > 0:
+                    desc_text = f"<b>{it.description}</b><br/><font size='5' color='#16A34A'>Rate: {it.unit_price:g} &bull; Waiver: -{it.discount_amount:g}</font>"
+                else:
+                    desc_text = f"<b>{it.description}</b>"
                 it_rows.append([
-                    Paragraph(it.description[:22], s_td_l),
-                    Paragraph(f"{it.unit_price:g}", s_td_c),
-                    Paragraph(disc, s_td_c),
-                    Paragraph(f"<b>{it.total_amount:g}</b>", s_td_r),
+                    Paragraph(desc_text, s_td_l),
+                    Paragraph(f"<b>{it.total_amount:,.2f}</b>", s_td_r),
                 ])
         else:
             it_rows.append([
-                Paragraph(invoice.title[:22], s_td_l),
-                Paragraph(f"{invoice.total_amount:g}", s_td_c),
-                Paragraph("-", s_td_c),
-                Paragraph(f"<b>{invoice.total_amount:g}</b>", s_td_r),
+                Paragraph(f"<b>{invoice.title}</b>", s_td_l),
+                Paragraph(f"<b>{invoice.total_amount:,.2f}</b>", s_td_r),
             ])
 
         # Totals
-        it_rows.append([Paragraph("<b>Total Billed:</b>", s_td_r), "", "", Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", s_td_r)])
-        it_rows.append([Paragraph("<b>Amount Paid:</b>", s_td_r), "", "", Paragraph(f"Tk. {invoice.total_paid:,.2f}", s_td_r)])
-        it_rows.append([Paragraph("<b>Net Payable Due:</b>", s_td_r), "", "", Paragraph(f"<font color='#B91C1C'><b>Tk. {invoice.balance_due:,.2f}</b></font>", s_td_r)])
+        it_rows.append([Paragraph("<b>Total Billed:</b>", s_td_r), Paragraph(f"<b>Tk. {invoice.total_amount:,.2f}</b>", s_td_r)])
+        if invoice.total_paid > 0:
+            it_rows.append([Paragraph("<b>Paid to Date:</b>", s_td_r), Paragraph(f"Tk. {invoice.total_paid:,.2f}", s_td_r)])
+        it_rows.append([Paragraph("<b>Net Payable Due:</b>", s_td_r), Paragraph(f"<font color='#B91C1C'><b>Tk. {invoice.balance_due:,.2f}</b></font>", s_td_r)])
 
-        footer_idx = len(it_rows) - 3
-        t_items = Table(it_rows, colWidths=[130, 38, 38, 44])
+        footer_idx = len(it_rows) - (3 if invoice.total_paid > 0 else 2)
+        t_items = Table(it_rows, colWidths=[175, 75])
         t_items.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#1E293B')),
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0F172A')),
             ('TOPPADDING', (0,0), (-1,-1), 1.5),
             ('BOTTOMPADDING', (0,0), (-1,-1), 1.5),
             ('LEFTPADDING', (0,0), (-1,-1), 2),
             ('RIGHTPADDING', (0,0), (-1,-1), 2),
             ('GRID', (0,0), (-1, footer_idx - 1), 0.5, colors.HexColor('#E2E8F0')),
-            ('SPAN', (0, footer_idx), (2, footer_idx)),
-            ('SPAN', (0, footer_idx+1), (2, footer_idx+1)),
-            ('SPAN', (0, footer_idx+2), (2, footer_idx+2)),
             ('BACKGROUND', (0, footer_idx), (-1, -1), colors.HexColor('#F8FAFC')),
             ('LINEABOVE', (0, footer_idx), (-1, footer_idx), 0.75, colors.HexColor('#CBD5E1')),
-            ('LINEBELOW', (0, -1), (-1, -1), 1, colors.HexColor('#CBD5E1')),
+            ('LINEBELOW', (0, -1), (-1, -1), 1, colors.HexColor('#0F172A')),
         ]))
         elements.append(t_items)
         elements.append(Spacer(1, 2))

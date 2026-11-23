@@ -224,6 +224,38 @@ class FinanceViewsTests(TestCase):
         self.assertTrue(res.content.startswith(b'%PDF-'))
         self.assertGreater(len(res.content), 1000)
 
+    def test_invoice_detail_renders_redesigned_challan(self):
+        url = reverse('invoice_detail', args=[self.invoice.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "FEE DEPOSIT CHALLAN")
+        self.assertContains(res, "1. Bank Copy")
+        self.assertContains(res, "2. Student Copy")
+        self.assertContains(res, "3. School Copy")
+        self.assertContains(res, reverse('invoice_delete', args=[self.invoice.id]))
+
+    def test_invoice_delete_view_get_and_post(self):
+        # Non-admin student cannot delete
+        student_user = User.objects.create_user(username='stu_user_del', password='password', role=User.Role.STUDENT)
+        self.client.force_login(student_user)
+        del_url = reverse('invoice_delete', args=[self.invoice.id])
+        res_stu = self.client.get(del_url, follow=True)
+        self.assertContains(res_stu, "Permission denied")
+        self.assertTrue(FeeInvoice.objects.filter(id=self.invoice.id).exists())
+
+        # Admin GET confirmation
+        self.client.force_login(self.admin)
+        res_get = self.client.get(del_url)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, "Confirm Invoice Deletion")
+        self.assertContains(res_get, self.invoice.invoice_number)
+
+        # Admin POST delete
+        res_post = self.client.post(del_url, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, "has been deleted")
+        self.assertFalse(FeeInvoice.objects.filter(id=self.invoice.id).exists())
+
 
 class AnnualFeeCalculationTests(TestCase):
     def setUp(self):

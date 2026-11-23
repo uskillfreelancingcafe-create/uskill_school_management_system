@@ -128,6 +128,28 @@ def invoice_detail(request, invoice_id):
 
 
 @login_required
+def invoice_delete(request, invoice_id):
+    """
+    Deletes a fee invoice. Restricted to school administrators.
+    Cascades to related invoice items and payment receipts.
+    """
+    if not (request.user.is_superuser or getattr(request.user, 'role', '') == 'ADMIN' or getattr(request.user, 'is_school_admin', False)):
+        messages.error(request, "Permission denied: Only administrators can delete invoices.")
+        return redirect('invoice_list')
+
+    invoice = get_object_or_404(FeeInvoice, id=invoice_id)
+
+    if request.method == 'POST':
+        inv_number = invoice.invoice_number
+        student_name = invoice.student.full_name
+        invoice.delete()
+        messages.success(request, f"Invoice '{inv_number}' for {student_name} has been deleted.")
+        return redirect('invoice_list')
+
+    return render(request, 'finance/invoice_confirm_delete.html', {'invoice': invoice})
+
+
+@login_required
 def invoice_pdf(request, invoice_id):
     invoice = get_object_or_404(
         FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
