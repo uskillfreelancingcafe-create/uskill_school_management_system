@@ -10,7 +10,8 @@ from students.models import Student, StudentEnrollment
 from examinations.models import (
     GradeScale, Exam, ExamSubject, StudentMark,
     get_subject_order_priority, get_subject_religion_type,
-    is_student_applicable_for_subject, prepare_marksheet_marks
+    is_student_applicable_for_subject, is_student_applicable_for_subject_group,
+    prepare_marksheet_marks
 )
 
 User = get_user_model()
@@ -139,7 +140,8 @@ class ExaminationViewsTests(TestCase):
             session=self.session,
             class_level=self.class_level,
             section=self.section,
-            roll_number=1
+            roll_number=1,
+            group="Science"
         )
 
     def test_exam_list_and_toggle_publish(self):
@@ -1066,7 +1068,7 @@ class ExaminationViewsTests(TestCase):
             parent_name="Parent 2", parent_phone="555-0002"
         )
         StudentEnrollment.objects.create(
-            student=student2, session=self.session, class_level=self.class_level, section=self.section, roll_number=2
+            student=student2, session=self.session, class_level=self.class_level, section=self.section, roll_number=2, group="Science"
         )
 
         StudentMark.objects.create(
@@ -2094,6 +2096,230 @@ class SSCGradingSystemTests(TestCase):
         self.assertTrue(ctx['is_passed'])
         self.assertEqual(ctx['grade'], 'D')
         self.assertEqual(float(ctx['grade_point']), 1.00)
+
+
+class MarksEntryGroupEnforcementAndRefreshTests(TestCase):
+    """
+    Test suite for:
+    1. Group applicability enforcement across senior and junior classes.
+    2. Single AJAX save rejection when student's group does not match the subject.
+    3. Bulk save rejection when a student is not in the subject's group.
+    4. Marks entry table and HUD filtering by academic group.
+    5. 'Load Marks Sheet' button state (disabled without subject) and auto-refresh on subject change.
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.user = User.objects.create_superuser(username='staff_admin', password='password123', email='admin@school.com')
+        self.client.login(username='staff_admin', password='password123')
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=32.99, grade_point=0.00)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+
+        self.grade10 = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+        self.grade7 = ClassLevel.objects.create(name="Grade 7", numeric_order=7)
+
+        self.sec10 = Section.objects.create(class_level=self.grade10, name="A")
+        self.sec7 = Section.objects.create(class_level=self.grade7, name="A")
+
+        self.exam = Exam.objects.create(
+            name="SSC Model Test 2026",
+            session=self.session,
+            start_date=date(2026, 6, 1),
+            end_date=date(2026, 6, 15)
+        )
+
+        # Subjects
+        self.sub_phy = Subject.objects.create(name="Physics", code="PHY101", group="Science only", full_marks=100.00, pass_marks=33.00)
+        self.sub_his = Subject.objects.create(name="History", code="HIS101", group="Humanities only", full_marks=100.00, pass_marks=33.00)
+        self.sub_acc = Subject.objects.create(name="Accounting", code="ACC101", group="Business Studies only", full_marks=100.00, pass_marks=33.00)
+        self.sub_agr = Subject.objects.create(name="Agriculture", code="AGR101", group="Humanities and Business Studies only", full_marks=100.00, pass_marks=33.00)
+        self.sub_mth = Subject.objects.create(name="Mathematics", code="MTH101", group="General", full_marks=100.00, pass_marks=33.00)
+
+        for s in [self.sub_phy, self.sub_his, self.sub_acc, self.sub_agr, self.sub_mth]:
+            s.classes.add(self.grade10)
+
+        self.es_phy = ExamSubject.objects.create(exam=self.exam, class_level=self.grade10, subject=self.sub_phy, full_marks=100.00, pass_marks=33.00)
+        self.es_mth = ExamSubject.objects.create(exam=self.exam, class_level=self.grade10, subject=self.sub_mth, full_marks=100.00, pass_marks=33.00)
+
+        # Students in Grade 10: Science, Humanities, Business Studies
+        self.std_sci = Student.objects.create(
+            admission_number="ADM-SCI-01", first_name="Isaac", last_name="Newton",
+            gender="M", date_of_birth=date(2010, 1, 4), parent_name="Parent Newton", parent_phone="01711111111"
+        )
+        self.enr_sci = StudentEnrollment.objects.create(
+            student=self.std_sci, session=self.session, class_level=self.grade10, section=self.sec10, roll_number=1, group="Science"
+        )
+
+        self.std_hum = Student.objects.create(
+            admission_number="ADM-HUM-01", first_name="Plato", last_name="Philosopher",
+            gender="M", date_of_birth=date(2010, 5, 1), parent_name="Parent Plato", parent_phone="01722222222"
+        )
+        self.enr_hum = StudentEnrollment.objects.create(
+            student=self.std_hum, session=self.session, class_level=self.grade10, section=self.sec10, roll_number=2, group="Humanities"
+        )
+
+        self.std_bus = Student.objects.create(
+            admission_number="ADM-BUS-01", first_name="Adam", last_name="Smith",
+            gender="M", date_of_birth=date(2010, 6, 5), parent_name="Parent Smith", parent_phone="01733333333"
+        )
+        self.enr_bus = StudentEnrollment.objects.create(
+            student=self.std_bus, session=self.session, class_level=self.grade10, section=self.sec10, roll_number=3, group="Business Studies"
+        )
+
+        # Student in Grade 7 (Junior)
+        self.std_jr = Student.objects.create(
+            admission_number="ADM-JR-701", first_name="Junior", last_name="Kid",
+            gender="M", date_of_birth=date(2013, 2, 2), parent_name="Parent Jr", parent_phone="01744444444"
+        )
+        self.enr_jr = StudentEnrollment.objects.create(
+            student=self.std_jr, session=self.session, class_level=self.grade7, section=self.sec7, roll_number=1, group=""
+        )
+
+    def test_group_applicability_rules(self):
+        """Test academic group matching logic for subjects in senior vs junior classes."""
+        # Science student
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_sci, self.sub_phy))
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_sci, self.sub_his))
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_sci, self.sub_acc))
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_sci, self.sub_agr))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_sci, self.sub_mth))
+
+        # Humanities student
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_hum, self.sub_phy))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_hum, self.sub_his))
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_hum, self.sub_acc))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_hum, self.sub_agr))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_hum, self.sub_mth))
+
+        # Business Studies student
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_bus, self.sub_phy))
+        self.assertFalse(is_student_applicable_for_subject_group(self.enr_bus, self.sub_his))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_bus, self.sub_acc))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_bus, self.sub_agr))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_bus, self.sub_mth))
+
+        # Junior class (Grade 7): groups do not apply
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_jr, self.sub_phy))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_jr, self.sub_his))
+        self.assertTrue(is_student_applicable_for_subject_group(self.enr_jr, self.sub_mth))
+
+    def test_save_single_rejects_student_not_in_group(self):
+        """Single AJAX save must return HTTP 400 when student is not in the subject's group."""
+        url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.grade10.id}&section={self.sec10.id}&subject={self.sub_phy.id}"
+
+        # 1. Humanities student attempted for Physics (Science only)
+        res_fail = self.client.post(url, {
+            'action': 'save_single',
+            'student_id': self.std_hum.id,
+            'cq_marks': '50',
+            'mcq_marks': '20',
+            'practical_marks': '20',
+            'ajax': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(res_fail.status_code, 400)
+        data_fail = res_fail.json()
+        self.assertFalse(data_fail['success'])
+        self.assertIn("not in their academic group", data_fail['error'])
+        self.assertIn("Humanities", data_fail['error'])
+
+        # Confirm mark was NOT saved
+        self.assertFalse(StudentMark.objects.filter(exam_subject=self.es_phy, student=self.std_hum).exists())
+
+        # 2. Science student saved for Physics (Science only) succeeds
+        res_ok = self.client.post(url, {
+            'action': 'save_single',
+            'student_id': self.std_sci.id,
+            'cq_marks': '45',
+            'mcq_marks': '22',
+            'practical_marks': '23',
+            'ajax': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(res_ok.status_code, 200)
+        data_ok = res_ok.json()
+        self.assertTrue(data_ok['success'])
+        self.assertTrue(StudentMark.objects.filter(exam_subject=self.es_phy, student=self.std_sci).exists())
+
+    def test_bulk_save_rejects_student_not_in_group(self):
+        """Bulk save must reject submission if any student belongs to a different academic group."""
+        url = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.grade10.id}&section={self.sec10.id}&subject={self.sub_phy.id}"
+
+        res = self.client.post(url, {
+            f'cq_{self.std_sci.id}': '40',
+            f'mcq_{self.std_sci.id}': '20',
+            f'practical_{self.std_sci.id}': '20',
+            f'cq_{self.std_hum.id}': '35',
+            f'mcq_{self.std_hum.id}': '18',
+            f'practical_{self.std_hum.id}': '18',
+            'ajax': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(res.status_code, 400)
+        data = res.json()
+        self.assertFalse(data['success'])
+        self.assertIn("Subject 'Physics' is not in student's academic group", data['error'])
+
+        # Neither mark was persisted due to atomic validation
+        self.assertFalse(StudentMark.objects.filter(exam_subject=self.es_phy, student=self.std_hum).exists())
+
+    def test_marks_entry_table_filters_students_by_group(self):
+        """Marks entry table and client-side students_dict must only include students belonging to the subject's group."""
+        # 1. Physics (Science only): only Science student (Newton) appears
+        url_phy = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.grade10.id}&section={self.sec10.id}&subject={self.sub_phy.id}"
+        res_phy = self.client.get(url_phy)
+        self.assertEqual(res_phy.status_code, 200)
+
+        rows_phy = res_phy.context['student_rows']
+        self.assertEqual(len(rows_phy), 1)
+        self.assertEqual(rows_phy[0]['student'], self.std_sci)
+
+        dict_phy = res_phy.context['students_dict']
+        self.assertIn('1', dict_phy) # Roll 1 (Science)
+        self.assertNotIn('2', dict_phy) # Roll 2 (Humanities)
+        self.assertNotIn('3', dict_phy) # Roll 3 (Business Studies)
+
+        # 2. Mathematics (General): all students appear
+        url_mth = f"{reverse('marks_entry')}?session={self.session.id}&exam={self.exam.id}&class_level={self.grade10.id}&section={self.sec10.id}&subject={self.sub_mth.id}"
+        res_mth = self.client.get(url_mth)
+        self.assertEqual(res_mth.status_code, 200)
+
+        rows_mth = res_mth.context['student_rows']
+        self.assertEqual(len(rows_mth), 3)
+
+        dict_mth = res_mth.context['students_dict']
+        self.assertIn('1', dict_mth)
+        self.assertIn('2', dict_mth)
+        self.assertIn('3', dict_mth)
+
+    def test_marks_entry_template_load_button_and_refresh_js(self):
+        """Verify the template contains loadMarksBtn, updateLoadButtonState, and auto-refresh on subject change."""
+        url = reverse('marks_entry')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        content = res.content.decode('utf-8')
+        # Button ID
+        self.assertIn('id="loadMarksBtn"', content)
+        # JS helper to disable button when subject is empty
+        self.assertIn('updateLoadButtonState', content)
+        # JS auto-submit on subject dropdown change
+        self.assertIn('subjectSelect.addEventListener(\'change\'', content)
+        self.assertIn('filterForm.submit()', content)
+        # Form submit prevention if subject is unselected
+        self.assertIn('filterForm.addEventListener(\'submit\'', content)
+        # Informative HUD notice for group mismatch
+        self.assertIn("Student not found or not in this subject's group", content)
+
 
 
 

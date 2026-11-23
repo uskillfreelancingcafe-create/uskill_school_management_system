@@ -90,7 +90,7 @@ def generate_report_card_pdf(student, exam, school=None):
         ranked = []
         for enr in sec_enrollments:
             sm_raw = sec_marks_map.get(enr.student_id, [])
-            sm = [m for m in sm_raw if is_student_applicable_for_subject(enr.student, m.exam_subject.subject)]
+            sm = [m for m in sm_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=cl)]
             s_res = calculate_student_exam_result(enr.student, sm, cl)
             ranked.append({
                 'student_id': enr.student_id,

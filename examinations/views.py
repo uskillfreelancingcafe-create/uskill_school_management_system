@@ -163,20 +163,35 @@ def marks_entry(request):
                 roll_number = request.POST.get('roll_number')
 
                 student = None
+                curr_enr = None
                 if student_id:
                     student = Student.objects.filter(id=student_id).first()
+                    if student:
+                        curr_enr = StudentEnrollment.objects.filter(
+                            session=session, class_level=class_level, student=student
+                        ).first()
                 elif roll_number:
-                    enr = StudentEnrollment.objects.filter(
+                    curr_enr = StudentEnrollment.objects.filter(
                         session=session, class_level=class_level, roll_number=roll_number
                     ).first()
-                    if enr:
-                        student = enr.student
+                    if curr_enr:
+                        student = curr_enr.student
 
                 if not student:
                     return JsonResponse({
                         'success': False,
                         'error': f"Student with Roll #{roll_number or student_id} not found in this class/session."
                     }, status=404)
+
+                # Validate group and subject applicability
+                enr_or_std = curr_enr if curr_enr else student
+                if not is_student_applicable_for_subject(enr_or_std, subject, class_level=class_level):
+                    roll_display = curr_enr.roll_number if curr_enr else (roll_number or student_id)
+                    grp_display = f" ({curr_enr.group})" if (curr_enr and curr_enr.group) else ""
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Marks cannot be entered for {student.full_name} (Roll #{roll_display}): subject '{subject.name}' is not in their academic group{grp_display}."
+                    }, status=400)
 
                 is_absent = request.POST.get('is_absent') in ['true', '1', 'on']
                 cq_raw = request.POST.get('cq_marks', '').strip()
@@ -263,9 +278,17 @@ def marks_entry(request):
                 ).first()
                 curr_roll = curr_enr.roll_number if curr_enr else None
 
-                next_enr = StudentEnrollment.objects.filter(
-                    session=session, class_level=class_level, roll_number__gt=curr_roll
-                ).order_by('roll_number').first() if curr_roll is not None else None
+                next_enr = None
+                if curr_roll is not None:
+                    next_candidates = StudentEnrollment.objects.filter(
+                        session=session, class_level=class_level, roll_number__gt=curr_roll
+                    ).select_related('student', 'section').order_by('roll_number')
+                    if section:
+                        next_candidates = next_candidates.filter(section=section)
+                    for cand in next_candidates:
+                        if is_student_applicable_for_subject(cand, subject, class_level=class_level):
+                            next_enr = cand
+                            break
 
                 return JsonResponse({
                     'success': True,
@@ -295,11 +318,14 @@ def marks_entry(request):
                         if len(parts) > 1 and parts[1].isdigit():
                             student_ids.add(int(parts[1]))
 
-                enrollments_map = {
-                    enr.student_id: enr.roll_number
+                enrollments_obj_map = {
+                    enr.student_id: enr
                     for enr in StudentEnrollment.objects.filter(
                         session=session, class_level=class_level, student_id__in=student_ids
-                    )
+                    ).select_related('student', 'section')
+                }
+                enrollments_map = {
+                    sid: enr.roll_number for sid, enr in enrollments_obj_map.items()
                 }
 
                 validation_errors = []
@@ -310,10 +336,19 @@ def marks_entry(request):
                     if not student:
                         continue
 
-                    is_absent = f"absent_{sid}" in request.POST
-                    remarks = request.POST.get(f"remarks_{sid}", "").strip()
+                    enr = enrollments_obj_map.get(sid)
+                    enr_or_std = enr if enr else student
                     roll_no = enrollments_map.get(sid)
                     roll_str = f"Roll #{roll_no}" if roll_no is not None else student.full_name
+
+                    # Validate student belongs to this subject's group / religion
+                    if not is_student_applicable_for_subject(enr_or_std, subject, class_level=class_level):
+                        grp_str = f" ('{enr.group}')" if (enr and enr.group) else ""
+                        validation_errors.append(f"{roll_str}: Subject '{subject.name}' is not in student's academic group{grp_str}")
+                        continue
+
+                    is_absent = f"absent_{sid}" in request.POST
+                    remarks = request.POST.get(f"remarks_{sid}", "").strip()
 
                     cq_raw = request.POST.get(f"cq_{sid}", "").strip()
                     mcq_raw = request.POST.get(f"mcq_{sid}", "").strip()
@@ -444,8 +479,8 @@ def marks_entry(request):
         }
 
         for enr in enrollments:
-            # Skip students not applicable for this subject (e.g. Religion subjects)
-            if not is_student_applicable_for_subject(enr.student, subject):
+            # Skip students not applicable for this subject (Religion & Academic Group)
+            if not is_student_applicable_for_subject(enr, subject, class_level=class_level):
                 continue
 
             m = existing_marks.get(enr.student.id)
@@ -547,6 +582,7 @@ def marks_entry(request):
         'exam_subject': exam_subject,
         'is_junior_class': is_junior,
         'is_combined_subject': is_combined,
+        'students_dict': students_dict,
         'students_json': json.dumps(students_dict),
         'class_subjects_json': json.dumps(class_subjects_map),
         'classes_with_groups_json': json.dumps(classes_with_groups),
@@ -695,7 +731,7 @@ def report_card(request, student_id, exam_id):
         ranked_students = []
         for enr in class_enrollments:
             s_marks_raw = marks_by_student.get(enr.student_id, [])
-            s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr.student, m.exam_subject.subject)]
+            s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=cl)]
             s_res = calculate_student_exam_result(enr.student, s_marks, cl)
             ranked_students.append({
                 'student_id': enr.student_id,
@@ -839,11 +875,11 @@ def tabulation_sheet(request):
             student_total = Decimal('0.00')
             is_student_passed = True
             student_mark_objs = []
-            student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(student, es.subject)]
+            student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
             student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
             for es in exam_subjects:
-                if not is_student_applicable_for_subject(student, es.subject):
+                if not is_student_applicable_for_subject(enr, es.subject, class_level=class_level):
                     sub_marks.append({
                         'cq': '-',
                         'mcq': '-',
@@ -1076,11 +1112,11 @@ def export_tabulation_csv(request):
         student_mark_objs = []
         is_passed = True
         sub_row_data = []
-        student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(st, es.subject)]
+        student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
         student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
         for es in exam_subjects:
-            if not is_student_applicable_for_subject(st, es.subject):
+            if not is_student_applicable_for_subject(enr, es.subject, class_level=class_level):
                 if es.has_practical:
                     sub_row_data.extend(['N/A', 'N/A', 'N/A', 'N/A', '0.00', 'N/A'])
                 elif es.has_cq or es.has_mcq:
@@ -1256,7 +1292,7 @@ def result_sheet(request):
             student_mark_objs = []
             is_student_passed = True
             failed_subjects = []
-            student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(student, es.subject)]
+            student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
             student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
             for es in student_applicable_subjects:
@@ -1433,7 +1469,7 @@ def export_result_sheet_csv(request):
         student_mark_objs = []
         is_student_passed = True
         failed_subjects = []
-        student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(st, es.subject)]
+        student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
         student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
         for es in student_applicable_subjects:

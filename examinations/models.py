@@ -173,31 +173,96 @@ def get_subject_religion_type(subject):
     return None
 
 
-def is_student_applicable_for_subject(student, subject):
+def is_student_applicable_for_subject_group(student_or_enrollment, subject, class_level=None):
     """
-    Determines if a subject is applicable for a given student based on their religion.
-    If the subject is a Religion subject:
-      - If student.religion is specified and matches the subject, returns True.
-      - If student.religion is specified and does NOT match, returns False.
-      - If student.religion is unset, returns True by default.
-    For non-religion subjects, always returns True.
+    Checks whether a subject is applicable to a student based on academic group.
+    - If subject has no group or group is 'General' (or religion/common), returns True.
+    - If class_level is junior (Grades 6-8, or has_groups=False), returns True.
+    - For senior classes (Grades 9 & 10), subject.group must match the student's enrollment group.
     """
+    if not subject:
+        return True
+
+    s_grp = (getattr(subject, 'group', '') or '').strip().lower()
+    if not s_grp:
+        return True
+
+    # General / common / religion subjects are open to all groups
+    if any(k in s_grp for k in ['general', 'islam', 'hindu', 'christ', 'buddh', 'common', 'compulsory', 'religion']):
+        return True
+
+    is_science_sub = 'science' in s_grp
+    is_humanities_sub = 'humanities' in s_grp
+    is_business_sub = ('business' in s_grp or 'commerce' in s_grp)
+
+    if not (is_science_sub or is_humanities_sub or is_business_sub):
+        return True
+
+    # Resolve class_level if not provided
+    cl = class_level
+    if cl is None:
+        if hasattr(student_or_enrollment, 'class_level') and student_or_enrollment.class_level:
+            cl = student_or_enrollment.class_level
+
+    # Resolve student object and student group
+    std = getattr(student_or_enrollment, 'student', student_or_enrollment)
+    std_grp = getattr(student_or_enrollment, 'group', None)
+
+    if not std_grp and std and hasattr(std, 'enrollments'):
+        if cl:
+            enr = std.enrollments.filter(class_level=cl).first()
+        else:
+            enr = std.enrollments.order_by('-session__start_date', '-id').first()
+        if enr:
+            std_grp = enr.group
+            if cl is None:
+                cl = enr.class_level
+
+    # If class is junior (Grades 6-8, has_groups=False), groups do not apply
+    if cl and (is_junior_class(cl) or (hasattr(cl, 'has_groups') and not cl.has_groups)):
+        return True
+
+    if not std_grp:
+        return False
+
+    std_grp_lower = str(std_grp).strip().lower()
+
+    if is_science_sub and 'science' in std_grp_lower:
+        return True
+    if is_humanities_sub and 'humanities' in std_grp_lower:
+        return True
+    if is_business_sub and ('business' in std_grp_lower or 'commerce' in std_grp_lower):
+        return True
+
+    return False
+
+
+def is_student_applicable_for_subject(student_or_enrollment, subject, class_level=None):
+    """
+    Determines if a subject is applicable for a given student based on:
+    1. Religion (e.g. Islam/Hindu/Christian/Buddhist studies matching student's religion)
+    2. Academic Group (Grades 9 & 10: Science vs Humanities vs Business Studies)
+    """
+    std = getattr(student_or_enrollment, 'student', student_or_enrollment)
+
+    # 1. Religion check
     rel_type = get_subject_religion_type(subject)
-    if not rel_type:
-        return True
+    if rel_type:
+        std_rel = (getattr(std, 'religion', '') or '').strip().lower() if std else ''
+        if std_rel:
+            if rel_type == 'islam' and not any(k in std_rel for k in ['islam', 'muslim']):
+                return False
+            elif rel_type == 'hindu' and not any(k in std_rel for k in ['hindu']):
+                return False
+            elif rel_type == 'christian' and not any(k in std_rel for k in ['christ']):
+                return False
+            elif rel_type == 'buddhist' and not any(k in std_rel for k in ['buddh']):
+                return False
 
-    std_rel = (getattr(student, 'religion', '') or '').strip().lower() if student else ''
-    if not std_rel:
-        return True
+    # 2. Academic Group check
+    if not is_student_applicable_for_subject_group(student_or_enrollment, subject, class_level=class_level):
+        return False
 
-    if rel_type == 'islam':
-        return any(k in std_rel for k in ['islam', 'muslim'])
-    if rel_type == 'hindu':
-        return any(k in std_rel for k in ['hindu'])
-    if rel_type == 'christian':
-        return any(k in std_rel for k in ['christ'])
-    if rel_type == 'buddhist':
-        return any(k in std_rel for k in ['buddh'])
     return True
 
 
@@ -530,11 +595,12 @@ def prepare_marksheet_marks(marks_list, class_level=None, student=None):
 
     std = student or (marks_list[0].student if hasattr(marks_list[0], 'student') else None)
 
-    # 1. Filter by student religion if applicable
+    # 1. Filter by student religion and academic group if applicable
     filtered_marks = []
     for m in marks_list:
         sub = m.exam_subject.subject if (hasattr(m, 'exam_subject') and m.exam_subject) else None
-        if sub and std and not is_student_applicable_for_subject(std, sub):
+        cl_m = class_level or (m.exam_subject.class_level if hasattr(m, 'exam_subject') and m.exam_subject else None)
+        if sub and std and not is_student_applicable_for_subject(std, sub, class_level=cl_m):
             continue
         filtered_marks.append(m)
 
@@ -654,9 +720,9 @@ def calculate_student_exam_result(student, marks, class_level=None):
     cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
     is_jr = is_junior_class(cl)
 
-    # 1. Filter marks applicable to this student (e.g. Religion filter)
+    # 1. Filter marks applicable to this student (Religion and Academic Group filter)
     std = student or (marks[0].student if hasattr(marks[0], 'student') else None)
-    applicable_marks = [m for m in marks if not std or is_student_applicable_for_subject(std, m.exam_subject.subject)]
+    applicable_marks = [m for m in marks if not std or is_student_applicable_for_subject(std, m.exam_subject.subject, class_level=cl)]
 
     # 2. Link combined marks
     link_combined_marks(applicable_marks, cl)

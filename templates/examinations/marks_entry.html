@@ -60,7 +60,7 @@
             <div class="col-md-4 col-lg-1">{{ form.section|as_crispy_field }}</div>
             <div class="col-md-8 col-lg-3">{{ form.subject|as_crispy_field }}</div>
             <div class="col-12 text-end">
-                <button type="submit" class="btn btn-dark px-4 fw-semibold shadow-sm">
+                <button type="submit" id="loadMarksBtn" class="btn btn-dark px-4 fw-semibold shadow-sm">
                     <i class="bi bi-funnel-fill me-1"></i> Load Marks Sheet
                 </button>
             </div>
@@ -372,8 +372,25 @@
         const groupSelect = document.getElementById('id_group');
         const sectionSelect = document.getElementById('id_section');
         const subjectSelect = document.getElementById('id_subject');
+        const loadMarksBtn = document.getElementById('loadMarksBtn');
+        const filterForm = document.getElementById('filterForm');
 
         if (!classSelect || !subjectSelect) return;
+
+        function updateLoadButtonState() {
+            if (!loadMarksBtn) return;
+            const hasSubject = Boolean(subjectSelect && subjectSelect.value && subjectSelect.value.trim() !== '');
+            loadMarksBtn.disabled = !hasSubject;
+            if (!hasSubject) {
+                loadMarksBtn.classList.add('opacity-50');
+                loadMarksBtn.setAttribute('title', 'Select a Subject first to load the marks sheet');
+                loadMarksBtn.style.cursor = 'not-allowed';
+            } else {
+                loadMarksBtn.classList.remove('opacity-50');
+                loadMarksBtn.removeAttribute('title');
+                loadMarksBtn.style.cursor = 'pointer';
+            }
+        }
 
         function updateGroupDropdown(keepSelection = true) {
             if (!groupSelect) return;
@@ -456,6 +473,8 @@
             if (keepSelection && !matched && currentSubVal) {
                 defaultOpt.selected = true;
             }
+
+            updateLoadButtonState();
         }
 
         function updateSections(keepSelection = true) {
@@ -512,17 +531,38 @@
             updateGroupDropdown(false);
             updateSubjects(false);
             updateSections(false);
+            updateLoadButtonState();
         });
 
         if (groupSelect) {
             groupSelect.addEventListener('change', () => {
                 updateSubjects(false);
+                updateLoadButtonState();
             });
         }
 
         if (sessionSelect) {
             sessionSelect.addEventListener('change', () => {
                 updateExams(false);
+            });
+        }
+
+        subjectSelect.addEventListener('change', () => {
+            updateLoadButtonState();
+            if (subjectSelect.value && subjectSelect.value.trim() !== '') {
+                if (filterForm) {
+                    filterForm.submit();
+                }
+            }
+        });
+
+        if (filterForm) {
+            filterForm.addEventListener('submit', (e) => {
+                if (!subjectSelect || !subjectSelect.value || subjectSelect.value.trim() === '') {
+                    e.preventDefault();
+                    updateLoadButtonState();
+                    return false;
+                }
             });
         }
 
@@ -539,6 +579,7 @@
         if (sessionSelect && sessionSelect.value) {
             updateExams(true);
         }
+        updateLoadButtonState();
     }
 
     document.addEventListener('DOMContentLoaded', initCascadingFilters);
@@ -777,7 +818,7 @@
                 updateHudPreview();
                 return student;
             } else {
-                hudStudentName.value = roll ? 'Student not found in this class' : '';
+                hudStudentName.value = roll ? "Student not found or not in this subject's group" : '';
                 if (roll) hudStudentName.classList.add('is-invalid');
                 if (hudLivePreview) hudLivePreview.textContent = '';
                 return null;
