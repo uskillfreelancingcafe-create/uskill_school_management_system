@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from django.utils import timezone
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -255,6 +256,20 @@ class FinanceViewsTests(TestCase):
         self.assertEqual(res_post.status_code, 200)
         self.assertContains(res_post, "has been deleted")
         self.assertFalse(FeeInvoice.objects.filter(id=self.invoice.id).exists())
+
+    def test_record_payment_form_prefills_balance_due_and_current_date(self):
+        url = reverse('invoice_detail', args=[self.invoice.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        form = res.context['payment_form']
+        today = timezone.localdate()
+        self.assertEqual(form.initial['payment_date'], today)
+        self.assertEqual(form.initial['amount_paid'], self.invoice.balance_due)
+
+        today_str = today.strftime('%Y-%m-%d')
+        self.assertContains(res, f'value="{today_str}"')
+        self.assertContains(res, f'value="{self.invoice.balance_due:.2f}"')
 
 
 class AnnualFeeCalculationTests(TestCase):

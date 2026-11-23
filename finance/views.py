@@ -2,6 +2,7 @@ import csv
 import json
 from datetime import date, datetime
 from decimal import Decimal
+from django.utils import timezone
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -71,7 +72,13 @@ def invoice_detail(request, invoice_id):
         FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
-    payment_form = FeePaymentForm()
+    payment_form = FeePaymentForm(
+        invoice=invoice,
+        initial={
+            'amount_paid': invoice.balance_due,
+            'payment_date': timezone.localdate(),
+        }
+    )
     school = SchoolSetting.objects.first()
     enrollment = StudentEnrollment.objects.filter(
         student=invoice.student,
@@ -955,7 +962,7 @@ def record_payment(request, invoice_id):
             payment.invoice = invoice
             payment.received_by = request.user
             payment.save()
-            messages.success(request, f"Payment of ${payment.amount_paid} recorded (Receipt: {payment.receipt_number})!")
+            messages.success(request, f"Payment of ৳{payment.amount_paid} recorded (Receipt: {payment.receipt_number})!")
         else:
             messages.error(request, "Invalid payment details submitted.")
     return redirect('invoice_detail', invoice_id=invoice.id)

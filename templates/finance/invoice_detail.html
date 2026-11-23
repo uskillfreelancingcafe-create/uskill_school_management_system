@@ -791,4 +791,26 @@
     </div>
 </div>
 {% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var modal = document.getElementById('recordPaymentModal');
+    if (modal) {
+        modal.addEventListener('show.bs.modal', function () {
+            var dateInput = modal.querySelector('input[name="payment_date"]');
+            var amountInput = modal.querySelector('input[name="amount_paid"]');
+            if (dateInput && !dateInput.value) {
+                var now = new Date();
+                var y = now.getFullYear();
+                var m = String(now.getMonth() + 1).padStart(2, '0');
+                var d = String(now.getDate()).padStart(2, '0');
+                dateInput.value = y + '-' + m + '-' + d;
+            }
+            if (amountInput && (!amountInput.value || parseFloat(amountInput.value) === 0)) {
+                amountInput.value = '{{ invoice.balance_due|stringformat:".2f" }}';
+            }
+        });
+    }
+});
+</script>
 {% endblock %}

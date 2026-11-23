@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 from core.models import AcademicSession
 from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeStructure, FeeCategory
 from .services import get_fee_title_choices
@@ -117,9 +118,16 @@ class FeePaymentForm(forms.ModelForm):
         fields = ['amount_paid', 'payment_method', 'payment_date', 'transaction_id']
         widgets = {
             'payment_date': forms.DateInput(attrs={'type': 'date'}),
-            'amount_paid': forms.NumberInput(attrs={'placeholder': '0.00'}),
+            'amount_paid': forms.NumberInput(attrs={'placeholder': '0.00', 'step': '0.01'}),
             'transaction_id': forms.TextInput(attrs={'placeholder': 'Optional bank/trx reference'}),
         }
+
+    def __init__(self, *args, invoice=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.initial.get('payment_date'):
+            self.initial['payment_date'] = timezone.localdate()
+        if invoice and not self.initial.get('amount_paid'):
+            self.initial['amount_paid'] = invoice.balance_due
 
 
 class IncomeForm(forms.ModelForm):
