@@ -1192,6 +1192,8 @@ class ExaminationViewsTests(TestCase):
         html_res = self.client.get(html_url)
         self.assertEqual(html_res.status_code, 200)
         self.assertContains(html_res, "size: A4 portrait;")
+        self.assertContains(html_res, "min-height: 268mm")
+        self.assertContains(html_res, "justify-content: space-between")
         self.assertContains(html_res, "marksheet-card")
         self.assertContains(html_res, "marksheet-table")
         self.assertContains(html_res, "summary-card")

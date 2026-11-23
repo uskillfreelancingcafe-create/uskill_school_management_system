@@ -6,7 +6,7 @@
 <style>
     @page {
         size: A4 portrait;
-        margin: 6mm 8mm 6mm 8mm;
+        margin: 10mm 12mm 10mm 12mm;
     }
     @media print {
         /* Hide all navigation, sidebars, buttons, chrome */
@@ -17,8 +17,8 @@
             background-color: #fff !important;
             padding: 0 !important;
             margin: 0 !important;
-            font-size: 8.5pt !important;
-            line-height: 1.15 !important;
+            font-size: 9pt !important;
+            line-height: 1.25 !important;
             color: #0f172a !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -36,126 +36,146 @@
             margin: 0 !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
+            min-height: 268mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
         }
         .marksheet-header {
-            padding-bottom: 3px !important;
-            margin-bottom: 5px !important;
+            padding-bottom: 8px !important;
+            margin-bottom: 12px !important;
         }
         .marksheet-header h2 {
-            font-size: 13.5pt !important;
-            margin-bottom: 1px !important;
+            font-size: 17pt !important;
+            font-weight: 800 !important;
+            margin-bottom: 2px !important;
         }
         .marksheet-header .school-motto {
-            font-size: 7.5pt !important;
-            margin-bottom: 1px !important;
+            font-size: 8.5pt !important;
+            margin-bottom: 2px !important;
         }
         .marksheet-header h5 {
-            font-size: 10pt !important;
-            margin-bottom: 1px !important;
+            font-size: 11.5pt !important;
+            font-weight: 700 !important;
+            margin-bottom: 2px !important;
         }
         .marksheet-header p {
-            font-size: 7.5pt !important;
+            font-size: 8.5pt !important;
             margin-bottom: 0 !important;
         }
         .student-details-grid {
-            padding: 3px 6px !important;
-            margin-bottom: 5px !important;
+            padding: 8px 12px !important;
+            margin-bottom: 14px !important;
             background-color: #f8fafc !important;
             border: 1px solid #cbd5e1 !important;
-            border-radius: 4px !important;
+            border-radius: 6px !important;
         }
         .student-details-grid .detail-label {
-            font-size: 6.5pt !important;
-            margin-bottom: 0 !important;
-            line-height: 1 !important;
+            font-size: 7.5pt !important;
+            font-weight: 600 !important;
+            color: #64748b !important;
+            margin-bottom: 2px !important;
+            line-height: 1.1 !important;
+            text-transform: uppercase !important;
         }
         .student-details-grid .detail-val {
-            font-size: 8pt !important;
-            line-height: 1.1 !important;
+            font-size: 9.5pt !important;
+            font-weight: 600 !important;
+            line-height: 1.25 !important;
         }
         .marksheet-table-wrap {
-            margin-bottom: 5px !important;
+            margin-bottom: 14px !important;
+            flex-grow: 1 !important;
         }
         .marksheet-table {
             border: 1px solid #cbd5e1 !important;
             margin-bottom: 0 !important;
+            width: 100% !important;
         }
         .marksheet-table th, .marksheet-table td {
-            padding: 1.8px 3px !important;
-            font-size: 7.2pt !important;
-            line-height: 1.1 !important;
+            padding: 5.5px 6px !important;
+            font-size: 8.5pt !important;
+            line-height: 1.25 !important;
             border-color: #cbd5e1 !important;
+            vertical-align: middle !important;
         }
         .marksheet-table thead th {
-            font-size: 7.2pt !important;
+            font-size: 8.5pt !important;
+            padding: 6px 4px !important;
             background-color: #f1f5f9 !important;
             font-weight: 700 !important;
         }
         .marksheet-table tfoot td {
-            font-size: 7.5pt !important;
+            font-size: 8.8pt !important;
+            padding: 6px 4px !important;
             background-color: #f1f5f9 !important;
             font-weight: 700 !important;
         }
         .badge {
-            font-size: 6.5pt !important;
-            padding: 1px 3px !important;
+            font-size: 7.5pt !important;
+            padding: 2px 5px !important;
             border: 1px solid rgba(0,0,0,0.1) !important;
         }
         .summary-row {
-            margin-bottom: 5px !important;
-            --bs-gutter-x: 0.5rem !important;
-            --bs-gutter-y: 0.5rem !important;
+            margin-bottom: 14px !important;
+            --bs-gutter-x: 0.6rem !important;
+            --bs-gutter-y: 0.6rem !important;
         }
         .summary-card {
-            padding: 2.5px 4px !important;
+            padding: 6px 8px !important;
             border: 1px solid #cbd5e1 !important;
             box-shadow: none !important;
             background-color: #f8fafc !important;
-            border-radius: 4px !important;
+            border-radius: 6px !important;
         }
         .summary-card .summary-title {
-            font-size: 6pt !important;
-            margin-bottom: 0 !important;
-            line-height: 1 !important;
-        }
-        .summary-card .summary-value {
-            font-size: 9.5pt !important;
-            margin-top: 1px !important;
-            margin-bottom: 0 !important;
+            font-size: 7pt !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            margin-bottom: 2px !important;
             line-height: 1.1 !important;
         }
+        .summary-card .summary-value {
+            font-size: 11.5pt !important;
+            font-weight: 700 !important;
+            margin-top: 2px !important;
+            margin-bottom: 2px !important;
+            line-height: 1.2 !important;
+        }
         .summary-card .summary-sub {
-            font-size: 6pt !important;
+            font-size: 7pt !important;
             margin-top: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.1 !important;
         }
         .grading-legend-row {
-            margin-bottom: 6px !important;
+            margin-bottom: 16px !important;
         }
         .grading-legend-box {
-            padding: 2.5px 5px !important;
+            padding: 6px 10px !important;
             background-color: #f8fafc !important;
             border: 1px solid #cbd5e1 !important;
-            border-radius: 4px !important;
+            border-radius: 6px !important;
         }
         .grading-legend-box h6 {
-            font-size: 7pt !important;
-            margin-bottom: 1.5px !important;
-            font-weight: bold !important;
+            font-size: 8pt !important;
+            margin-bottom: 4px !important;
+            font-weight: 700 !important;
         }
         .grading-legend-box .badge {
-            font-size: 6pt !important;
-            padding: 1px 3px !important;
+            font-size: 7pt !important;
+            padding: 2px 6px !important;
         }
         .signature-row {
-            margin-top: 12px !important;
-            padding-top: 0 !important;
+            margin-top: 28px !important;
+            padding-top: 8px !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
         }
         .signature-line {
-            padding-top: 1px !important;
-            font-size: 7pt !important;
+            border-top: 1px solid #475569 !important;
+            padding-top: 4px !important;
+            font-size: 8pt !important;
+            font-weight: 600 !important;
         }
     }
 </style>

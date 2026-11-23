@@ -114,39 +114,69 @@ def generate_report_card_pdf(student, exam, school=None):
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        rightMargin=24,
-        leftMargin=24,
-        topMargin=18,
-        bottomMargin=18
+        rightMargin=27.6,
+        leftMargin=27.6,
+        topMargin=26,
+        bottomMargin=26
     )
 
     styles = getSampleStyleSheet()
 
-    # Dynamic scaling based on subject count to guarantee single-page vertical fit
+    # Dynamic scaling based on subject count to gracefully spread across A4 portrait page
     num_marks = len(marks)
-    if num_marks <= 10:
-        cell_font_size = 8.0
-        cell_leading = 9.8
-        pad_table = 3.0
-        spacer_gap = 6
+    if num_marks <= 7:
+        cell_font_size = 9.5
+        cell_leading = 12.0
+        pad_table = 7.5
+        pad_meta = 5.0
+        pad_summary = 5.5
+        pad_legend = 3.8
+        spacer_gap = 15
+        sig_space = 45
+    elif num_marks <= 10:
+        cell_font_size = 9.0
+        cell_leading = 11.5
+        pad_table = 6.0
+        pad_meta = 4.5
+        pad_summary = 5.0
+        pad_legend = 3.5
+        spacer_gap = 13
+        sig_space = 36
+    elif num_marks <= 12:
+        cell_font_size = 8.5
+        cell_leading = 10.5
+        pad_table = 4.8
+        pad_meta = 3.8
+        pad_summary = 4.2
+        pad_legend = 2.8
+        spacer_gap = 10
+        sig_space = 28
     elif num_marks <= 14:
-        cell_font_size = 7.5
-        cell_leading = 9.0
-        pad_table = 2.2
-        spacer_gap = 5
+        cell_font_size = 8.0
+        cell_leading = 9.6
+        pad_table = 3.5
+        pad_meta = 3.0
+        pad_summary = 3.5
+        pad_legend = 2.2
+        spacer_gap = 8
+        sig_space = 20
     else:
-        cell_font_size = 7.0
-        cell_leading = 8.2
-        pad_table = 1.6
-        spacer_gap = 4
+        cell_font_size = 7.2
+        cell_leading = 8.5
+        pad_table = 2.2
+        pad_meta = 2.2
+        pad_summary = 2.8
+        pad_legend = 1.8
+        spacer_gap = 6
+        sig_space = 14
 
     # Custom typography styles
     style_school_name = ParagraphStyle(
         'SchoolName',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=15,
-        leading=18,
+        fontSize=16 if num_marks <= 10 else 14,
+        leading=19 if num_marks <= 10 else 17,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#0F172A')
     )
@@ -154,8 +184,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'SchoolMotto',
         parent=styles['Normal'],
         fontName='Helvetica-Oblique',
-        fontSize=8,
-        leading=10,
+        fontSize=8.5 if num_marks <= 10 else 7.5,
+        leading=11 if num_marks <= 10 else 9.5,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#475569')
     )
@@ -163,8 +193,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'SchoolContact',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=7.5,
-        leading=9.5,
+        fontSize=8 if num_marks <= 10 else 7.5,
+        leading=10 if num_marks <= 10 else 9.5,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#64748B')
     )
@@ -172,8 +202,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'DocTitle',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=11,
-        leading=13,
+        fontSize=12 if num_marks <= 10 else 10.5,
+        leading=15 if num_marks <= 10 else 13,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#1E40AF')
     )
@@ -181,8 +211,8 @@ def generate_report_card_pdf(student, exam, school=None):
         'ExamSubtitle',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8.5,
-        leading=10.5,
+        fontSize=9 if num_marks <= 10 else 8.5,
+        leading=11.5 if num_marks <= 10 else 10.5,
         alignment=TA_CENTER,
         textColor=colors.HexColor('#334155')
     )
@@ -218,16 +248,16 @@ def generate_report_card_pdf(student, exam, school=None):
         'MetaLabel',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8,
-        leading=9.5,
+        fontSize=8.5 if num_marks <= 10 else 8,
+        leading=10.5 if num_marks <= 10 else 9.5,
         textColor=colors.HexColor('#475569')
     )
     style_meta_value = ParagraphStyle(
         'MetaVal',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8,
-        leading=9.5,
+        fontSize=8.5 if num_marks <= 10 else 8,
+        leading=10.5 if num_marks <= 10 else 9.5,
         textColor=colors.HexColor('#0F172A')
     )
 
@@ -300,10 +330,10 @@ def generate_report_card_pdf(student, exam, school=None):
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F8FAFC')),
         ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#CBD5E1')),
         ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
-        ('TOPPADDING', (0, 0), (-1, -1), 2.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5),
-        ('LEFTPADDING', (0, 0), (-1, -1), 5),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+        ('TOPPADDING', (0, 0), (-1, -1), pad_meta),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), pad_meta),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
     ]))
     story.append(meta_table)
     story.append(Spacer(1, spacer_gap))
@@ -452,8 +482,8 @@ def generate_report_card_pdf(student, exam, school=None):
         ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#6366F1')),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 3.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 3.5),
+        ('TOPPADDING', (0, 0), (-1, -1), pad_summary),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), pad_summary),
     ]))
     story.append(summary_table)
     story.append(Spacer(1, spacer_gap))
@@ -473,13 +503,13 @@ def generate_report_card_pdf(student, exam, school=None):
         scale_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F1F5F9')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
-            ('TOPPADDING', (0, 0), (-1, -1), 2),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+            ('TOPPADDING', (0, 0), (-1, -1), pad_legend),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), pad_legend),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         story.append(scale_table)
 
-    story.append(Spacer(1, int(spacer_gap * 2)))
+    story.append(Spacer(1, sig_space))
 
     # 7. Signature Block (Teacher, Principal, Stamp)
     sig_data = [
