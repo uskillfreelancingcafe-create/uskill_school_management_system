@@ -1192,8 +1192,8 @@ class ExaminationViewsTests(TestCase):
         html_res = self.client.get(html_url)
         self.assertEqual(html_res.status_code, 200)
         self.assertContains(html_res, "size: A4 portrait;")
-        self.assertContains(html_res, "min-height: 268mm")
-        self.assertContains(html_res, "justify-content: space-between")
+        self.assertContains(html_res, "page-break-inside: avoid")
+        self.assertContains(html_res, "page-break-after: avoid")
         self.assertContains(html_res, "marksheet-card")
         self.assertContains(html_res, "marksheet-table")
         self.assertContains(html_res, "summary-card")
@@ -1241,6 +1241,27 @@ class ExaminationViewsTests(TestCase):
         
         pdf_pages = len(re.findall(rb'/Type\s*/Page\b', pdf_res.content))
         self.assertEqual(pdf_pages, 1, f"Report card PDF for 14 subjects must generate exactly 1 page, got {pdf_pages}")
+
+        # 3. Verify HTML print output with Chrome headless fits on exactly 1 page
+        chrome_bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        import os, subprocess
+        if os.path.exists(chrome_bin):
+            tmp_html = "/tmp/test_single_page_verify.html"
+            tmp_pdf = "/tmp/test_single_page_verify.pdf"
+            with open(tmp_html, "w", encoding="utf-8") as f:
+                f.write(html_res.content.decode("utf-8"))
+            cmd = [
+                chrome_bin,
+                "--headless",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={tmp_pdf}",
+                tmp_html
+            ]
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            with open(tmp_pdf, "rb") as f:
+                chrome_pages = len(re.findall(rb"/Type\s*/Page\b", f.read()))
+            self.assertEqual(chrome_pages, 1, f"Web print output in Chrome must fit onto exactly 1 page, got {chrome_pages}")
 
     def test_merged_grades_rows_for_bangla_and_english_papers(self):
         """
