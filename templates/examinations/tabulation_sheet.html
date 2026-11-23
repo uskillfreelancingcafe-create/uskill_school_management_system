@@ -202,7 +202,9 @@
                         <td>
                             <!-- Detailed Component Cell -->
                             <div class="detailed-cell">
-                                {% if sm.is_absent %}
+                                {% if sm.not_applicable %}
+                                <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">N/A</span>
+                                {% elif sm.is_absent %}
                                 <span class="badge bg-secondary">Absent</span>
                                 {% elif sm.score != '-' %}
                                 <div class="d-flex justify-content-center gap-1 text-muted" style="font-size: 0.7rem;">
@@ -222,9 +224,13 @@
                             </div>
                             <!-- Compact Cell -->
                             <div class="summary-cell d-none">
+                                {% if sm.not_applicable %}
+                                <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">N/A</span>
+                                {% else %}
                                 <strong>{{ sm.score }}</strong>
                                 {% if sm.grade != '-' and sm.grade != 'Abs' %}
                                 <small class="badge bg-light text-primary border ms-1">{{ sm.grade }}</small>
+                                {% endif %}
                                 {% endif %}
                             </div>
                         </td>

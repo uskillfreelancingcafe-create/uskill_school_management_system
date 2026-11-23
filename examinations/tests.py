@@ -7,7 +7,11 @@ from django.contrib.auth import get_user_model
 from core.models import AcademicSession
 from academics.models import ClassLevel, Section, Subject
 from students.models import Student, StudentEnrollment
-from examinations.models import GradeScale, Exam, ExamSubject, StudentMark
+from examinations.models import (
+    GradeScale, Exam, ExamSubject, StudentMark,
+    get_subject_order_priority, get_subject_religion_type,
+    is_student_applicable_for_subject, prepare_marksheet_marks
+)
 
 User = get_user_model()
 
@@ -1323,6 +1327,373 @@ class ExaminationViewsTests(TestCase):
         self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
         pdf_pages = len(re.findall(rb'/Type\s*/Page\b', pdf_res.content))
         self.assertEqual(pdf_pages, 1)
+
+
+class SubjectSortingAndReligionFilteringTests(TestCase):
+    """
+    Tests for canonical NCTB subject sorting order:
+    Bangla, English, Maths, Religion, Science, Bangladesh and global studies, Arts and Crafts, ICT.
+    And student religion-based filtering (Islam for Muslim, Hindu for Hindu, etc.).
+    """
+    def setUp(self):
+        self.user = User.objects.create_superuser(username="admin_sort", password="password", email="admin_sort@example.com")
+        self.client = Client()
+        self.client.login(username="admin_sort", password="password")
+
+        # Standard grade scale
+        for g, min_s, max_s, gp in [
+            ('A+', 80, 100, 5.00), ('A', 70, 79.99, 4.00), ('A-', 60, 69.99, 3.50),
+            ('B', 50, 59.99, 3.00), ('C', 40, 49.99, 2.00), ('D', 33, 39.99, 1.00),
+            ('F', 0, 32.99, 0.00)
+        ]:
+            GradeScale.objects.create(grade_name=g, min_score=Decimal(str(min_s)), max_score=Decimal(str(max_s)), grade_point=Decimal(str(gp)))
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+        self.exam = Exam.objects.create(
+            name="Final Examination 2026",
+            session=self.session,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 20)
+        )
+
+        # Canonical subjects
+        def make_sub(code, name, **kwargs):
+            s, _ = Subject.objects.update_or_create(code=code, defaults={'name': name, **kwargs})
+            return s
+
+        self.sub_b1 = make_sub(code="BAN101", name="Bangla 1st Paper")
+        self.sub_b2 = make_sub(code="BAN102J", name="Bangla 2nd Paper")
+        self.sub_e1 = make_sub(code="ENG101", name="English 1st Paper")
+        self.sub_e2 = make_sub(code="ENG102J", name="English 2nd Paper")
+        self.sub_math = make_sub(code="MTH101", name="Mathematics")
+        self.sub_isl = make_sub(code="ISL101", name="Islam and Morality Education")
+        self.sub_hin = make_sub(code="HIN101", name="Hindu and Morality Education")
+        self.sub_sci = make_sub(code="SCI101", name="General Science")
+        self.sub_bgs = make_sub(code="BGS101", name="Bangladesh and Global Studies")
+        self.sub_art = make_sub(code="ART101", name="Arts and Crafts")
+        self.sub_ict = make_sub(code="ICT101", name="Information and Communication Technology")
+
+        # Students: one Muslim, one Hindu, one without religion set
+        self.muslim_student = Student.objects.create(
+            admission_number="ADM-MUSLIM-01",
+            first_name="Rahim",
+            last_name="Uddin",
+            gender="M",
+            religion="Islam",
+            date_of_birth=date(2011, 5, 10),
+            parent_name="Parent Uddin",
+            parent_phone="01700000001",
+        )
+        self.enr_muslim = StudentEnrollment.objects.create(
+            student=self.muslim_student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1
+        )
+
+        self.hindu_student = Student.objects.create(
+            admission_number="ADM-HINDU-01",
+            first_name="Anik",
+            last_name="Roy",
+            gender="M",
+            religion="Hinduism",
+            date_of_birth=date(2011, 6, 12),
+            parent_name="Parent Roy",
+            parent_phone="01700000002",
+        )
+        self.enr_hindu = StudentEnrollment.objects.create(
+            student=self.hindu_student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=2
+        )
+
+    def test_canonical_subject_sorting_order(self):
+        """
+        Verify subjects are sorted in the exact requested order:
+        Bangla, English, Maths, Religion, Science, Bangladesh and global studies, Arts and Crafts, ICT.
+        Specifically verify Bangladesh and Global Studies does NOT precede English or Maths.
+        """
+        shuffled = [
+            self.sub_ict, self.sub_art, self.sub_bgs, self.sub_sci,
+            self.sub_hin, self.sub_isl, self.sub_math,
+            self.sub_e2, self.sub_e1, self.sub_b2, self.sub_b1
+        ]
+        sorted_subs = sorted(shuffled, key=get_subject_order_priority)
+
+        expected_names = [
+            "Bangla 1st Paper",
+            "Bangla 2nd Paper",
+            "English 1st Paper",
+            "English 2nd Paper",
+            "Mathematics",
+            "Islam and Morality Education",
+            "Hindu and Morality Education",
+            "General Science",
+            "Bangladesh and Global Studies",
+            "Arts and Crafts",
+            "Information and Communication Technology"
+        ]
+        actual_names = [s.name for s in sorted_subs]
+        self.assertEqual(actual_names, expected_names)
+
+    def test_student_religion_applicability(self):
+        """
+        Test that is_student_applicable_for_subject accurately identifies applicability:
+        - Islam is applicable for Islam/Muslim students, not for Hindu.
+        - Hindu is applicable for Hindu students, not for Muslim.
+        - General subjects are applicable for all students.
+        - If religion is unset, all subjects remain applicable.
+        """
+        self.assertEqual(get_subject_religion_type(self.sub_isl), 'islam')
+        self.assertEqual(get_subject_religion_type(self.sub_hin), 'hindu')
+        self.assertIsNone(get_subject_religion_type(self.sub_math))
+        self.assertIsNone(get_subject_religion_type(self.sub_bgs))
+
+        # Muslim student
+        self.assertTrue(is_student_applicable_for_subject(self.muslim_student, self.sub_isl))
+        self.assertFalse(is_student_applicable_for_subject(self.muslim_student, self.sub_hin))
+        self.assertTrue(is_student_applicable_for_subject(self.muslim_student, self.sub_math))
+
+        # Hindu student
+        self.assertTrue(is_student_applicable_for_subject(self.hindu_student, self.sub_hin))
+        self.assertFalse(is_student_applicable_for_subject(self.hindu_student, self.sub_isl))
+        self.assertTrue(is_student_applicable_for_subject(self.hindu_student, self.sub_bgs))
+
+        # Unspecified religion student
+        neutral_student = Student.objects.create(
+            admission_number="ADM-NEUT-01",
+            first_name="Sam",
+            last_name="Doe",
+            gender="M",
+            religion="",
+            date_of_birth=date(2011, 1, 1),
+            parent_name="Parent Doe",
+            parent_phone="01700000003",
+        )
+        self.assertTrue(is_student_applicable_for_subject(neutral_student, self.sub_isl))
+        self.assertTrue(is_student_applicable_for_subject(neutral_student, self.sub_hin))
+
+    def test_report_card_view_and_pdf_filters_religion_and_sorts_canonical(self):
+        """
+        Test report card view and PDF:
+        - Shows only student's matching religion subject
+        - Sorts subjects canonically
+        - Excludes other religions from marksheet, total obtained, and total full marks
+        """
+        # Create exam subjects for all subjects
+        es_map = {}
+        for sub in [self.sub_b1, self.sub_b2, self.sub_e1, self.sub_e2, self.sub_math,
+                    self.sub_isl, self.sub_hin, self.sub_sci, self.sub_bgs, self.sub_art, self.sub_ict]:
+            full_m = Decimal('50.00') if sub.code in ('BAN102J', 'ENG102J', 'ICT101', 'ART101') else Decimal('100.00')
+            pass_m = round(full_m * Decimal('0.33'), 2)
+            es_map[sub.code] = ExamSubject.objects.create(
+                exam=self.exam,
+                class_level=self.class_level,
+                subject=sub,
+                full_marks=full_m,
+                pass_marks=pass_m
+            )
+
+        # Create marks for Muslim student (all subjects except Hindu)
+        for code, es in es_map.items():
+            if code == 'HIN101':
+                continue
+            # give 80% marks
+            score = round(Decimal(str(es.full_marks)) * Decimal('0.80'), 2)
+            StudentMark.objects.create(
+                student=self.muslim_student,
+                exam_subject=es,
+                marks_obtained=score,
+            )
+
+        # Create marks for Hindu student (all subjects except Islam)
+        for code, es in es_map.items():
+            if code == 'ISL101':
+                continue
+            score = round(Decimal(str(es.full_marks)) * Decimal('0.85'), 2)
+            StudentMark.objects.create(
+                student=self.hindu_student,
+                exam_subject=es,
+                marks_obtained=score,
+            )
+
+        # 1. Check Muslim student report card
+        url_muslim = reverse('report_card', args=[self.muslim_student.id, self.exam.id])
+        res_m = self.client.get(url_muslim)
+        self.assertEqual(res_m.status_code, 200)
+
+        m_marks = res_m.context['marks']
+        m_names = [m.exam_subject.subject.name for m in m_marks]
+        self.assertIn("Islam and Morality Education", m_names)
+        self.assertNotIn("Hindu and Morality Education", m_names)
+
+        # Verify canonical ordering in context marks
+        expected_m_order = [
+            "Bangla 1st Paper",
+            "Bangla 2nd Paper",
+            "English 1st Paper",
+            "English 2nd Paper",
+            "Mathematics",
+            "Islam and Morality Education",
+            "General Science",
+            "Bangladesh and Global Studies",
+            "Arts and Crafts",
+            "Information and Communication Technology"
+        ]
+        self.assertEqual(m_names, expected_m_order)
+
+        # 2. Check Hindu student report card
+        url_hindu = reverse('report_card', args=[self.hindu_student.id, self.exam.id])
+        res_h = self.client.get(url_hindu)
+        self.assertEqual(res_h.status_code, 200)
+
+        h_marks = res_h.context['marks']
+        h_names = [m.exam_subject.subject.name for m in h_marks]
+        self.assertIn("Hindu and Morality Education", h_names)
+        self.assertNotIn("Islam and Morality Education", h_names)
+
+        expected_h_order = [
+            "Bangla 1st Paper",
+            "Bangla 2nd Paper",
+            "English 1st Paper",
+            "English 2nd Paper",
+            "Mathematics",
+            "Hindu and Morality Education",
+            "General Science",
+            "Bangladesh and Global Studies",
+            "Arts and Crafts",
+            "Information and Communication Technology"
+        ]
+        self.assertEqual(h_names, expected_h_order)
+
+        # 3. Verify PDF generation for both students succeeds
+        pdf_res_m = self.client.get(reverse('report_card_pdf', args=[self.muslim_student.id, self.exam.id]))
+        self.assertEqual(pdf_res_m.status_code, 200)
+        self.assertEqual(pdf_res_m['Content-Type'], 'application/pdf')
+
+        pdf_res_h = self.client.get(reverse('report_card_pdf', args=[self.hindu_student.id, self.exam.id]))
+        self.assertEqual(pdf_res_h.status_code, 200)
+        self.assertEqual(pdf_res_h['Content-Type'], 'application/pdf')
+
+    def test_tabulation_sheet_and_result_sheet_multi_religion_handling(self):
+        """
+        Verify that tabulation sheet and result sheet:
+        - Show N/A for non-applicable religion subjects
+        - Do not fail students for non-applicable religion subjects
+        - Compute percentages using each student's applicable full marks
+        - Export CSV accurately with N/A
+        """
+        # Create exam subjects for Islam and Hindu + Maths
+        es_math = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=self.sub_math,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_isl = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=self.sub_isl,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_hin = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=self.sub_hin,
+            full_marks=100.00, pass_marks=33.00
+        )
+
+        # Muslim student has Math=80, Islam=85 (no entry for Hindu)
+        StudentMark.objects.create(student=self.muslim_student, exam_subject=es_math, marks_obtained=Decimal('80.00'))
+        StudentMark.objects.create(student=self.muslim_student, exam_subject=es_isl, marks_obtained=Decimal('85.00'))
+
+        # Hindu student has Math=75, Hindu=90 (no entry for Islam)
+        StudentMark.objects.create(student=self.hindu_student, exam_subject=es_math, marks_obtained=Decimal('75.00'))
+        StudentMark.objects.create(student=self.hindu_student, exam_subject=es_hin, marks_obtained=Decimal('90.00'))
+
+        # 1. Tabulation Sheet web view
+        url = reverse('tabulation_sheet')
+        res = self.client.get(url, {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id
+        })
+        self.assertEqual(res.status_code, 200)
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 2)
+
+        # Muslim row
+        row_m = next(r for r in rows if r['student'].id == self.muslim_student.id)
+        self.assertTrue(row_m['is_passed'])
+        self.assertEqual(row_m['overall_grade'], 'A+')
+        # Total obtained: 80 + 85 = 165 / 200 applicable full marks = 82.5%
+        self.assertEqual(row_m['total_obtained'], Decimal('165.00'))
+        self.assertEqual(row_m['percentage'], 82.5)
+
+        # Hindu mark in Muslim row must be not_applicable
+        hin_in_m = row_m['sub_marks'][2] # es_hin is 3rd subject
+        self.assertTrue(hin_in_m.get('not_applicable'))
+        self.assertEqual(hin_in_m['score'], 'N/A')
+
+        # Hindu row
+        row_h = next(r for r in rows if r['student'].id == self.hindu_student.id)
+        self.assertTrue(row_h['is_passed'])
+        self.assertEqual(row_h['gpa'], 4.50)
+        self.assertEqual(row_h['overall_grade'], 'A')
+        # Total obtained: 75 + 90 = 165 / 200 applicable full marks = 82.5%
+        self.assertEqual(row_h['total_obtained'], Decimal('165.00'))
+        self.assertEqual(row_h['percentage'], 82.5)
+
+        # Islam mark in Hindu row must be not_applicable
+        isl_in_h = row_h['sub_marks'][1] # es_isl is 2nd subject
+        self.assertTrue(isl_in_h.get('not_applicable'))
+        self.assertEqual(isl_in_h['score'], 'N/A')
+
+        # Verify HTML rendered N/A badge
+        html = res.content.decode('utf-8')
+        self.assertIn("N/A", html)
+
+        # 2. Tabulation CSV Export
+        csv_url = reverse('export_tabulation_csv')
+        csv_res = self.client.get(csv_url, {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id
+        })
+        self.assertEqual(csv_res.status_code, 200)
+        csv_content = csv_res.content.decode('utf-8')
+        self.assertIn("N/A", csv_content)
+        self.assertIn("PASSED", csv_content)
+        self.assertNotIn("FAILED", csv_content)
+
+        # 3. Result Sheet View
+        rs_url = reverse('result_sheet')
+        rs_res = self.client.get(rs_url, {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id
+        })
+        self.assertEqual(rs_res.status_code, 200)
+        rs_rows = rs_res.context['student_rows']
+        self.assertEqual(len(rs_rows), 2)
+        self.assertTrue(all(r['is_passed'] for r in rs_rows))
+
+        # 4. Result Sheet CSV Export
+        rs_csv_url = reverse('export_result_sheet_csv')
+        rs_csv_res = self.client.get(rs_csv_url, {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id
+        })
+        self.assertEqual(rs_csv_res.status_code, 200)
+        rs_csv_content = rs_csv_res.content.decode('utf-8')
+        self.assertIn("PASSED", rs_csv_content)
+        self.assertNotIn("FAILED", rs_csv_content)
+
 
 
 

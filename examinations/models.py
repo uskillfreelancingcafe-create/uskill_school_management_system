@@ -151,6 +151,156 @@ def get_combined_subject_type(subject_code, subject_name=""):
     return None
 
 
+def get_subject_religion_type(subject):
+    """
+    Identifies if a subject belongs to a specific religion:
+    Returns 'islam', 'hindu', 'christian', 'buddhist', or None.
+    """
+    if not subject:
+        return None
+    name = (getattr(subject, 'name', '') or '').strip().lower()
+    code = (getattr(subject, 'code', '') or '').strip().lower()
+    group = (getattr(subject, 'group', '') or '').strip().lower()
+
+    if 'islam' in name or 'islam' in group or code.startswith('isl'):
+        return 'islam'
+    if 'hindu' in name or 'hindu' in group or code.startswith('hin'):
+        return 'hindu'
+    if 'christ' in name or 'christ' in group or code.startswith('chr'):
+        return 'christian'
+    if 'buddh' in name or 'buddh' in group or code.startswith('bud'):
+        return 'buddhist'
+    return None
+
+
+def is_student_applicable_for_subject(student, subject):
+    """
+    Determines if a subject is applicable for a given student based on their religion.
+    If the subject is a Religion subject:
+      - If student.religion is specified and matches the subject, returns True.
+      - If student.religion is specified and does NOT match, returns False.
+      - If student.religion is unset, returns True by default.
+    For non-religion subjects, always returns True.
+    """
+    rel_type = get_subject_religion_type(subject)
+    if not rel_type:
+        return True
+
+    std_rel = (getattr(student, 'religion', '') or '').strip().lower() if student else ''
+    if not std_rel:
+        return True
+
+    if rel_type == 'islam':
+        return any(k in std_rel for k in ['islam', 'muslim'])
+    if rel_type == 'hindu':
+        return any(k in std_rel for k in ['hindu'])
+    if rel_type == 'christian':
+        return any(k in std_rel for k in ['christ'])
+    if rel_type == 'buddhist':
+        return any(k in std_rel for k in ['buddh'])
+    return True
+
+
+def get_subject_order_priority(subject):
+    """
+    Returns a sorting tuple (priority_index, sub_priority, subject_name) to sort subjects
+    according to canonical curriculum order:
+    1. Bangla (Bangla 1st Paper, Bangla 2nd Paper)
+    2. English (English 1st Paper, English 2nd Paper)
+    3. Maths (Mathematics, Higher Maths)
+    4. Religion (Islam, Hindu, Christian, Buddhist)
+    5. Science (General Science, Physics, Chemistry, Biology)
+    6. Bangladesh and global studies (BGS, History, Civics, Geography)
+    7. Arts and Crafts (Fine Arts / Charukala)
+    8. ICT (Information and Communication Technology)
+    9. Other electives & business studies (Physical Ed, Agriculture, Accounting, Finance, Business Ent., etc.)
+    """
+    if not subject:
+        return (99, 99, '')
+
+    name = (getattr(subject, 'name', '') or '').strip().upper()
+    code = (getattr(subject, 'code', '') or '').strip().upper()
+
+    # 1. Bangla (exclude Bangladesh and Global Studies)
+    if (('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN')) and 'BANGLADESH' not in name):
+        if '1' in name or '1ST' in name or code == 'BAN101':
+            return (1, 1, name)
+        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J'):
+            return (1, 2, name)
+        return (1, 3, name)
+
+    # 2. English
+    if 'ENGLISH' in name or code.startswith('ENG'):
+        if '1' in name or '1ST' in name or code == 'ENG101':
+            return (2, 1, name)
+        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J'):
+            return (2, 2, name)
+        return (2, 3, name)
+
+    # 3. Maths
+    if 'HIGHER MATH' in name or code.startswith('HMATH'):
+        return (3, 2, name)
+    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH'):
+        return (3, 1, name)
+
+    # 4. Religion
+    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY']) or \
+       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']):
+        if 'ISLAM' in name or code.startswith('ISL'):
+            return (4, 1, name)
+        if 'HINDU' in name or code.startswith('HIN'):
+            return (4, 2, name)
+        if 'CHRIST' in name or code.startswith('CHR'):
+            return (4, 3, name)
+        if 'BUDDH' in name or code.startswith('BUD'):
+            return (4, 4, name)
+        return (4, 5, name)
+
+    # 5. Science
+    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101':
+        return (5, 1, name)
+    if 'PHYSIC' in name or code.startswith('PHY'):
+        return (5, 2, name)
+    if 'CHEMIST' in name or code.startswith('CHE'):
+        return (5, 3, name)
+    if 'BIOLOG' in name or code.startswith('BIO'):
+        return (5, 4, name)
+    if 'SCIENCE' in name:
+        return (5, 5, name)
+
+    # 6. Bangladesh and global studies (BGS)
+    if 'BANGLADESH' in name or 'BGS' in name or code.startswith('BGS'):
+        return (6, 1, name)
+    if 'HISTOR' in name or code.startswith('HIS'):
+        return (6, 2, name)
+    if 'CIVIC' in name or code.startswith('CIV'):
+        return (6, 3, name)
+    if 'GEOGRAPH' in name or code.startswith('GEO'):
+        return (6, 4, name)
+
+    # 7. Arts and Crafts
+    if any(k in name for k in ['ART', 'CRAFT', 'FINE ART', 'CHARUKALA']) or code.startswith('ART'):
+        return (7, 1, name)
+
+    # 8. ICT
+    if 'ICT' in name or 'INFORMATION' in name or 'COMPUTER' in name or code.startswith('ICT'):
+        return (8, 1, name)
+
+    # 9. Other subjects
+    if 'PHYSICAL' in name or 'HEALTH' in name:
+        return (9, 1, name)
+    if 'AGRICULTUR' in name or code.startswith('AGR'):
+        return (9, 2, name)
+    if 'ACCOUNT' in name or code.startswith('ACC'):
+        return (9, 3, name)
+    if 'FINANCE' in name or code.startswith('FIN'):
+        return (9, 4, name)
+    if 'ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE'):
+        return (9, 5, name)
+
+    return (10, 1, name)
+
+
 def _resolve_grade_and_gp(percentage, is_passed):
     if not is_passed:
         return "F", Decimal('0.00')
@@ -303,9 +453,12 @@ def link_combined_marks(marks_list, class_level=None):
             papers[2]._combined_cache = ctx
 
 
-def prepare_marksheet_marks(marks_list, class_level=None):
+def prepare_marksheet_marks(marks_list, class_level=None, student=None):
     """
     Prepares student marks for the marksheet table:
+    - Filters out religion subjects that do not match the student's religion.
+    - Sorts marks into canonical NCTB curriculum order:
+      Bangla, English, Maths, Religion, Science, BGS, Arts and Crafts, ICT, others.
     - Pairs combined companion papers (Bangla 1st & 2nd, English 1st & 2nd) so Paper 1
       is immediately followed by Paper 2.
     - Annotates `m.is_combined_head = True` on Paper 1 (so Grade, GP, and Status span 2 rows).
@@ -315,13 +468,26 @@ def prepare_marksheet_marks(marks_list, class_level=None):
     if not marks_list:
         return []
 
-    cl = class_level or (marks_list[0].exam_subject.class_level if hasattr(marks_list[0], 'exam_subject') else None)
-    link_combined_marks(marks_list, cl)
+    std = student or (marks_list[0].student if hasattr(marks_list[0], 'student') else None)
+
+    # 1. Filter by student religion if applicable
+    filtered_marks = []
+    for m in marks_list:
+        sub = m.exam_subject.subject if (hasattr(m, 'exam_subject') and m.exam_subject) else None
+        if sub and std and not is_student_applicable_for_subject(std, sub):
+            continue
+        filtered_marks.append(m)
+
+    # 2. Sort by canonical curriculum order
+    filtered_marks.sort(key=lambda m: get_subject_order_priority(m.exam_subject.subject if (hasattr(m, 'exam_subject') and m.exam_subject) else None))
+
+    cl = class_level or (filtered_marks[0].exam_subject.class_level if (filtered_marks and hasattr(filtered_marks[0], 'exam_subject')) else None)
+    link_combined_marks(filtered_marks, cl)
 
     ordered_marks = []
     seen_marks = set()
 
-    for m in marks_list:
+    for m in filtered_marks:
         if m in seen_marks:
             continue
 

@@ -14,7 +14,7 @@ from core.models import SchoolSetting
 from students.models import StudentEnrollment
 from examinations.models import (
     StudentMark, GradeScale, link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
-    resolve_overall_grade_and_remark
+    resolve_overall_grade_and_remark, is_student_applicable_for_subject
 )
 
 def generate_report_card_pdf(student, exam, school=None):
@@ -44,7 +44,7 @@ def generate_report_card_pdf(student, exam, school=None):
     ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
 
     cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
-    marks = prepare_marksheet_marks(marks, cl)
+    marks = prepare_marksheet_marks(marks, cl, student=student)
 
     total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
     total_full = sum(m.exam_subject.full_marks for m in marks)
@@ -88,7 +88,8 @@ def generate_report_card_pdf(student, exam, school=None):
 
         ranked = []
         for enr in sec_enrollments:
-            sm = sec_marks_map.get(enr.student_id, [])
+            sm_raw = sec_marks_map.get(enr.student_id, [])
+            sm = [m for m in sm_raw if is_student_applicable_for_subject(enr.student, m.exam_subject.subject)]
             stot = sum(m.marks_obtained for m in sm if not m.is_absent)
             spassed = all(m.is_passed for m in sm) if sm else False
             sgps = get_curriculum_subject_grade_points(sm, cl)
