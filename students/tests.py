@@ -1329,6 +1329,38 @@ class StudentPrivilegeTests(TestCase):
         s_first.refresh_from_db()
         self.assertEqual(s_first.first_name, 'David-Updated')
 
+    def test_bulk_csv_admission_with_group_and_default_parent_info(self):
+        self.client.force_login(self.admin)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        c9 = ClassLevel.objects.create(name="Class 9", numeric_order=9)
+        Section.objects.create(class_level=c9, name="A")
+
+        csv_content = (
+            "roll_number,admission_number,first_name,last_name,class_level,section,group,gender,religion\n"
+            "1,20269001,Samia,Putul,Class 9,A,Science,Female,Islam\n"
+            "2,20269002,Afroza,Akter,Class 9,A,Humanities,Female,Islam\n"
+        )
+        csv_file = SimpleUploadedFile("grade9_import.csv", csv_content.encode('utf-8'), content_type="text/csv")
+
+        post_data = {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'csv_file': csv_file,
+            'update_existing': '1',
+        }
+        res = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Successfully")
+
+        enr1 = StudentEnrollment.objects.filter(student__admission_number='20269001').first()
+        self.assertIsNotNone(enr1)
+        self.assertEqual(enr1.group, 'Science')
+
+        enr2 = StudentEnrollment.objects.filter(student__admission_number='20269002').first()
+        self.assertIsNotNone(enr2)
+        self.assertEqual(enr2.group, 'Humanities')
+
 
 
 

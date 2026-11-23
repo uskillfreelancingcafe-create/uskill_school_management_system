@@ -1254,6 +1254,15 @@ def bulk_student_admission(request):
                     addr = (row.get('address') or '').strip()
                     status_str = (row.get('status') or '').strip().lower()
                     is_active = False if status_str in ('inactive', 'disabled', 'archived', 'false', '0') else True
+                    group_str = (row.get('group') or row.get('stream') or row.get('academic_group') or '').strip()
+                    if group_str:
+                        gl = group_str.lower()
+                        if 'sci' in gl:
+                            group_str = 'Science'
+                        elif 'hum' in gl or 'art' in gl:
+                            group_str = 'Humanities'
+                        elif 'bus' in gl or 'com' in gl:
+                            group_str = 'Business Studies'
 
                     # Backward compatibility fallback for merged full_name / name column
                     if not fname and not lname:
@@ -1363,11 +1372,11 @@ def bulk_student_admission(request):
                             line_errors.append(f"Invalid Date of Birth '{dob_str}' (expected YYYY-MM-DD)")
 
                     if not p_name:
-                        line_errors.append("Parent name is required")
+                        p_name = f"Guardian of {fname}"
                     if not p_phone:
-                        line_errors.append("Parent phone is required")
+                        p_phone = "NA"
                     if not addr:
-                        line_errors.append("Address is required")
+                        addr = "Khama"
 
                     if line_errors:
                         errors.append(f"Line {line_idx}: " + "; ".join(line_errors))
@@ -1394,6 +1403,7 @@ def bulk_student_admission(request):
                             'class_level': target_class,
                             'section': target_section,
                             'roll_number': roll,
+                            'group': group_str or None,
                         })
 
                 if not valid_rows and not errors:
