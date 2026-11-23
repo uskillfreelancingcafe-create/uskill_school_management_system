@@ -116,6 +116,12 @@ def is_junior_class(class_level):
             return True
         if class_level.numeric_order in [9, 10]:
             return False
+    if hasattr(class_level, 'name') and class_level.name:
+        name_lower = class_level.name.lower()
+        if any(g in name_lower for g in ['class 6', 'class 7', 'class 8', 'grade 6', 'grade 7', 'grade 8', 'six', 'seven', 'eight']):
+            return True
+        if any(g in name_lower for g in ['class 9', 'class 10', 'grade 9', 'grade 10', 'nine', 'ten']):
+            return False
     if hasattr(class_level, 'has_groups'):
         return not class_level.has_groups
     return False

@@ -876,6 +876,85 @@ class ExaminationViewsTests(TestCase):
         self.assertEqual(res.context['gpa'], 4.00)
         self.assertContains(res, "Combined Bangla")
 
+    def test_junior_grade_6_to_8_combined_bangla_and_english_150_marks_logic(self):
+        """
+        Verify that for junior classes (Grade 6 to 8):
+        - Bangla 1st (100) + Bangla 2nd (50) is evaluated as a combined 150-mark paper.
+        - Percentage is calculated strictly on the total 150 marks:
+          e.g. 60 (Bangla 1st) + 30 (Bangla 2nd) = 90 / 150 -> 60.00%.
+        - English 1st (100) + English 2nd (50) is evaluated as a combined 150-mark paper:
+          e.g. 80 (English 1st) + 40 (English 2nd) = 120 / 150 -> 80.00% (A+).
+        - Pass threshold is 49.50 (33% of 150).
+        - In GPA calculation, combined papers count as 1 curriculum subject each.
+        """
+        grade7 = ClassLevel.objects.create(name="Class 7", numeric_order=7)
+        sec7 = Section.objects.create(class_level=grade7, name="A")
+        std7 = Student.objects.create(
+            admission_number="ADM-G7-01", first_name="Rahim", last_name="Uddin",
+            gender="M", date_of_birth=date(2013, 5, 5),
+            parent_name="Parent R", parent_phone="01700000001"
+        )
+        StudentEnrollment.objects.create(
+            student=std7, session=self.session, class_level=grade7, section=sec7, roll_number=1
+        )
+
+        # Fetch or create NCTB junior subjects
+        sub_ban1, _ = Subject.objects.get_or_create(code="BAN101", defaults={"name": "BANGLA 1ST PAPER", "full_marks": 100.00, "pass_marks": 33.00})
+        sub_ban2, _ = Subject.objects.get_or_create(code="BAN102J", defaults={"name": "BANGLA 2ND PAPER", "full_marks": 50.00, "pass_marks": 16.50})
+        sub_eng1, _ = Subject.objects.get_or_create(code="ENG101", defaults={"name": "ENGLISH 1ST PAPER", "full_marks": 100.00, "pass_marks": 33.00})
+        sub_eng2, _ = Subject.objects.get_or_create(code="ENG102J", defaults={"name": "ENGLISH 2ND PAPER", "full_marks": 50.00, "pass_marks": 16.50})
+        sub_math, _ = Subject.objects.get_or_create(code="MATH101", defaults={"name": "MATHEMATICS", "full_marks": 100.00, "pass_marks": 33.00})
+
+        es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_ban1, full_marks=100.00, pass_marks=33.00)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_ban2, full_marks=50.00, pass_marks=16.50)
+        es_e1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_eng1, full_marks=100.00, pass_marks=33.00)
+        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_eng2, full_marks=50.00, pass_marks=16.50)
+        es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_math, full_marks=100.00, pass_marks=33.00)
+
+        # Marks entry:
+        # Bangla: 60/100 + 30/50 = 90 / 150 = 60.00% -> Grade B / GP 3.00
+        # English: 80/100 + 40/50 = 120 / 150 = 80.00% -> Grade A+ / GP 5.00
+        # Math: 85/100 = 85.00% -> Grade A+ / GP 5.00
+        m_b1 = StudentMark.objects.create(exam_subject=es_b1, student=std7, marks_obtained=60.00)
+        m_b2 = StudentMark.objects.create(exam_subject=es_b2, student=std7, marks_obtained=30.00)
+        m_e1 = StudentMark.objects.create(exam_subject=es_e1, student=std7, marks_obtained=80.00)
+        m_e2 = StudentMark.objects.create(exam_subject=es_e2, student=std7, marks_obtained=40.00)
+        m_m = StudentMark.objects.create(exam_subject=es_m, student=std7, marks_obtained=85.00)
+
+        # Verify combined context on StudentMark
+        ctx_b = m_b1.get_combined_context()
+        self.assertIsNotNone(ctx_b)
+        self.assertEqual(ctx_b['combined_score'], Decimal('90.00'))
+        self.assertEqual(ctx_b['combined_full'], Decimal('150.00'))
+        self.assertEqual(ctx_b['combined_pass'], Decimal('49.50'))
+        self.assertEqual(ctx_b['percentage'], 60.00) # (90/150)*100
+        self.assertTrue(ctx_b['is_passed'])
+        self.assertEqual(m_b1.percentage, 60.00)
+        self.assertEqual(m_b2.percentage, 60.00)
+
+        ctx_e = m_e1.get_combined_context()
+        self.assertIsNotNone(ctx_e)
+        self.assertEqual(ctx_e['combined_score'], Decimal('120.00'))
+        self.assertEqual(ctx_e['combined_full'], Decimal('150.00'))
+        self.assertEqual(ctx_e['percentage'], 80.00) # (120/150)*100
+        self.assertEqual(ctx_e['grade'], 'A+')
+        self.assertEqual(ctx_e['grade_point'], Decimal('5.00'))
+
+        # Report card view assertions:
+        url = reverse('report_card', args=[std7.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        # 3 unique curriculum subjects: Bangla (3.00) + English (5.00) + Math (5.00) = 13.00 / 3 = 4.33
+        self.assertEqual(res.context['gpa'], 4.33)
+        # In test setUp, grade scales are A+ (5.0), B (3.0), F (0.0). Since 4.33 < 5.0, it maps to 'B'
+        self.assertEqual(res.context['overall_grade'], 'B')
+        self.assertTrue(res.context['all_passed'])
+
+        # Check template displays combined note and 150-mark base
+        self.assertContains(res, "Combined Bangla (90/150)")
+        self.assertContains(res, "Combined English (120/150)")
+
     def test_report_card_shows_cq_mcq_practical_and_total_grade(self):
         """
         Verify that report_card web view displays:
