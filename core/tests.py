@@ -388,7 +388,31 @@ class CoreViewsTests(TestCase):
         self.assertEqual(ctx['male_pct'], round(3 / 7 * 100, 1))
         self.assertEqual(ctx['female_pct'], round(4 / 7 * 100, 1))
 
-        # Grade 9 & 10 Summary
+        # Separated Grade 9 Summary
+        g9 = ctx['grade_9_summary']
+        self.assertEqual(g9['total'], 3)
+        self.assertEqual(g9['male'], 2)
+        self.assertEqual(g9['female'], 1)
+        self.assertEqual(g9['science']['total'], 1)
+        self.assertEqual(g9['science']['male'], 1)
+        self.assertEqual(g9['science']['female'], 0)
+        self.assertEqual(g9['humanities']['total'], 1)
+        self.assertEqual(g9['humanities']['female'], 1)
+        self.assertEqual(g9['business']['total'], 1)
+        self.assertEqual(g9['business']['male'], 1)
+
+        # Separated Grade 10 Summary
+        g10 = ctx['grade_10_summary']
+        self.assertEqual(g10['total'], 2)
+        self.assertEqual(g10['male'], 0)
+        self.assertEqual(g10['female'], 2)
+        self.assertEqual(g10['science']['total'], 2)
+        self.assertEqual(g10['science']['male'], 0)
+        self.assertEqual(g10['science']['female'], 2)
+        self.assertEqual(g10['humanities']['total'], 0)
+        self.assertEqual(g10['business']['total'], 0)
+
+        # Combined Grade 9 & 10 Summary (for backward compatibility)
         g910 = ctx['grade_9_10_summary']
         self.assertEqual(g910['total'], 5)  # 3 in Grade 9 + 2 in Grade 10
         self.assertEqual(g910['science']['total'], 3)  # 1 boy in G9 + 2 girls in G10
@@ -414,11 +438,11 @@ class CoreViewsTests(TestCase):
         self.assertEqual(classwise['Grade 10']['total_students'], 2)
         self.assertTrue(classwise['Grade 10']['has_groups'])
 
-        # Verify HTML contains group sections and labels
-        self.assertContains(res, 'Science Group')
-        self.assertContains(res, 'Humanities Group')
-        self.assertContains(res, 'Business Studies Group')
-        self.assertContains(res, 'Grades 9 &amp; 10 Academic Groups')
+        # Verify HTML contains separated group sections and labels
+        self.assertContains(res, 'Grade 9 Students')
+        self.assertContains(res, 'Grade 10 Students')
+        self.assertContains(res, 'Academic Groups Breakdown')
+        self.assertContains(res, 'Separated group distribution for Grade 9 and Grade 10')
         self.assertContains(res, 'Classwise Student Distribution')
 
 

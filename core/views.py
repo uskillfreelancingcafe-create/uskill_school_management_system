@@ -102,16 +102,22 @@ def dashboard(request):
     all_classes = ClassLevel.objects.prefetch_related('sections').all().order_by('numeric_order')
     classwise_students = []
 
-    # Aggregators for Grades 9 & 10 high school summary
-    grade_9_10_summary = {
-        'total': 0,
-        'male': 0,
-        'female': 0,
-        'science': {'name': 'Science', 'total': 0, 'male': 0, 'female': 0},
-        'humanities': {'name': 'Humanities', 'total': 0, 'male': 0, 'female': 0},
-        'business': {'name': 'Business Studies', 'total': 0, 'male': 0, 'female': 0},
-        'unassigned': {'name': 'General / Unassigned', 'total': 0, 'male': 0, 'female': 0},
-    }
+    # Aggregators for Grades 9 and 10 high school summaries
+    def _create_group_summary(label):
+        return {
+            'label': label,
+            'total': 0,
+            'male': 0,
+            'female': 0,
+            'science': {'name': 'Science', 'total': 0, 'male': 0, 'female': 0},
+            'humanities': {'name': 'Humanities', 'total': 0, 'male': 0, 'female': 0},
+            'business': {'name': 'Business Studies', 'total': 0, 'male': 0, 'female': 0},
+            'unassigned': {'name': 'General / Unassigned', 'total': 0, 'male': 0, 'female': 0},
+        }
+
+    grade_9_summary = _create_group_summary('Grade 9')
+    grade_10_summary = _create_group_summary('Grade 10')
+    grade_9_10_summary = _create_group_summary('Grades 9 & 10')
 
     def _resolve_student_group(enr):
         if enr.group:
@@ -179,7 +185,37 @@ def dashboard(request):
 
             groups_data = list(groups_map.values())
 
-            # Update overall high school grade 9-10 summary
+            # Update specific Grade 9 summary
+            if cl.numeric_order == 9:
+                grade_9_summary['total'] += total_enrolled
+                grade_9_summary['male'] += m_count
+                grade_9_summary['female'] += f_count
+                for k_code, k_map in [
+                    ('science', 'Science'),
+                    ('humanities', 'Humanities'),
+                    ('business', 'Business Studies'),
+                    ('unassigned', 'Unassigned'),
+                ]:
+                    grade_9_summary[k_code]['total'] += groups_map[k_map]['total']
+                    grade_9_summary[k_code]['male'] += groups_map[k_map]['male']
+                    grade_9_summary[k_code]['female'] += groups_map[k_map]['female']
+
+            # Update specific Grade 10 summary
+            if cl.numeric_order == 10:
+                grade_10_summary['total'] += total_enrolled
+                grade_10_summary['male'] += m_count
+                grade_10_summary['female'] += f_count
+                for k_code, k_map in [
+                    ('science', 'Science'),
+                    ('humanities', 'Humanities'),
+                    ('business', 'Business Studies'),
+                    ('unassigned', 'Unassigned'),
+                ]:
+                    grade_10_summary[k_code]['total'] += groups_map[k_map]['total']
+                    grade_10_summary[k_code]['male'] += groups_map[k_map]['male']
+                    grade_10_summary[k_code]['female'] += groups_map[k_map]['female']
+
+            # Update combined Grade 9 & 10 summary
             grade_9_10_summary['total'] += total_enrolled
             grade_9_10_summary['male'] += m_count
             grade_9_10_summary['female'] += f_count
@@ -253,6 +289,8 @@ def dashboard(request):
 
         # Student Breakdowns
         'classwise_students': classwise_students,
+        'grade_9_summary': grade_9_summary,
+        'grade_10_summary': grade_10_summary,
         'grade_9_10_summary': grade_9_10_summary,
         'current_session': current_session,
         'today': today,
