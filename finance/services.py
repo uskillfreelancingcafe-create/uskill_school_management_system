@@ -36,6 +36,7 @@ def get_fee_title_choices():
         ('Re-admission Fee', 'Re-admission Fee'),
         ('Development Fee', 'Development Fee'),
         ('Full Year Composite Fee', 'Full Year Composite Fee'),
+        ('Remaining Annual Fee Balance', 'Remaining Annual Fee Balance'),
     ]
     facility = [
         ('Lab & ICT Fee', 'Lab & ICT Fee'),
@@ -357,6 +358,72 @@ def calculate_student_annual_fee(student, session=None):
     }
 
 
+def get_student_category_breakdown(student, session=None):
+    """
+    Computes already invoiced and paid quantities and amounts for each fee category
+    for a student within an academic session.
+    """
+    if not session:
+        session = AcademicSession.objects.filter(is_current=True).first()
+    if not student or not session:
+        return {}
+
+    categories = list(FeeCategory.objects.all())
+    cat_usage = {
+        cat.id: {
+            'category_id': cat.id,
+            'category_name': cat.name,
+            'frequency': cat.frequency,
+            'is_tuition': cat.is_tuition or ('tuition' in cat.name.lower()),
+            'invoiced_qty': Decimal('0.00'),
+            'paid_qty': Decimal('0.00'),
+            'invoiced_amount': Decimal('0.00'),
+            'paid_amount': Decimal('0.00'),
+        }
+        for cat in categories
+    }
+
+    invoices = student.invoices.filter(session=session).prefetch_related('items__category', 'payments')
+    for inv in invoices:
+        total_amt = Decimal(str(inv.total_amount))
+        total_pd = Decimal(str(inv.total_paid))
+        paid_ratio = (total_pd / total_amt) if total_amt > 0 else Decimal('1.00')
+        paid_ratio = min(Decimal('1.00'), max(Decimal('0.00'), paid_ratio))
+
+        items = list(inv.items.all())
+        if items:
+            for it in items:
+                matched_cat = it.category
+                if not matched_cat:
+                    desc_lower = (it.description or '').lower()
+                    for cat in categories:
+                        if cat.name.lower() in desc_lower or (cat.is_tuition and 'tuition' in desc_lower):
+                            matched_cat = cat
+                            break
+                if matched_cat and matched_cat.id in cat_usage:
+                    qty = Decimal(str(it.quantity))
+                    tot = Decimal(str(it.total_amount))
+                    cat_usage[matched_cat.id]['invoiced_qty'] += qty
+                    cat_usage[matched_cat.id]['invoiced_amount'] += tot
+                    cat_usage[matched_cat.id]['paid_qty'] += qty * paid_ratio
+                    cat_usage[matched_cat.id]['paid_amount'] += tot * paid_ratio
+        else:
+            # Single-title invoice (e.g. "Annual Session Fee", "January Tuition Fee")
+            title_lower = (inv.title or '').lower()
+            matched_cat = None
+            for cat in categories:
+                if cat.name.lower() in title_lower or (cat.is_tuition and 'tuition' in title_lower):
+                    matched_cat = cat
+                    break
+            if matched_cat and matched_cat.id in cat_usage:
+                cat_usage[matched_cat.id]['invoiced_qty'] += Decimal('1.00')
+                cat_usage[matched_cat.id]['invoiced_amount'] += total_amt
+                cat_usage[matched_cat.id]['paid_qty'] += Decimal('1.00') * paid_ratio
+                cat_usage[matched_cat.id]['paid_amount'] += total_pd
+
+    return cat_usage
+
+
 def calculate_fee_for_title(student, session, title):
     """
     Calculates the suggested invoice amount for a specific fee title based on
@@ -380,19 +447,39 @@ def calculate_fee_for_title(student, session, title):
 
     title_lower = (title or '').lower()
 
-    # If full year composite fee requested
-    if 'full year' in title_lower or 'composite' in title_lower:
+    # If full year composite fee or remaining annual balance requested
+    if 'full year' in title_lower or 'composite' in title_lower or 'remaining' in title_lower or 'annual balance' in title_lower:
         ann = calculate_student_annual_fee(student, session)
+        net_annual = float(ann['net_annual_total'])
+        total_paid = float(ann['total_paid'])
+        remaining_due = float(ann['remaining_annual_due'])
+
+        if total_paid > 0:
+            suggested_amount = remaining_due
+            explanation = (
+                f"Remaining Annual Fee Balance: ৳{remaining_due:,.2f} "
+                f"(Net Annual Total: ৳{net_annual:,.2f} − Already Paid: ৳{total_paid:,.2f})"
+            )
+            if remaining_due <= 0:
+                explanation = f"All annual fees for {session.name} have already been fully paid (৳{total_paid:,.2f} paid). Balance due: ৳0.00."
+        else:
+            suggested_amount = net_annual
+            explanation = f"Full Year Fee for {student.get_privilege_display()} ({ann['waiver_info']['description']})"
+
         return {
             'success': True,
+            'status': 'success',
             'student_name': student.full_name,
             'class_name': class_level.name if class_level else '',
             'privilege': privilege,
             'privilege_display': student.get_privilege_display(),
             'standard_amount': float(ann['standard_annual_total']),
             'discount_amount': float(ann['total_discount']),
-            'net_amount': float(ann['net_annual_total']),
-            'explanation': f"Full Year Fee for {student.get_privilege_display()} ({ann['waiver_info']['description']})"
+            'net_amount': float(suggested_amount),
+            'amount': float(suggested_amount),
+            'total_paid': total_paid,
+            'remaining_annual_due': remaining_due,
+            'explanation': explanation,
         }
 
     # Find matching fee structure
@@ -421,6 +508,26 @@ def calculate_fee_for_title(student, session, title):
             base_amount = matched_fs.amount
             if matched_fs.category.is_tuition or 'tuition' in matched_fs.category.name.lower():
                 is_tuition = True
+
+            # Check if this single annual category was already paid for this student in this session
+            usage = get_student_category_breakdown(student, session)
+            u = usage.get(matched_fs.category.id)
+            if u and matched_fs.category.frequency == 'ANNUAL' and u['paid_qty'] >= 1:
+                return {
+                    'success': True,
+                    'status': 'success',
+                    'student_name': student.full_name,
+                    'class_name': class_level.name if class_level else '',
+                    'privilege': privilege,
+                    'privilege_display': student.get_privilege_display(),
+                    'standard_amount': float(base_amount),
+                    'discount_amount': 0.0,
+                    'discount_percent': 0.0,
+                    'net_amount': 0.0,
+                    'amount': 0.0,
+                    'is_tuition': False,
+                    'explanation': f"Already Settled: {matched_fs.category.name} was already paid (৳{float(u['paid_amount']):,.2f}) for this student in {session.name}. Balance: ৳0.00.",
+                }
 
     # Fallback to default benchmarks if not configured
     if base_amount == Decimal('0.00') and class_level:

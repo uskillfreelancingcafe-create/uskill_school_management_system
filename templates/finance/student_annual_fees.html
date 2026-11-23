@@ -225,9 +225,9 @@
                                     title="View Fee Breakdown">
                                     <i class="bi bi-list-ul"></i> Breakdown
                                 </button>
-                                <a href="{% url 'invoice_create' %}?student={{ row.student.id }}&session={{ selected_session.id }}"
+                                <a href="{% url 'invoice_create' %}?student={{ row.student.id }}&session={{ selected_session.id }}&action=remaining"
                                     class="btn btn-outline-primary btn-sm"
-                                    title="Issue Fee Invoice for this Student">
+                                    title="Issue Fee Invoice for Remaining Annual Balance">
                                     <i class="bi bi-receipt"></i> Invoice
                                 </a>
                             </div>
@@ -324,7 +324,7 @@
                                         </div>
                                         <div class="modal-footer border-0 pt-0">
                                             <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
-                                            <a href="{% url 'invoice_create' %}?student={{ row.student.id }}&session={{ selected_session.id }}" class="btn btn-primary px-4 fw-semibold">
+                                            <a href="{% url 'invoice_create' %}?student={{ row.student.id }}&session={{ selected_session.id }}&action=remaining" class="btn btn-primary px-4 fw-semibold">
                                                 <i class="bi bi-receipt me-1"></i> Issue Invoice
                                             </a>
                                         </div>

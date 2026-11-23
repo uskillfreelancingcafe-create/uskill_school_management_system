@@ -57,6 +57,30 @@
                         </div>
                         <span id="studentPrivilegeDesc" class="text-muted small">Standard fees apply</span>
                     </div>
+
+                    <!-- Student Annual Billing Status Card -->
+                    <div id="studentAnnualBillingBox" class="mt-2 p-3 rounded-3 bg-light border small d-none">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                    <i class="bi bi-wallet2 text-primary"></i> Annual Fee Status (<span id="billingSessionName">Session</span>)
+                                </div>
+                                <div class="text-muted mt-1" id="billingSummaryText">
+                                    Net Annual Total: <strong id="lblNetAnnual" class="text-dark">৳0.00</strong> &bull;
+                                    Paid to Date: <strong id="lblTotalPaid" class="text-success">৳0.00</strong> &bull;
+                                    Remaining Due: <strong id="lblAnnualDue" class="text-danger">৳0.00</strong>
+                                </div>
+                                <div id="billingUnpaidWarning" class="text-warning-emphasis fw-semibold mt-1 d-none">
+                                    <i class="bi bi-exclamation-circle-fill me-1"></i> Student has existing unpaid invoice balance of <span id="lblUnpaidInvoice">৳0.00</span>.
+                                </div>
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-1 px-3 d-none shadow-sm" id="btnFillRemainingFees">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i> Fill Remaining Year Fees
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 2. Session & Due Date -->
@@ -476,7 +500,41 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.student.class_name && privClassBadge) {
                     privClassBadge.textContent = data.student.class_name;
                 }
-                renderFeeItemsTable(data.fee_items, data.waiver_info);
+
+                // Update annual billing status banner
+                const ann = data.annual_summary;
+                const annualBox = document.getElementById('studentAnnualBillingBox');
+                if (ann && annualBox) {
+                    document.getElementById('lblNetAnnual').textContent = `৳${ann.net_annual_total.toFixed(2)}`;
+                    document.getElementById('lblTotalPaid').textContent = `৳${ann.total_paid.toFixed(2)}`;
+                    document.getElementById('lblAnnualDue').textContent = `৳${ann.remaining_annual_due.toFixed(2)}`;
+                    document.getElementById('billingSessionName').textContent = (data.session && data.session.name) ? data.session.name : 'Current Session';
+
+                    const btnFill = document.getElementById('btnFillRemainingFees');
+                    if (btnFill) {
+                        if (ann.total_paid > 0 && ann.remaining_annual_due > 0) {
+                            btnFill.classList.remove('d-none');
+                        } else {
+                            btnFill.classList.add('d-none');
+                        }
+                    }
+
+                    const unpaidWarn = document.getElementById('billingUnpaidWarning');
+                    if (unpaidWarn) {
+                        if (ann.unpaid_invoice_balance > 0) {
+                            document.getElementById('lblUnpaidInvoice').textContent = `৳${ann.unpaid_invoice_balance.toFixed(2)}`;
+                            unpaidWarn.classList.remove('d-none');
+                        } else {
+                            unpaidWarn.classList.add('d-none');
+                        }
+                    }
+
+                    annualBox.classList.remove('d-none');
+                } else if (annualBox) {
+                    annualBox.classList.add('d-none');
+                }
+
+                renderFeeItemsTable(data.fee_items, data.waiver_info, data.annual_summary);
             }
         } catch (e) {
             console.error("Error fetching student fee items:", e);
@@ -489,7 +547,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function renderFeeItemsTable(items, waiverInfo) {
+    function renderFeeItemsTable(items, waiverInfo, annualSummary) {
         if (!items || items.length === 0) {
             feeItemsTbody.innerHTML = `
                 <tr>
@@ -504,21 +562,38 @@ document.addEventListener('DOMContentLoaded', function () {
         items.forEach((item, idx) => {
             const isMonthly = item.is_tuition || item.frequency === 'MONTHLY';
             const isTerm = item.frequency === 'PER_TERM';
-            const defaultQty = item.default_qty || 1;
+            const isFullyPaid = item.is_fully_paid === true;
+            const isChecked = item.default_checked !== false;
+            const defaultQty = item.default_qty !== undefined ? item.default_qty : (isFullyPaid ? 0 : 1);
+
+            let statusBadge = '';
+            if (isFullyPaid) {
+                statusBadge = `<span class="badge bg-success-subtle text-success border ms-1"><i class="bi bi-check-circle-fill me-1"></i>Already Paid (${item.already_paid_qty}/${item.annual_max_qty})</span>`;
+            } else if (item.already_paid_qty > 0) {
+                statusBadge = `<span class="badge bg-info-subtle text-info-emphasis border ms-1">${item.already_paid_qty} ${item.qty_label} Paid &bull; ${item.remaining_qty} Left</span>`;
+            }
 
             let quickPresets = '';
             if (isMonthly) {
+                const remainingPreset = (item.remaining_qty > 0 && item.remaining_qty !== 6 && item.remaining_qty !== 12)
+                    ? `<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">Remaining (${item.remaining_qty} mos)</button>`
+                    : '';
                 quickPresets = `
                     <div class="btn-group btn-group-sm mt-1" role="group">
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 mo</button>
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="3">3 mos</button>
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="6">6 mos</button>
+                        ${remainingPreset}
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="12">12 mos</button>
                     </div>`;
             } else if (isTerm) {
+                const termPreset = (item.remaining_qty === 1)
+                    ? `<button type="button" class="btn btn-outline-primary py-0 px-1 btn-qty-preset fw-semibold" data-qty="1">Remaining (1 Term)</button>`
+                    : '';
                 quickPresets = `
                     <div class="btn-group btn-group-sm mt-1" role="group">
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="1">1 Term</button>
+                        ${termPreset}
                         <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-qty-preset" data-qty="2">2 Terms</button>
                     </div>`;
             }
@@ -528,14 +603,14 @@ document.addEventListener('DOMContentLoaded', function () {
                               '<span class="badge bg-light text-dark border">Annual</span>');
 
             html += `
-                <tr class="fee-item-row" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}">
+                <tr class="fee-item-row ${isFullyPaid ? 'table-light' : ''}" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}" data-is-fully-paid="${isFullyPaid}" data-remaining-qty="${item.remaining_qty}">
                     <td class="text-center">
-                        <input type="checkbox" class="form-check-input fee-item-check" checked>
+                        <input type="checkbox" class="form-check-input fee-item-check" ${isChecked ? 'checked' : ''}>
                     </td>
                     <td>
                         <div class="d-flex align-items-center justify-content-between">
                             <span class="fw-semibold text-dark fee-item-name">${item.category_name}</span>
-                            ${freqBadge}
+                            <div>${statusBadge} ${freqBadge}</div>
                         </div>
                         <input type="hidden" class="fee-item-desc" value="${item.category_name}">
                     </td>
@@ -544,7 +619,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     </td>
                     <td>
                         <div class="d-flex align-items-center justify-content-center gap-1">
-                            <input type="number" step="1" min="1" max="100" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}">
+                            <input type="number" step="1" min="0" max="100" class="form-control form-control-sm text-center fee-item-qty" style="width: 70px;" value="${defaultQty}">
                             <small class="text-muted">${item.qty_label || 'Qty'}</small>
                         </div>
                         ${quickPresets}
@@ -902,6 +977,27 @@ document.addEventListener('DOMContentLoaded', function () {
             if (modeSingle.checked) {
                 fetchSingleCalculatedAmount();
             }
+        });
+    }
+
+    const btnFillRemaining = document.getElementById('btnFillRemainingFees');
+    if (btnFillRemaining) {
+        btnFillRemaining.addEventListener('click', function () {
+            document.querySelectorAll('.fee-item-row').forEach(row => {
+                const isFullyPaid = row.dataset.isFullyPaid === 'true';
+                const remainingQty = parseInt(row.dataset.remainingQty, 10) || 0;
+                const chk = row.querySelector('.fee-item-check');
+                const qtyInput = row.querySelector('.fee-item-qty');
+
+                if (isFullyPaid || remainingQty <= 0) {
+                    if (chk) chk.checked = false;
+                    if (qtyInput) qtyInput.value = 0;
+                } else {
+                    if (chk) chk.checked = true;
+                    if (qtyInput) qtyInput.value = remainingQty;
+                }
+            });
+            recalculateMultiItems();
         });
     }
 

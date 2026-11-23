@@ -16,6 +16,7 @@ from .pdf_generator import generate_invoice_pdf, generate_3part_challan_pdf
 from .services import (
     calculate_student_annual_fee,
     calculate_fee_for_title,
+    get_student_category_breakdown,
     seed_standard_fee_structures,
     seed_standard_fee_categories,
     get_default_fee_structure_templates_for_class,
@@ -232,6 +233,10 @@ def invoice_create(request):
         initial_student = request.GET.get('student')
         initial_title = request.GET.get('title')
         initial_session = request.GET.get('session')
+        initial_action = request.GET.get('action')
+        if initial_action == 'remaining' and not initial_title:
+            initial_title = 'Remaining Annual Fee Balance'
+
         from datetime import timedelta
         initial_data = {
             'due_date': (date.today() + timedelta(days=15)).strftime('%Y-%m-%d')
@@ -303,6 +308,9 @@ def api_student_fee_items(request):
             session=session, class_level=class_level
         ).select_related('category').order_by('category__name'))
 
+    ann = calculate_student_annual_fee(student, session)
+    usage = get_student_category_breakdown(student, session)
+
     fee_items = []
     if structures:
         for fs in structures:
@@ -313,21 +321,46 @@ def api_student_fee_items(request):
             base_amt = float(fs.amount)
             discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
 
+            u = usage.get(cat.id, {
+                'invoiced_qty': Decimal('0'),
+                'paid_qty': Decimal('0'),
+                'invoiced_amount': Decimal('0'),
+                'paid_amount': Decimal('0'),
+            })
+            paid_qty = float(u['paid_qty'])
+            invoiced_qty = float(u['invoiced_qty'])
+            paid_amt = float(u['paid_amount'])
+
+            annual_max_qty = 12 if (is_tuition or freq == 'MONTHLY') else (2 if freq == 'PER_TERM' else 1)
+            remaining_qty = max(0, annual_max_qty - int(round(paid_qty)))
+            is_fully_paid = (paid_qty >= annual_max_qty) or (freq == 'ANNUAL' and paid_qty >= 1)
+
             if is_tuition or freq == 'MONTHLY':
-                default_qty = 1
                 qty_label = "Months"
                 unit_label = "/ month"
             elif freq == 'PER_TERM':
-                default_qty = 1
                 qty_label = "Terms"
                 unit_label = "/ term"
             else:
-                default_qty = 1
                 qty_label = "Times / Year"
                 unit_label = "/ year"
 
             unit_discount = round(base_amt * (discount_pct / 100.0), 2)
             net_unit_price = round(base_amt - unit_discount, 2)
+
+            # Smart defaults:
+            # - Fully paid items are unchecked by default with default_qty = 0
+            # - Partially paid items (e.g. 6 of 12 months paid) are checked with default_qty = remaining_qty (6)
+            # - Unpaid items default to 1 (or remaining_qty)
+            if is_fully_paid:
+                default_checked = False
+                default_qty = 0
+            elif paid_qty > 0:
+                default_checked = True
+                default_qty = remaining_qty
+            else:
+                default_checked = True
+                default_qty = 1
 
             fee_items.append({
                 'category_id': cat.id,
@@ -340,6 +373,13 @@ def api_student_fee_items(request):
                 'unit_discount': unit_discount,
                 'net_unit_price': net_unit_price,
                 'default_qty': default_qty,
+                'default_checked': default_checked,
+                'annual_max_qty': annual_max_qty,
+                'already_paid_qty': round(paid_qty, 1),
+                'already_invoiced_qty': round(invoiced_qty, 1),
+                'already_paid_amount': round(paid_amt, 2),
+                'remaining_qty': remaining_qty,
+                'is_fully_paid': is_fully_paid,
                 'qty_label': qty_label,
                 'unit_label': unit_label,
             })
@@ -352,23 +392,43 @@ def api_student_fee_items(request):
             base_amt = float(t['amount'])
             discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
 
+            cat = FeeCategory.objects.filter(name=cat_name).first()
+            u = usage.get(cat.id if cat else -1, {
+                'invoiced_qty': Decimal('0'),
+                'paid_qty': Decimal('0'),
+                'invoiced_amount': Decimal('0'),
+                'paid_amount': Decimal('0'),
+            })
+            paid_qty = float(u['paid_qty'])
+            invoiced_qty = float(u['invoiced_qty'])
+            paid_amt = float(u['paid_amount'])
+
+            annual_max_qty = 12 if (is_tuition or freq == 'MONTHLY') else (2 if freq == 'PER_TERM' else 1)
+            remaining_qty = max(0, annual_max_qty - int(round(paid_qty)))
+            is_fully_paid = (paid_qty >= annual_max_qty) or (freq == 'ANNUAL' and paid_qty >= 1)
+
             if is_tuition or freq == 'MONTHLY':
-                default_qty = 1
                 qty_label = "Months"
                 unit_label = "/ month"
             elif freq == 'PER_TERM':
-                default_qty = 1
                 qty_label = "Terms"
                 unit_label = "/ term"
             else:
-                default_qty = 1
                 qty_label = "Times / Year"
                 unit_label = "/ year"
 
             unit_discount = round(base_amt * (discount_pct / 100.0), 2)
             net_unit_price = round(base_amt - unit_discount, 2)
 
-            cat = FeeCategory.objects.filter(name=cat_name).first()
+            if is_fully_paid:
+                default_checked = False
+                default_qty = 0
+            elif paid_qty > 0:
+                default_checked = True
+                default_qty = remaining_qty
+            else:
+                default_checked = True
+                default_qty = 1
 
             fee_items.append({
                 'category_id': cat.id if cat else None,
@@ -381,6 +441,13 @@ def api_student_fee_items(request):
                 'unit_discount': unit_discount,
                 'net_unit_price': net_unit_price,
                 'default_qty': default_qty,
+                'default_checked': default_checked,
+                'annual_max_qty': annual_max_qty,
+                'already_paid_qty': round(paid_qty, 1),
+                'already_invoiced_qty': round(invoiced_qty, 1),
+                'already_paid_amount': round(paid_amt, 2),
+                'remaining_qty': remaining_qty,
+                'is_fully_paid': is_fully_paid,
                 'qty_label': qty_label,
                 'unit_label': unit_label,
             })
@@ -405,6 +472,15 @@ def api_student_fee_items(request):
             'tuition_pct': tuition_discount_pct,
             'other_pct': other_discount_pct,
             'description': waiver.get('description', ''),
+        },
+        'annual_summary': {
+            'standard_annual_total': float(ann['standard_annual_total']),
+            'total_discount': float(ann['total_discount']),
+            'net_annual_total': float(ann['net_annual_total']),
+            'total_invoiced': float(ann['total_invoiced']),
+            'total_paid': float(ann['total_paid']),
+            'unpaid_invoice_balance': float(ann['unpaid_invoice_balance']),
+            'remaining_annual_due': float(ann['remaining_annual_due']),
         },
         'fee_items': fee_items,
         'all_categories': all_categories,

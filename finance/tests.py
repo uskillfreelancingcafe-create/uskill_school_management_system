@@ -1005,4 +1005,114 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertEqual(amount_to_taka_words(Decimal('150000.00')), 'One Lakh Fifty Thousand Taka Only')
         self.assertEqual(amount_to_taka_words(Decimal('2740.50')), 'Two Thousand Seven Hundred Forty Taka and Fifty Paisa Only')
 
+    def test_generate_new_invoice_deducts_already_paid_fees(self):
+        """
+        When a student has paid half the year's fees, creating a new invoice
+        must reflect remaining balance due, NOT full year fees.
+        """
+        from datetime import date
+        from finance.services import calculate_student_annual_fee
+
+        # 1. Check initial full year fee
+        ann_initial = calculate_student_annual_fee(self.student, self.session)
+        full_net = float(ann_initial['net_annual_total'])
+        self.assertGreater(full_net, 0)
+
+        # 2. Student pays half-year invoice (Session Fee 800 + 6 mos Tuition 360 = 1160)
+        inv1 = FeeInvoice.objects.create(
+            student=self.student,
+            session=self.session,
+            title="Half Year Fee Invoice",
+            total_amount=Decimal('1160.00'),
+            due_date=date.today(),
+            status='PAID'
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv1,
+            category=self.cat_session,
+            description="Annual Session Fee",
+            unit_price=Decimal('800.00'),
+            quantity=Decimal('1.00'),
+            total_amount=Decimal('800.00')
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv1,
+            category=self.cat_tuition,
+            description="Tuition Fee (6 Months)",
+            unit_price=Decimal('120.00'),
+            quantity=Decimal('6.00'),
+            discount_amount=Decimal('360.00'),
+            total_amount=Decimal('360.00')
+        )
+        FeePayment.objects.create(
+            invoice=inv1,
+            amount_paid=Decimal('1160.00'),
+            payment_method='CASH',
+            payment_date=date.today()
+        )
+
+        # 3. Check annual fee status after half-year payment
+        ann_after = calculate_student_annual_fee(self.student, self.session)
+        self.assertEqual(float(ann_after['total_paid']), 1160.0)
+        expected_remaining = round(full_net - 1160.0, 2)
+        self.assertEqual(float(ann_after['remaining_annual_due']), expected_remaining)
+
+        # 4. Single Title: 'Full Year Composite Fee' should calculate remaining due, NOT full year!
+        res_composite = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'Full Year Composite Fee'
+        })
+        self.assertEqual(res_composite.status_code, 200)
+        data_comp = res_composite.json()
+        self.assertEqual(data_comp['amount'], expected_remaining)
+        self.assertIn("Remaining Annual Fee Balance", data_comp['explanation'])
+
+        # 5. Single Title: 'Remaining Annual Fee Balance' should calculate remaining due
+        res_remaining = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'Remaining Annual Fee Balance'
+        })
+        self.assertEqual(res_remaining.status_code, 200)
+        data_rem = res_remaining.json()
+        self.assertEqual(data_rem['amount'], expected_remaining)
+
+        # 6. Single Title: 'Annual Session Fee' was already paid, should return 0.00 and already settled note
+        res_session = self.client.get(reverse('api_calculate_fee'), {
+            'student_id': self.student.id,
+            'session_id': self.session.id,
+            'title': 'Annual Session Fee'
+        })
+        self.assertEqual(res_session.status_code, 200)
+        data_sess = res_session.json()
+        self.assertEqual(data_sess['amount'], 0.0)
+        self.assertIn("Already Settled", data_sess['explanation'])
+
+        # 7. Multi-Item endpoint: api_student_fee_items
+        res_items = self.client.get(reverse('api_student_fee_items'), {
+            'student': self.student.id,
+            'session': self.session.id
+        })
+        self.assertEqual(res_items.status_code, 200)
+        items_data = res_items.json()
+        self.assertTrue(items_data['success'])
+        self.assertEqual(items_data['annual_summary']['total_paid'], 1160.0)
+        self.assertEqual(items_data['annual_summary']['remaining_annual_due'], expected_remaining)
+
+        items_dict = {i['category_name']: i for i in items_data['fee_items']}
+
+        # Session fee was 1x/yr and already paid -> unchecked, qty=0, is_fully_paid=True
+        self.assertTrue(items_dict['Annual Session Fee']['is_fully_paid'])
+        self.assertFalse(items_dict['Annual Session Fee']['default_checked'])
+        self.assertEqual(items_dict['Annual Session Fee']['default_qty'], 0)
+
+        # Tuition fee: 6 months paid out of 12 -> remaining_qty=6, default_qty=6, checked=True
+        self.assertFalse(items_dict['Tuition Fee']['is_fully_paid'])
+        self.assertTrue(items_dict['Tuition Fee']['default_checked'])
+        self.assertEqual(items_dict['Tuition Fee']['already_paid_qty'], 6.0)
+        self.assertEqual(items_dict['Tuition Fee']['remaining_qty'], 6)
+        self.assertEqual(items_dict['Tuition Fee']['default_qty'], 6)
+
+
 
