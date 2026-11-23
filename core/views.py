@@ -1,12 +1,15 @@
+from datetime import date
+from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Sum
-from students.models import Student
+from django.db.models import Sum, Count, Q
+from django.utils import timezone
+from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
-from academics.models import ClassLevel
-from finance.models import FeeInvoice, Income, Expense
+from academics.models import ClassLevel, Section
+from finance.models import FeeInvoice, FeePayment, Income, Expense
 from accounts.decorators import admin_required
 from .models import SchoolSetting, AcademicSession, AcademicTerm
 from .forms import SchoolSettingForm, AcademicSessionForm, AcademicTermForm
@@ -16,25 +19,243 @@ def dashboard(request):
     if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
         return redirect('student_portal')
 
+    today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+    this_year = today.year
+    this_month = today.month
+
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+
     # Core Counts
     total_students = Student.objects.filter(is_active=True).count()
+    male_students = Student.objects.filter(is_active=True, gender='M').count()
+    female_students = Student.objects.filter(is_active=True, gender='F').count()
+    other_students = Student.objects.filter(is_active=True, gender='O').count()
+    male_pct = round((male_students / total_students * 100), 1) if total_students > 0 else 0
+    female_pct = round((female_students / total_students * 100), 1) if total_students > 0 else 0
+    other_pct = round((other_students / total_students * 100), 1) if total_students > 0 else 0
+
     total_staff = StaffProfile.objects.filter(is_active=True).count()
     total_classes = ClassLevel.objects.count()
 
-    # Financial Aggregations
-    total_invoiced = FeeInvoice.objects.aggregate(Sum('total_amount'))['total_amount__sum'] or 0
-    total_income = Income.objects.aggregate(Sum('amount'))['amount__sum'] or 0
-    total_expenses = Expense.objects.aggregate(Sum('amount'))['amount__sum'] or 0
+    # 1. Total Fees Collected: this year, this month, all time
+    fees_collected_all_time = FeePayment.objects.aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+    fees_collected_this_month = FeePayment.objects.filter(
+        payment_date__year=this_year,
+        payment_date__month=this_month
+    ).aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+
+    # Payments made this calendar year OR for current session
+    fee_year_q = Q(payment_date__year=this_year)
+    if current_session:
+        fee_year_q |= Q(invoice__session=current_session)
+    fees_collected_this_year = FeePayment.objects.filter(fee_year_q).distinct().aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+
+    # 2. Total Invoiced & Total Due this year & all time
+    inv_year_q = Q(created_at__year=this_year) | Q(due_date__year=this_year)
+    if current_session:
+        inv_year_q |= Q(session=current_session)
+    invoices_this_year_qs = FeeInvoice.objects.filter(inv_year_q).distinct()
+
+    total_invoiced_this_year = invoices_this_year_qs.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0.00')
+    paid_on_invoices_this_year = FeePayment.objects.filter(invoice__in=invoices_this_year_qs).aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+    total_due_this_year = max(Decimal('0.00'), total_invoiced_this_year - paid_on_invoices_this_year)
+
+    total_invoiced_all_time = FeeInvoice.objects.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0.00')
+    total_due_all_time = max(Decimal('0.00'), total_invoiced_all_time - fees_collected_all_time)
+
+    # 3. Expenses: this year, this month, all time
+    total_expenses_all_time = Expense.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    total_expenses_this_year = Expense.objects.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    total_expenses_this_month = Expense.objects.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+
+    # 4. Income: Miscellaneous Income + Fees Collected
+    misc_income_all_time = Income.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    misc_income_this_year = Income.objects.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    misc_income_this_month = Income.objects.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+
+    total_income_this_month = fees_collected_this_month + misc_income_this_month
+    total_income_this_year = fees_collected_this_year + misc_income_this_year
+    total_income_all_time = fees_collected_all_time + misc_income_all_time
+
+    # Net balance / cashflow
+    net_balance_this_year = total_income_this_year - total_expenses_this_year
+    net_balance_this_month = total_income_this_month - total_expenses_this_month
+    net_balance_all_time = total_income_all_time - total_expenses_all_time
+
+    # 5. Classwise Students and Grade 9 & 10 Groups Breakdown
+    # Fetch active enrollments (prefer current session if available)
+    if current_session and StudentEnrollment.objects.filter(session=current_session).exists():
+        enrollment_qs = StudentEnrollment.objects.filter(
+            session=current_session,
+            student__is_active=True
+        ).select_related('student', 'class_level', 'section')
+    else:
+        enrollment_qs = StudentEnrollment.objects.filter(
+            student__is_active=True
+        ).select_related('student', 'class_level', 'section')
+
+    # Group enrollments by class
+    enrollments_by_class = {}
+    for enr in enrollment_qs:
+        enrollments_by_class.setdefault(enr.class_level_id, []).append(enr)
+
+    all_classes = ClassLevel.objects.prefetch_related('sections').all().order_by('numeric_order')
+    classwise_students = []
+
+    # Aggregators for Grades 9 & 10 high school summary
+    grade_9_10_summary = {
+        'total': 0,
+        'male': 0,
+        'female': 0,
+        'science': {'name': 'Science', 'total': 0, 'male': 0, 'female': 0},
+        'humanities': {'name': 'Humanities', 'total': 0, 'male': 0, 'female': 0},
+        'business': {'name': 'Business Studies', 'total': 0, 'male': 0, 'female': 0},
+        'unassigned': {'name': 'General / Unassigned', 'total': 0, 'male': 0, 'female': 0},
+    }
+
+    def _resolve_student_group(enr):
+        if enr.group:
+            grp = enr.group.strip()
+            if grp.lower() == 'science':
+                return 'Science'
+            elif grp.lower() in ('humanities', 'arts'):
+                return 'Humanities'
+            elif grp.lower() in ('business studies', 'business', 'commerce'):
+                return 'Business Studies'
+            return grp
+        if enr.section and enr.section.name:
+            sec_lower = enr.section.name.lower()
+            if 'science' in sec_lower:
+                return 'Science'
+            elif 'humanities' in sec_lower or 'arts' in sec_lower:
+                return 'Humanities'
+            elif 'business' in sec_lower or 'commerce' in sec_lower:
+                return 'Business Studies'
+        return 'Unassigned'
+
+    for cl in all_classes:
+        cl_enrs = enrollments_by_class.get(cl.id, [])
+        total_enrolled = len(cl_enrs)
+        m_count = sum(1 for e in cl_enrs if e.student.gender == 'M')
+        f_count = sum(1 for e in cl_enrs if e.student.gender == 'F')
+
+        # Section-wise count
+        sec_counts = {}
+        for sec in cl.sections.all():
+            sec_counts[sec.id] = {
+                'name': sec.name,
+                'count': 0,
+                'male': 0,
+                'female': 0,
+            }
+        for e in cl_enrs:
+            if e.section_id in sec_counts:
+                sec_counts[e.section_id]['count'] += 1
+                if e.student.gender == 'M':
+                    sec_counts[e.section_id]['male'] += 1
+                elif e.student.gender == 'F':
+                    sec_counts[e.section_id]['female'] += 1
+
+        is_grade_9_or_10 = cl.has_groups or cl.numeric_order in [9, 10]
+
+        groups_data = None
+        if is_grade_9_or_10:
+            groups_map = {
+                'Science': {'name': 'Science', 'total': 0, 'male': 0, 'female': 0, 'badge_class': 'bg-primary'},
+                'Humanities': {'name': 'Humanities', 'total': 0, 'male': 0, 'female': 0, 'badge_class': 'bg-warning text-dark'},
+                'Business Studies': {'name': 'Business Studies', 'total': 0, 'male': 0, 'female': 0, 'badge_class': 'bg-success'},
+                'Unassigned': {'name': 'General / Unassigned', 'total': 0, 'male': 0, 'female': 0, 'badge_class': 'bg-secondary'},
+            }
+
+            for e in cl_enrs:
+                grp_key = _resolve_student_group(e)
+                if grp_key not in groups_map:
+                    grp_key = 'Unassigned'
+                groups_map[grp_key]['total'] += 1
+                if e.student.gender == 'M':
+                    groups_map[grp_key]['male'] += 1
+                elif e.student.gender == 'F':
+                    groups_map[grp_key]['female'] += 1
+
+            groups_data = list(groups_map.values())
+
+            # Update overall high school grade 9-10 summary
+            grade_9_10_summary['total'] += total_enrolled
+            grade_9_10_summary['male'] += m_count
+            grade_9_10_summary['female'] += f_count
+            for k_code, k_map in [
+                ('science', 'Science'),
+                ('humanities', 'Humanities'),
+                ('business', 'Business Studies'),
+                ('unassigned', 'Unassigned'),
+            ]:
+                grade_9_10_summary[k_code]['total'] += groups_map[k_map]['total']
+                grade_9_10_summary[k_code]['male'] += groups_map[k_map]['male']
+                grade_9_10_summary[k_code]['female'] += groups_map[k_map]['female']
+
+        classwise_students.append({
+            'class_level': cl,
+            'class_name': cl.name,
+            'numeric_order': cl.numeric_order,
+            'has_groups': is_grade_9_or_10,
+            'total_students': total_enrolled,
+            'male_count': m_count,
+            'female_count': f_count,
+            'sections': list(sec_counts.values()),
+            'groups': groups_data,
+        })
 
     recent_students = Student.objects.order_by('-id')[:5]
 
     context = {
         'total_students': total_students,
+        'male_students': male_students,
+        'female_students': female_students,
+        'other_students': other_students,
+        'male_pct': male_pct,
+        'female_pct': female_pct,
+        'other_pct': other_pct,
+
         'total_staff': total_staff,
         'total_classes': total_classes,
-        'total_invoiced': total_invoiced,
-        'total_income': total_income,
-        'total_expenses': total_expenses,
+
+        # Fees Collected
+        'fees_collected_this_year': fees_collected_this_year,
+        'fees_collected_this_month': fees_collected_this_month,
+        'fees_collected_all_time': fees_collected_all_time,
+
+        # Invoiced & Due
+        'total_invoiced_this_year': total_invoiced_this_year,
+        'total_due_this_year': total_due_this_year,
+        'total_invoiced_all_time': total_invoiced_all_time,
+        'total_due_all_time': total_due_all_time,
+        'total_invoiced': total_invoiced_all_time,
+
+        # Income
+        'misc_income_this_month': misc_income_this_month,
+        'misc_income_this_year': misc_income_this_year,
+        'misc_income_all_time': misc_income_all_time,
+        'total_income_this_month': total_income_this_month,
+        'total_income_this_year': total_income_this_year,
+        'total_income_all_time': total_income_all_time,
+        'total_income': total_income_all_time,
+
+        # Expenses
+        'total_expenses_this_month': total_expenses_this_month,
+        'total_expenses_this_year': total_expenses_this_year,
+        'total_expenses_all_time': total_expenses_all_time,
+        'total_expenses': total_expenses_all_time,
+
+        # Net Balances
+        'net_balance_this_month': net_balance_this_month,
+        'net_balance_this_year': net_balance_this_year,
+        'net_balance_all_time': net_balance_all_time,
+
+        # Student Breakdowns
+        'classwise_students': classwise_students,
+        'grade_9_10_summary': grade_9_10_summary,
+        'current_session': current_session,
+        'today': today,
         'recent_students': recent_students,
     }
     return render(request, 'core/dashboard.html', context)

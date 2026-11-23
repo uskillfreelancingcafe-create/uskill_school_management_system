@@ -255,7 +255,7 @@
                                 {% if form.class_level.errors %}<div class="text-danger small mt-1">{{ form.class_level.errors.0 }}</div>{% endif %}
                             </div>
 
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label small fw-semibold text-dark">Section</label>
                                 <select name="section" id="id_section" class="form-select">
                                     <!-- Populated dynamically via JS -->
@@ -263,10 +263,21 @@
                                 {% if form.section.errors %}<div class="text-danger small mt-1">{{ form.section.errors.0 }}</div>{% endif %}
                             </div>
 
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label small fw-semibold text-dark">Roll Number</label>
                                 <input type="number" name="roll_number" id="id_roll_number" class="form-control" min="1" value="{{ form.roll_number.value|default:'' }}">
                                 {% if form.roll_number.errors %}<div class="text-danger small mt-1">{{ form.roll_number.errors.0 }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-2">
+                                <label class="form-label small fw-semibold text-dark">Group (Grades 9 & 10)</label>
+                                <select name="group" id="id_group" class="form-select">
+                                    <option value="">-- None / General --</option>
+                                    <option value="Science" {% if form.group.value == 'Science' or current_enrollment and current_enrollment.group == 'Science' %}selected{% endif %}>Science</option>
+                                    <option value="Humanities" {% if form.group.value == 'Humanities' or current_enrollment and current_enrollment.group == 'Humanities' %}selected{% endif %}>Humanities</option>
+                                    <option value="Business Studies" {% if form.group.value == 'Business Studies' or current_enrollment and current_enrollment.group == 'Business Studies' %}selected{% endif %}>Business Studies</option>
+                                </select>
+                                {% if form.group.errors %}<div class="text-danger small mt-1">{{ form.group.errors.0 }}</div>{% endif %}
                             </div>
                         </div>
                     </div>

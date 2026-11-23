@@ -71,11 +71,24 @@ class StudentEnrollment(models.Model):
     Tracks which Class, Section, and Roll Number a student holds in a given Academic Session.
     This preserves academic history across promotions.
     """
+    GROUP_CHOICES = [
+        ('Science', 'Science'),
+        ('Humanities', 'Humanities'),
+        ('Business Studies', 'Business Studies'),
+    ]
+
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='enrollments')
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name='student_enrollments')
     class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE, related_name='enrolled_students')
     section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name='enrolled_students')
     roll_number = models.PositiveIntegerField(help_text="Roll number for this session & section")
+    group = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        choices=GROUP_CHOICES,
+        help_text="Academic group for Grades 9 & 10 (Science, Humanities, Business Studies)"
+    )
 
     class Meta:
         # A student can only be enrolled once per academic session

@@ -112,7 +112,8 @@ def student_admission(request):
                         session=form.cleaned_data['session'],
                         class_level=form.cleaned_data['class_level'],
                         section=form.cleaned_data['section'],
-                        roll_number=form.cleaned_data['roll_number']
+                        roll_number=form.cleaned_data['roll_number'],
+                        group=form.cleaned_data.get('group') or None,
                     )
 
                 messages.success(request, f"Student {student.full_name} admitted successfully!")
@@ -1162,12 +1163,23 @@ def bulk_student_admission(request):
                         if match_bytes:
                             student.photo.save(match_name, ContentFile(match_bytes), save=True)
 
+                    group_val = None
+                    if section:
+                        sec_lower = section.name.lower()
+                        if 'science' in sec_lower:
+                            group_val = 'Science'
+                        elif 'humanities' in sec_lower or 'arts' in sec_lower:
+                            group_val = 'Humanities'
+                        elif 'business' in sec_lower or 'commerce' in sec_lower:
+                            group_val = 'Business Studies'
+
                     StudentEnrollment.objects.create(
                         student=student,
                         session=session,
                         class_level=class_level,
                         section=section,
                         roll_number=roll,
+                        group=group_val,
                     )
 
             messages.success(
@@ -1423,6 +1435,16 @@ def bulk_student_admission(request):
                             if match_bytes:
                                 student.photo.save(match_name, ContentFile(match_bytes), save=True)
 
+                        group_val = item.get('group') or None
+                        if not group_val and item.get('section'):
+                            sec_lower = item['section'].name.lower()
+                            if 'science' in sec_lower:
+                                group_val = 'Science'
+                            elif 'humanities' in sec_lower or 'arts' in sec_lower:
+                                group_val = 'Humanities'
+                            elif 'business' in sec_lower or 'commerce' in sec_lower:
+                                group_val = 'Business Studies'
+
                         StudentEnrollment.objects.update_or_create(
                             student=student,
                             session=item['session'],
@@ -1430,6 +1452,7 @@ def bulk_student_admission(request):
                                 'class_level': item['class_level'],
                                 'section': item['section'],
                                 'roll_number': item['roll_number'],
+                                'group': group_val,
                             }
                         )
 

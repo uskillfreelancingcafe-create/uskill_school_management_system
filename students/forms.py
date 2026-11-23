@@ -26,6 +26,11 @@ class StudentAdmissionForm(forms.ModelForm):
         min_value=1,
         help_text="Roll number for this class"
     )
+    group = forms.ChoiceField(
+        choices=[('', 'Select Academic Group (Grades 9 & 10)')] + StudentEnrollment.GROUP_CHOICES,
+        required=False,
+        help_text="Academic group for Grades 9 & 10 (Science, Humanities, Business Studies)"
+    )
 
     class Meta:
         model = Student
@@ -109,6 +114,11 @@ class StudentEditForm(forms.ModelForm):
         min_value=1,
         help_text="Roll number for this class & section"
     )
+    group = forms.ChoiceField(
+        choices=[('', 'Select Academic Group (Grades 9 & 10)')] + StudentEnrollment.GROUP_CHOICES,
+        required=False,
+        help_text="Academic group for Grades 9 & 10 (Science, Humanities, Business Studies)"
+    )
 
     class Meta:
         model = Student
@@ -141,6 +151,7 @@ class StudentEditForm(forms.ModelForm):
             self.fields['class_level'].initial = self.current_enrollment.class_level
             self.fields['section'].initial = self.current_enrollment.section
             self.fields['roll_number'].initial = self.current_enrollment.roll_number
+            self.fields['group'].initial = self.current_enrollment.group
         elif not self.is_bound and not self.current_enrollment:
             curr_session = AcademicSession.objects.filter(is_current=True).first()
             if curr_session:
@@ -202,6 +213,7 @@ class StudentEditForm(forms.ModelForm):
         class_level = self.cleaned_data.get('class_level')
         section = self.cleaned_data.get('section')
         roll = self.cleaned_data.get('roll_number')
+        group = self.cleaned_data.get('group') or None
 
         if commit and session and class_level and section and roll:
             existing_enrollment = StudentEnrollment.objects.filter(
@@ -213,12 +225,14 @@ class StudentEditForm(forms.ModelForm):
                 existing_enrollment.class_level = class_level
                 existing_enrollment.section = section
                 existing_enrollment.roll_number = roll
+                existing_enrollment.group = group
                 existing_enrollment.save()
             elif self.current_enrollment and self.current_enrollment.student == student and not StudentEnrollment.objects.filter(student=student, session=session).exists():
                 self.current_enrollment.session = session
                 self.current_enrollment.class_level = class_level
                 self.current_enrollment.section = section
                 self.current_enrollment.roll_number = roll
+                self.current_enrollment.group = group
                 self.current_enrollment.save()
             else:
                 StudentEnrollment.objects.create(
@@ -226,7 +240,8 @@ class StudentEditForm(forms.ModelForm):
                     session=session,
                     class_level=class_level,
                     section=section,
-                    roll_number=roll
+                    roll_number=roll,
+                    group=group
                 )
 
         return student

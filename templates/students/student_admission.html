@@ -26,8 +26,9 @@
             <div class="row g-3 mb-3 p-3 bg-light rounded-3 border">
                 <div class="col-md-3">{{ form.session|as_crispy_field }}</div>
                 <div class="col-md-3">{{ form.class_level|as_crispy_field }}</div>
-                <div class="col-md-3">{{ form.section|as_crispy_field }}</div>
-                <div class="col-md-3">{{ form.roll_number|as_crispy_field }}</div>
+                <div class="col-md-2">{{ form.section|as_crispy_field }}</div>
+                <div class="col-md-2">{{ form.roll_number|as_crispy_field }}</div>
+                <div class="col-md-2">{{ form.group|as_crispy_field }}</div>
             </div>
 
             <!-- Live Enrollment Status Banner -->

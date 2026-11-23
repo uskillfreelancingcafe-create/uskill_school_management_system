@@ -1,11 +1,15 @@
 from datetime import date
+from decimal import Decimal
 from django.test import TestCase, Client
 from django.urls import reverse
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from core.models import SchoolSetting, AcademicSession, AcademicTerm
 from core.context_processors import school_context
-from students.models import Student
+from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
+from academics.models import ClassLevel, Section
+from finance.models import FeeInvoice, FeePayment, Income, Expense, IncomeCategory, ExpenseCategory
 
 User = get_user_model()
 
@@ -200,5 +204,221 @@ class CoreViewsTests(TestCase):
         # 3. Offcanvas close button for mobile
         self.assertContains(res, 'data-bs-dismiss="offcanvas"')
         self.assertContains(res, 'btn-close-white')
+
+    def test_dashboard_financial_aggregations_and_context(self):
+        self.client.force_login(self.admin)
+        today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+
+        session = AcademicSession.objects.create(
+            name=f"{today.year}-{today.year + 1}",
+            start_date=date(today.year, 1, 1),
+            end_date=date(today.year, 12, 31),
+            is_current=True
+        )
+
+        # Invoices: 10,000 total invoiced
+        inv1 = FeeInvoice.objects.create(
+            student=self.student,
+            session=session,
+            title="Term 1 Fee",
+            total_amount=Decimal('6000.00'),
+            due_date=today,
+            status='PARTIAL'
+        )
+        inv2 = FeeInvoice.objects.create(
+            student=self.student,
+            session=session,
+            title="Term 2 Fee",
+            total_amount=Decimal('4000.00'),
+            due_date=today,
+            status='UNPAID'
+        )
+
+        # Payments: 3,500 this month, 1,500 earlier this year = 5,000 total paid this year
+        # Remaining due: 10,000 - 5,000 = 5,000
+        FeePayment.objects.create(
+            invoice=inv1,
+            amount_paid=Decimal('3500.00'),
+            payment_date=today
+        )
+        earlier_month = 1 if today.month > 1 else 12
+        earlier_year = today.year if today.month > 1 else today.year - 1
+        FeePayment.objects.create(
+            invoice=inv1,
+            amount_paid=Decimal('1500.00'),
+            payment_date=date(today.year, earlier_month if earlier_year == today.year else 1, 1)
+        )
+
+        # Misc Income: 2,000 this month
+        inc_cat = IncomeCategory.objects.create(name="Canteen Rent")
+        Income.objects.create(
+            title="Canteen Monthly Rent",
+            category=inc_cat,
+            amount=Decimal('2000.00'),
+            date=today
+        )
+
+        # School Expenses: 1,800 this month
+        exp_cat = ExpenseCategory.objects.create(name="Utility Bills")
+        Expense.objects.create(
+            title="Electricity Bill",
+            category=exp_cat,
+            amount=Decimal('1800.00'),
+            date=today
+        )
+
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+
+        # Check context financial metrics
+        ctx = res.context
+        self.assertEqual(ctx['fees_collected_this_month'], Decimal('3500.00'))
+        self.assertEqual(ctx['fees_collected_this_year'], Decimal('5000.00'))
+        self.assertEqual(ctx['fees_collected_all_time'], Decimal('5000.00'))
+
+        self.assertEqual(ctx['total_invoiced_this_year'], Decimal('10000.00'))
+        self.assertEqual(ctx['total_due_this_year'], Decimal('5000.00'))
+
+        self.assertEqual(ctx['total_expenses_this_month'], Decimal('1800.00'))
+        self.assertEqual(ctx['total_expenses_this_year'], Decimal('1800.00'))
+
+        # Total income = fees collected + misc income
+        self.assertEqual(ctx['misc_income_this_month'], Decimal('2000.00'))
+        self.assertEqual(ctx['total_income_this_month'], Decimal('5500.00'))  # 3500 + 2000
+        self.assertEqual(ctx['total_income_this_year'], Decimal('7000.00'))   # 5000 + 2000
+
+        # Net balance = Total income - total expenses
+        self.assertEqual(ctx['net_balance_this_year'], Decimal('5200.00'))    # 7000 - 1800
+
+        # Check rendered HTML uses Bangladeshi Taka symbol ৳
+        self.assertContains(res, '৳')
+        self.assertContains(res, '5000.00')
+        self.assertContains(res, '3500.00')
+        self.assertContains(res, '7000.00')
+        self.assertContains(res, '1800.00')
+        self.assertContains(res, 'Total Due (This Year)')
+        self.assertContains(res, 'Fees Collected (This Year)')
+
+    def test_dashboard_student_demographics_and_grade_9_10_groups(self):
+        self.client.force_login(self.admin)
+        today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        session = AcademicSession.objects.create(
+            name=f"Session-{today.year}",
+            start_date=date(today.year, 1, 1),
+            end_date=date(today.year, 12, 31),
+            is_current=True
+        )
+
+        c8 = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        c9 = ClassLevel.objects.create(name="Grade 9", numeric_order=9)
+        c10 = ClassLevel.objects.create(name="Grade 10", numeric_order=10)
+
+        s8_a = Section.objects.create(class_level=c8, name="A")
+        s9_sci = Section.objects.create(class_level=c9, name="Science-A")
+        s9_hum = Section.objects.create(class_level=c9, name="A")
+        s9_bus = Section.objects.create(class_level=c9, name="Business")
+        s10_sci = Section.objects.create(class_level=c10, name="A")
+
+        # Create students:
+        # Class 8: 1 boy, 1 girl (already has self.student female)
+        s_boy1 = Student.objects.create(
+            admission_number="ADM-B1", first_name="Rahim", last_name="Uddin",
+            gender="M", parent_name="P1", parent_phone="01700", address="A1"
+        )
+        StudentEnrollment.objects.create(
+            student=s_boy1, session=session, class_level=c8, section=s8_a, roll_number=1
+        )
+        StudentEnrollment.objects.create(
+            student=self.student, session=session, class_level=c8, section=s8_a, roll_number=2
+        )
+
+        # Grade 9 students:
+        # 1 Boy in Science (explicit group)
+        s9_b_sci = Student.objects.create(
+            admission_number="ADM-9B-SCI", first_name="Tanvir", last_name="Hasan",
+            gender="M", parent_name="P2", parent_phone="01701", address="A2"
+        )
+        StudentEnrollment.objects.create(
+            student=s9_b_sci, session=session, class_level=c9, section=s9_sci, roll_number=1, group="Science"
+        )
+
+        # 1 Girl in Humanities (explicit group)
+        s9_g_hum = Student.objects.create(
+            admission_number="ADM-9G-HUM", first_name="Fatima", last_name="Zahra",
+            gender="F", parent_name="P3", parent_phone="01702", address="A3"
+        )
+        StudentEnrollment.objects.create(
+            student=s9_g_hum, session=session, class_level=c9, section=s9_hum, roll_number=2, group="Humanities"
+        )
+
+        # 1 Boy in Business Studies (fallback from section name 'Business')
+        s9_b_bus = Student.objects.create(
+            admission_number="ADM-9B-BUS", first_name="Karim", last_name="Chowdhury",
+            gender="M", parent_name="P4", parent_phone="01703", address="A4"
+        )
+        StudentEnrollment.objects.create(
+            student=s9_b_bus, session=session, class_level=c9, section=s9_bus, roll_number=3, group=""
+        )
+
+        # Grade 10 students:
+        # 2 Girls in Science
+        s10_g1 = Student.objects.create(
+            admission_number="ADM-10G-1", first_name="Amina", last_name="Akter",
+            gender="F", parent_name="P5", parent_phone="01704", address="A5"
+        )
+        StudentEnrollment.objects.create(
+            student=s10_g1, session=session, class_level=c10, section=s10_sci, roll_number=1, group="Science"
+        )
+        s10_g2 = Student.objects.create(
+            admission_number="ADM-10G-2", first_name="Nusrat", last_name="Jahan",
+            gender="F", parent_name="P6", parent_phone="01705", address="A6"
+        )
+        StudentEnrollment.objects.create(
+            student=s10_g2, session=session, class_level=c10, section=s10_sci, roll_number=2, group="Science"
+        )
+
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        ctx = res.context
+
+        # Demographics: 7 students (3 boys, 4 girls including self.student)
+        self.assertEqual(ctx['total_students'], 7)
+        self.assertEqual(ctx['male_students'], 3)
+        self.assertEqual(ctx['female_students'], 4)
+        self.assertEqual(ctx['male_pct'], round(3 / 7 * 100, 1))
+        self.assertEqual(ctx['female_pct'], round(4 / 7 * 100, 1))
+
+        # Grade 9 & 10 Summary
+        g910 = ctx['grade_9_10_summary']
+        self.assertEqual(g910['total'], 5)  # 3 in Grade 9 + 2 in Grade 10
+        self.assertEqual(g910['science']['total'], 3)  # 1 boy in G9 + 2 girls in G10
+        self.assertEqual(g910['science']['male'], 1)
+        self.assertEqual(g910['science']['female'], 2)
+        self.assertEqual(g910['humanities']['total'], 1)
+        self.assertEqual(g910['humanities']['female'], 1)
+        self.assertEqual(g910['business']['total'], 1)
+        self.assertEqual(g910['business']['male'], 1)
+
+        # Classwise breakdown
+        classwise = {c['class_name']: c for c in ctx['classwise_students']}
+        self.assertIn('Class 8', classwise)
+        self.assertIn('Grade 9', classwise)
+        self.assertIn('Grade 10', classwise)
+
+        self.assertEqual(classwise['Class 8']['total_students'], 2)
+        self.assertFalse(classwise['Class 8']['has_groups'])
+
+        self.assertEqual(classwise['Grade 9']['total_students'], 3)
+        self.assertTrue(classwise['Grade 9']['has_groups'])
+
+        self.assertEqual(classwise['Grade 10']['total_students'], 2)
+        self.assertTrue(classwise['Grade 10']['has_groups'])
+
+        # Verify HTML contains group sections and labels
+        self.assertContains(res, 'Science Group')
+        self.assertContains(res, 'Humanities Group')
+        self.assertContains(res, 'Business Studies Group')
+        self.assertContains(res, 'Grades 9 &amp; 10 Academic Groups')
+        self.assertContains(res, 'Classwise Student Distribution')
 
 

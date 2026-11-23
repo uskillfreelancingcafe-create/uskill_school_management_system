@@ -36,7 +36,7 @@
                     <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
                         {% if latest_enrollment %}
                         <span class="badge bg-primary fs-6 px-3 py-1">
-                            {{ latest_enrollment.class_level.name }} - Sec {{ latest_enrollment.section.name }} &bull; Roll: #{{ latest_enrollment.roll_number }}
+                            {{ latest_enrollment.class_level.name }} - Sec {{ latest_enrollment.section.name }} &bull; Roll: #{{ latest_enrollment.roll_number }}{% if latest_enrollment.group %} ({{ latest_enrollment.group }}){% endif %}
                         </span>
                         <span class="badge bg-light text-dark border">
                             Session: {{ latest_enrollment.session.name }}
