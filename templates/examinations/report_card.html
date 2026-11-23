@@ -284,7 +284,11 @@
                         {% if m.exam_subject.subject.code %}
                         <small class="text-muted">({{ m.exam_subject.subject.code }})</small>
                         {% endif %}
-                        {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
+                        {% if m.exam_subject.subject.is_optional and not is_junior_class %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.72rem;">
+                            Optional (4th)
+                        </span>
+                        {% elif m.get_combined_context and not m.get_combined_context.standalone_fallback %}
                         <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
                             Combined {{ m.get_combined_context.family|title }} ({{ m.get_combined_context.combined_score|floatformat }}/{{ m.get_combined_context.combined_full|floatformat }})
                         </span>
@@ -300,7 +304,7 @@
                     </td>
                     <td>
                         {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
-                        <span title="Combined Pass Mark: 49.50/150">{{ m.exam_subject.pass_marks|floatformat }}</span>
+                        <span title="Combined Pass Mark: {{ m.get_combined_context.combined_pass|floatformat:1 }}/{{ m.get_combined_context.combined_full|floatformat:0 }}">{{ m.exam_subject.pass_marks|floatformat }}</span>
                         {% else %}
                         {{ m.exam_subject.pass_marks|floatformat }}
                         {% endif %}
@@ -430,7 +434,9 @@
                     <td><span class="badge bg-success fs-6">{{ overall_grade }}</span></td>
                     <td class="text-success fs-6">{{ gpa }}</td>
                     <td>
-                        {% if all_passed %}
+                        {% if is_incomplete %}
+                        <span class="badge bg-warning text-dark">INCOMPLETE</span>
+                        {% elif all_passed %}
                         <span class="badge bg-success">PASSED</span>
                         {% else %}
                         <span class="badge bg-danger">FAILED</span>
@@ -453,15 +459,23 @@
         <div class="col-sm-6 col-md-3">
             <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
                 <small class="text-muted text-uppercase fw-bold summary-title">Grade Point Average (GPA)</small>
-                <h4 class="fw-bold text-primary m-0 mt-1 summary-value">{{ gpa|floatformat:2 }} <small class="text-muted fs-6">/ 5.00</small></h4>
-                <small class="text-muted mt-1 summary-sub">Curriculum Subjects</small>
+                <h4 class="fw-bold text-primary m-0 mt-1 summary-value">
+                    {% if is_incomplete %}-{% else %}{{ gpa|floatformat:2 }}{% endif %} <small class="text-muted fs-6">/ 5.00</small>
+                </h4>
+                <small class="text-muted mt-1 summary-sub">
+                    {% if optional_bonus > 0 %}
+                    Includes +{{ optional_bonus|floatformat:2 }} 4th Subject Bonus
+                    {% else %}
+                    Curriculum Subjects
+                    {% endif %}
+                </small>
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
             <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
                 <small class="text-muted text-uppercase fw-bold summary-title">Total Grade</small>
                 <h4 class="fw-bold text-success m-0 mt-1 summary-value">
-                    <span class="badge {% if all_passed %}bg-success{% else %}bg-danger{% endif %} fs-5 px-3">
+                    <span class="badge {% if is_incomplete %}bg-secondary{% elif all_passed %}bg-success{% else %}bg-danger{% endif %} fs-5 px-3">
                         {{ overall_grade }}
                     </span>
                 </h4>
@@ -469,13 +483,15 @@
             </div>
         </div>
         <div class="col-sm-6 col-md-3">
-            <div class="card summary-card border-0 shadow-sm rounded-3 {% if all_passed %}bg-success-subtle border border-success-subtle{% else %}bg-danger-subtle border border-danger-subtle{% endif %} p-3 text-center">
+            <div class="card summary-card border-0 shadow-sm rounded-3 {% if is_incomplete %}bg-warning-subtle border border-warning-subtle{% elif all_passed %}bg-success-subtle border border-success-subtle{% else %}bg-danger-subtle border border-danger-subtle{% endif %} p-3 text-center">
                 <small class="text-uppercase fw-bold text-muted summary-title">Final Result Status</small>
-                <h4 class="fw-bold m-0 mt-1 {% if all_passed %}text-success{% else %}text-danger{% endif %} summary-value">
-                    {% if all_passed %}PASSED{% else %}FAILED{% endif %}
+                <h4 class="fw-bold m-0 mt-1 {% if is_incomplete %}text-warning{% elif all_passed %}text-success{% else %}text-danger{% endif %} summary-value">
+                    {% if is_incomplete %}INCOMPLETE{% elif all_passed %}PASSED{% else %}FAILED{% endif %}
                 </h4>
                 <small class="text-muted mt-1 summary-sub">
-                    {% if section_rank %}
+                    {% if is_incomplete %}
+                    Pending Subject Marks
+                    {% elif section_rank %}
                     Rank in Section: <strong>#{{ section_rank }}</strong> (of {{ total_section_students }})
                     {% elif all_passed %}
                     Completed Successfully

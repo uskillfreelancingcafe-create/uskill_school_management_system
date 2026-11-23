@@ -14,7 +14,7 @@ from core.models import SchoolSetting
 from students.models import StudentEnrollment
 from examinations.models import (
     StudentMark, GradeScale, link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
-    resolve_overall_grade_and_remark, is_student_applicable_for_subject
+    calculate_student_exam_result, resolve_overall_grade_and_remark, is_student_applicable_for_subject
 )
 
 def generate_report_card_pdf(student, exam, school=None):
@@ -60,12 +60,13 @@ def generate_report_card_pdf(student, exam, school=None):
     total_practical_full = sum(m.exam_subject.practical_full_marks for m in marks if m.exam_subject.has_practical)
 
     overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
-    all_passed = all(m.is_passed for m in marks) if marks else False
 
-    grade_points = get_curriculum_subject_grade_points(marks, cl)
-    gpa = round(sum(grade_points) / len(grade_points), 2) if grade_points else 0.00
-
-    overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=all_passed)
+    exam_res = calculate_student_exam_result(student, marks, cl)
+    all_passed = exam_res['all_passed']
+    is_incomplete = exam_res['is_incomplete']
+    gpa = exam_res['gpa'] if exam_res['gpa'] is not None else 0.00
+    overall_grade = exam_res['overall_grade']
+    overall_remark = exam_res['overall_remark']
 
     # Calculate section rank
     section_rank = None
@@ -90,25 +91,23 @@ def generate_report_card_pdf(student, exam, school=None):
         for enr in sec_enrollments:
             sm_raw = sec_marks_map.get(enr.student_id, [])
             sm = [m for m in sm_raw if is_student_applicable_for_subject(enr.student, m.exam_subject.subject)]
-            stot = sum(m.marks_obtained for m in sm if not m.is_absent)
-            spassed = all(m.is_passed for m in sm) if sm else False
-            sgps = get_curriculum_subject_grade_points(sm, cl)
-            sgpa = round(sum(sgps) / len(sgps), 2) if sgps else Decimal('0.00')
+            s_res = calculate_student_exam_result(enr.student, sm, cl)
             ranked.append({
                 'student_id': enr.student_id,
-                'tot': stot,
-                'passed': spassed,
-                'gpa': sgpa,
+                'tot': s_res['total_obtained'],
+                'passed': s_res['all_passed'],
+                'incomplete': s_res['is_incomplete'],
+                'gpa': s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00'),
                 'roll': enr.roll_number,
             })
-        ranked.sort(key=lambda x: (not x['passed'], -float(x['gpa']), -float(x['tot']), x['roll']))
+        passed_and_ranked = [r for r in ranked if r['passed'] and not r['incomplete']]
+        passed_and_ranked.sort(key=lambda x: (-float(x['gpa']), -float(x['tot']), x['roll']))
         cur_pos = 1
-        for r in ranked:
-            if r['passed']:
-                if r['student_id'] == student.id:
-                    section_rank = cur_pos
-                    break
-                cur_pos += 1
+        for r in passed_and_ranked:
+            if r['student_id'] == student.id:
+                section_rank = cur_pos
+                break
+            cur_pos += 1
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(

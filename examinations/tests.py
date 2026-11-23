@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-from core.models import AcademicSession
+from core.models import AcademicSession, AcademicTerm
 from academics.models import ClassLevel, Section, Subject
 from students.models import Student, StudentEnrollment
 from examinations.models import (
@@ -1716,6 +1716,384 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         rs_csv_content = rs_csv_res.content.decode('utf-8')
         self.assertIn("PASSED", rs_csv_content)
         self.assertNotIn("FAILED", rs_csv_content)
+
+
+class SSCGradingSystemTests(TestCase):
+    """
+    Test suite directly validating the SSC (Classes 9 and 10) grading specifications
+    from grading.txt:
+    - Combined papers (Bangla 1st+2nd / English 1st+2nd out of 200)
+    - Separate component passing (CQ >= 23, MCQ >= 10; Prac 17/8/8; ICT 8/8)
+    - Section 9 Worked Examples:
+        - 9.1: Science student all passed -> GPA 4.17 (A), 804/1150 marks
+        - 9.2: Same student, Chemistry MCQ=7 -> Chemistry F, GPA 0.00 (F)
+        - 9.3: Incomplete compulsory mark -> Result Incomplete, GPA '-'
+    - 4th / Optional subject bonus rule (points above 2.00, not in divisor, failure does not fail student)
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        self.user = User.objects.create_superuser('admin_ssc', 'ssc@example.com', 'password123')
+        self.client.force_login(self.user)
+
+        self.session = AcademicSession.objects.create(
+            name="2026",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.term = AcademicTerm.objects.create(name="Final Exam", session=self.session)
+        self.exam = Exam.objects.create(
+            name="SSC Model Test",
+            session=self.session,
+            term=self.term,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 15)
+        )
+        self.class10 = ClassLevel.objects.create(name="Class 10", numeric_order=10)
+        self.section = Section.objects.create(class_level=self.class10, name="A")
+
+        self.student = Student.objects.create(
+            admission_number="ADM-SSC-001",
+            first_name="Rahim",
+            last_name="Uddin",
+            gender="M",
+            religion="Islam",
+            date_of_birth=date(2009, 1, 1),
+            parent_name="Karim Uddin",
+            parent_phone="01700000000",
+            address="Matkhola"
+        )
+        self.enrollment = StudentEnrollment.objects.create(
+            student=self.student,
+            session=self.session,
+            class_level=self.class10,
+            section=self.section,
+            roll_number=1,
+            group="Science"
+        )
+
+        # Create Standard SSC Science Subjects
+        # 1. Bangla 1st (100) CQ 70 + MCQ 30 (Pass 23, 10)
+        self.sub_ban1 = Subject.objects.create(
+            name="BANGLA 1ST PAPER", code="BAN101",
+            has_cq=True, cq_full_marks=Decimal('70.00'), cq_pass_marks=Decimal('23.00'),
+            has_mcq=True, mcq_full_marks=Decimal('30.00'), mcq_pass_marks=Decimal('10.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 2. Bangla 2nd (100) CQ 70 + MCQ 30 (Pass 23, 10)
+        self.sub_ban2 = Subject.objects.create(
+            name="BANGLA 2ND PAPER", code="BAN102",
+            has_cq=True, cq_full_marks=Decimal('70.00'), cq_pass_marks=Decimal('23.00'),
+            has_mcq=True, mcq_full_marks=Decimal('30.00'), mcq_pass_marks=Decimal('10.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 3. English 1st (100) Written 100
+        self.sub_eng1 = Subject.objects.create(
+            name="ENGLISH 1ST PAPER", code="ENG101",
+            has_cq=True, cq_full_marks=Decimal('100.00'), cq_pass_marks=Decimal('0.00'),
+            has_mcq=False, mcq_full_marks=Decimal('0.00'), mcq_pass_marks=Decimal('0.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 4. English 2nd (100) Written 100
+        self.sub_eng2 = Subject.objects.create(
+            name="ENGLISH 2ND PAPER", code="ENG102",
+            has_cq=True, cq_full_marks=Decimal('100.00'), cq_pass_marks=Decimal('0.00'),
+            has_mcq=False, mcq_full_marks=Decimal('0.00'), mcq_pass_marks=Decimal('0.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 5. Mathematics (100) CQ 70 + MCQ 30
+        self.sub_math = Subject.objects.create(
+            name="MATHEMATICS", code="MATH101",
+            has_cq=True, cq_full_marks=Decimal('70.00'), cq_pass_marks=Decimal('23.00'),
+            has_mcq=True, mcq_full_marks=Decimal('30.00'), mcq_pass_marks=Decimal('10.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 6. ICT (50) CQ 25 + MCQ 25 (Pass 8, 8)
+        self.sub_ict = Subject.objects.create(
+            name="ICT", code="ICT101",
+            has_cq=True, cq_full_marks=Decimal('25.00'), cq_pass_marks=Decimal('8.00'),
+            has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
+            full_marks=Decimal('50.00'), pass_marks=Decimal('16.50'), is_optional=False
+        )
+        # 7. Islam (100) CQ 70 + MCQ 30
+        self.sub_isl = Subject.objects.create(
+            name="ISLAM AND MORALITY EDUCATION", code="ISL101",
+            has_cq=True, cq_full_marks=Decimal('70.00'), cq_pass_marks=Decimal('23.00'),
+            has_mcq=True, mcq_full_marks=Decimal('30.00'), mcq_pass_marks=Decimal('10.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 8. BGS (100) CQ 70 + MCQ 30
+        self.sub_bgs = Subject.objects.create(
+            name="BANGLADESH AND GLOBAL STUDIES", code="BGS101",
+            has_cq=True, cq_full_marks=Decimal('70.00'), cq_pass_marks=Decimal('23.00'),
+            has_mcq=True, mcq_full_marks=Decimal('30.00'), mcq_pass_marks=Decimal('10.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 9. Physics (100) CQ 50 + MCQ 25 + Prac 25 (Pass 17, 8, 8)
+        self.sub_phy = Subject.objects.create(
+            name="PHYSICS", code="PHY101",
+            has_cq=True, cq_full_marks=Decimal('50.00'), cq_pass_marks=Decimal('17.00'),
+            has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
+            has_practical=True, practical_full_marks=Decimal('25.00'), practical_pass_marks=Decimal('8.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 10. Chemistry (100) CQ 50 + MCQ 25 + Prac 25 (Pass 17, 8, 8)
+        self.sub_che = Subject.objects.create(
+            name="CHEMISTRY", code="CHE101",
+            has_cq=True, cq_full_marks=Decimal('50.00'), cq_pass_marks=Decimal('17.00'),
+            has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
+            has_practical=True, practical_full_marks=Decimal('25.00'), practical_pass_marks=Decimal('8.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 11. Biology (100) CQ 50 + MCQ 25 + Prac 25 (Pass 17, 8, 8)
+        self.sub_bio = Subject.objects.create(
+            name="BIOLOGY", code="BIO101",
+            has_cq=True, cq_full_marks=Decimal('50.00'), cq_pass_marks=Decimal('17.00'),
+            has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
+            has_practical=True, practical_full_marks=Decimal('25.00'), practical_pass_marks=Decimal('8.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=False
+        )
+        # 12. Higher Maths (100) - OPTIONAL 4th Subject (Pass 17, 8, 8)
+        self.sub_hmath = Subject.objects.create(
+            name="HIGHER MATHS", code="HMATH101",
+            has_cq=True, cq_full_marks=Decimal('50.00'), cq_pass_marks=Decimal('17.00'),
+            has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
+            has_practical=True, practical_full_marks=Decimal('25.00'), practical_pass_marks=Decimal('8.00'),
+            full_marks=Decimal('100.00'), pass_marks=Decimal('33.00'), is_optional=True
+        )
+
+        self.all_subs = [
+            self.sub_ban1, self.sub_ban2, self.sub_eng1, self.sub_eng2,
+            self.sub_math, self.sub_ict, self.sub_isl, self.sub_bgs,
+            self.sub_phy, self.sub_che, self.sub_bio, self.sub_hmath
+        ]
+        self.exam_subs = {}
+        for s in self.all_subs:
+            self.exam_subs[s.code] = ExamSubject.objects.create(
+                exam=self.exam, class_level=self.class10, subject=s,
+                has_cq=s.has_cq, cq_full_marks=s.cq_full_marks, cq_pass_marks=s.cq_pass_marks,
+                has_mcq=s.has_mcq, mcq_full_marks=s.mcq_full_marks, mcq_pass_marks=s.mcq_pass_marks,
+                has_practical=s.has_practical, practical_full_marks=s.practical_full_marks,
+                practical_pass_marks=s.practical_pass_marks,
+                full_marks=s.full_marks, pass_marks=s.pass_marks
+            )
+
+    def test_ssc_example_9_1_science_all_passed(self):
+        """
+        Verify Worked Example 9.1 from grading.txt:
+        Compulsory:
+          Bangla: 150/200 -> 75% -> A (4.00)
+          English: 130/200 -> 65% -> A- (3.50)
+          Mathematics: 82/100 -> 82% -> A+ (5.00)
+          ICT: 40/50 -> 80% -> A+ (5.00)
+          Islam: 71/100 -> 71% -> A (4.00)
+          BGS: 66/100 -> 66% -> A- (3.50)
+          Physics: 60/100 -> 60% -> A- (3.50)
+          Chemistry: 55/100 -> 55% -> B (3.00)
+          Biology: 72/100 -> 72% -> A (4.00)
+        Optional:
+          Higher Maths: 78/100 -> 78% -> A (4.00)
+
+        Expected:
+          Compulsory points sum = 35.50 across 9 compulsory units
+          Optional bonus = 4.00 - 2.00 = 2.00
+          GPA = (35.50 + 2.00) / 9 = 4.17 -> A
+          Total Marks = 804 / 1150
+        """
+        from examinations.models import calculate_student_exam_result
+
+        # Bangla: 150/200 (75 in 1st, 75 in 2nd)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN101'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN102'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        # English: 130/200 (65 in 1st, 65 in 2nd)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG101'], student=self.student, cq_marks=65.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG102'], student=self.student, cq_marks=65.00)
+        # Mathematics: 82/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['MATH101'], student=self.student, cq_marks=58.00, mcq_marks=24.00)
+        # ICT: 40/50
+        StudentMark.objects.create(exam_subject=self.exam_subs['ICT101'], student=self.student, cq_marks=20.00, mcq_marks=20.00)
+        # Islam: 71/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['ISL101'], student=self.student, cq_marks=50.00, mcq_marks=21.00)
+        # BGS: 66/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['BGS101'], student=self.student, cq_marks=46.00, mcq_marks=20.00)
+        # Physics: 60/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['PHY101'], student=self.student, cq_marks=30.00, mcq_marks=15.00, practical_marks=15.00)
+        # Chemistry: 55/100 (Passes: CQ 32 >= 17, MCQ 11 >= 8, Prac 12 >= 8)
+        StudentMark.objects.create(exam_subject=self.exam_subs['CHE101'], student=self.student, cq_marks=32.00, mcq_marks=11.00, practical_marks=12.00)
+        # Biology: 72/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['BIO101'], student=self.student, cq_marks=38.00, mcq_marks=17.00, practical_marks=17.00)
+        # Higher Maths (OPTIONAL): 78/100
+        StudentMark.objects.create(exam_subject=self.exam_subs['HMATH101'], student=self.student, cq_marks=42.00, mcq_marks=18.00, practical_marks=18.00)
+
+        marks = list(StudentMark.objects.filter(student=self.student, exam_subject__exam=self.exam))
+        res = calculate_student_exam_result(self.student, marks, self.class10)
+
+        self.assertTrue(res['all_passed'])
+        self.assertFalse(res['is_incomplete'])
+        self.assertEqual(res['compulsory_count'], 9)
+        self.assertEqual(res['optional_bonus'], Decimal('2.00'))
+        self.assertEqual(res['gpa'], 4.17)
+        self.assertEqual(res['overall_grade'], 'A')
+        self.assertEqual(res['total_obtained'], Decimal('804.00'))
+        self.assertEqual(res['total_full_marks'], Decimal('1150.00'))
+
+        # Also verify via Report Card view
+        url = reverse('report_card', args=[self.student.id, self.exam.id])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['gpa'], 4.17)
+        self.assertEqual(response.context['overall_grade'], 'A')
+        self.assertEqual(response.context['total_obtained'], Decimal('804.00'))
+        self.assertTrue(response.context['all_passed'])
+
+    def test_ssc_example_9_2_chemistry_failed_part(self):
+        """
+        Verify Worked Example 9.2 from grading.txt:
+        Chemistry total is 55 (CQ 40, MCQ 7, Practical 8).
+        MCQ pass mark is 8 -> Chemistry grades F!
+        Overall Result: GPA 0.00, Grade F, reason Chemistry named.
+        """
+        from examinations.models import calculate_student_exam_result
+
+        # Bangla (150/200)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN101'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN102'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        # English (130/200)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG101'], student=self.student, cq_marks=65.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG102'], student=self.student, cq_marks=65.00)
+        # Maths
+        StudentMark.objects.create(exam_subject=self.exam_subs['MATH101'], student=self.student, cq_marks=58.00, mcq_marks=24.00)
+        # ICT
+        StudentMark.objects.create(exam_subject=self.exam_subs['ICT101'], student=self.student, cq_marks=20.00, mcq_marks=20.00)
+        # Islam
+        StudentMark.objects.create(exam_subject=self.exam_subs['ISL101'], student=self.student, cq_marks=50.00, mcq_marks=21.00)
+        # BGS
+        StudentMark.objects.create(exam_subject=self.exam_subs['BGS101'], student=self.student, cq_marks=46.00, mcq_marks=20.00)
+        # Physics
+        StudentMark.objects.create(exam_subject=self.exam_subs['PHY101'], student=self.student, cq_marks=30.00, mcq_marks=15.00, practical_marks=15.00)
+        # Chemistry: CQ 40, MCQ 7 (< 8), Practical 8 -> Fails MCQ!
+        che_mark = StudentMark.objects.create(
+            exam_subject=self.exam_subs['CHE101'], student=self.student,
+            cq_marks=40.00, mcq_marks=7.00, practical_marks=8.00
+        )
+        self.assertFalse(che_mark.is_passed)
+        self.assertEqual(che_mark.get_grade(), 'F')
+        self.assertIn("Failed MCQ", che_mark.failure_reasons[0])
+
+        # Biology
+        StudentMark.objects.create(exam_subject=self.exam_subs['BIO101'], student=self.student, cq_marks=38.00, mcq_marks=17.00, practical_marks=17.00)
+        # Higher Maths (OPTIONAL)
+        StudentMark.objects.create(exam_subject=self.exam_subs['HMATH101'], student=self.student, cq_marks=42.00, mcq_marks=18.00, practical_marks=18.00)
+
+        marks = list(StudentMark.objects.filter(student=self.student, exam_subject__exam=self.exam))
+        res = calculate_student_exam_result(self.student, marks, self.class10)
+
+        self.assertFalse(res['all_passed'])
+        self.assertEqual(res['gpa'], Decimal('0.00'))
+        self.assertEqual(res['overall_grade'], 'F')
+        self.assertIn("CHEMISTRY", res['failed_subjects'])
+
+    def test_ssc_optional_subject_failing_does_not_fail_student(self):
+        """
+        Verify Section 6 rule:
+        Optional (4th) subject failing adds 0.00 bonus and CANNOT fail the student.
+        """
+        from examinations.models import calculate_student_exam_result
+
+        # Pass all 9 compulsory units
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN101'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN102'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG101'], student=self.student, cq_marks=65.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ENG102'], student=self.student, cq_marks=65.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['MATH101'], student=self.student, cq_marks=58.00, mcq_marks=24.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ICT101'], student=self.student, cq_marks=20.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['ISL101'], student=self.student, cq_marks=50.00, mcq_marks=21.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BGS101'], student=self.student, cq_marks=46.00, mcq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['PHY101'], student=self.student, cq_marks=30.00, mcq_marks=15.00, practical_marks=15.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['CHE101'], student=self.student, cq_marks=32.00, mcq_marks=11.00, practical_marks=12.00)
+        StudentMark.objects.create(exam_subject=self.exam_subs['BIO101'], student=self.student, cq_marks=38.00, mcq_marks=17.00, practical_marks=17.00)
+
+        # Higher Maths (OPTIONAL 4th Subject) FAILS: CQ 10 < 17, MCQ 5 < 8
+        hmath_mark = StudentMark.objects.create(
+            exam_subject=self.exam_subs['HMATH101'], student=self.student,
+            cq_marks=10.00, mcq_marks=5.00, practical_marks=15.00
+        )
+        self.assertFalse(hmath_mark.is_passed)
+        self.assertEqual(hmath_mark.get_grade(), 'F')
+
+        marks = list(StudentMark.objects.filter(student=self.student, exam_subject__exam=self.exam))
+        res = calculate_student_exam_result(self.student, marks, self.class10)
+
+        # Student MUST STILL PASS!
+        self.assertTrue(res['all_passed'])
+        self.assertEqual(res['optional_bonus'], Decimal('0.00'))
+        # 35.50 / 9 = 3.94 -> A-
+        self.assertEqual(res['gpa'], 3.94)
+        self.assertEqual(res['overall_grade'], 'A-')
+
+    def test_ssc_incomplete_result_shows_dash_and_not_ranked(self):
+        """
+        Verify Worked Example 9.3 from grading.txt:
+        If a compulsory subject mark is not yet entered (companion paper or component missing),
+        the whole result is INCOMPLETE -> GPA '-', Grade '-', not ranked.
+        """
+        from examinations.models import calculate_student_exam_result
+
+        # Only Bangla 1st is entered; Bangla 2nd is not entered yet
+        StudentMark.objects.create(exam_subject=self.exam_subs['BAN101'], student=self.student, cq_marks=55.00, mcq_marks=20.00)
+        # Chemistry, Biology, etc. are entered
+        StudentMark.objects.create(exam_subject=self.exam_subs['CHE101'], student=self.student, cq_marks=32.00, mcq_marks=11.00, practical_marks=12.00)
+
+        marks = list(StudentMark.objects.filter(student=self.student, exam_subject__exam=self.exam))
+        res = calculate_student_exam_result(self.student, marks, self.class10)
+
+        self.assertTrue(res['is_incomplete'])
+        self.assertIsNone(res['gpa'])
+        self.assertEqual(res['overall_grade'], '-')
+
+    def test_ssc_bangla_component_separate_passing(self):
+        """
+        Verify that in SSC (Grades 9 & 10), Bangla 1st and 2nd papers enforce
+        separate component passing:
+        E.g. Bangla 1st CQ 60 (passed) + MCQ 8 (FAILED < 10) = 68/100.
+        Bangla 2nd CQ 50 + MCQ 20 = 70/100.
+        Combined score is 138/200 (> 66), but Bangla MUST FAIL due to 1st Paper MCQ!
+        """
+        b1 = StudentMark.objects.create(
+            exam_subject=self.exam_subs['BAN101'], student=self.student,
+            cq_marks=60.00, mcq_marks=8.00 # MCQ failed (< 10)
+        )
+        b2 = StudentMark.objects.create(
+            exam_subject=self.exam_subs['BAN102'], student=self.student,
+            cq_marks=50.00, mcq_marks=20.00
+        )
+        ctx = b1.get_combined_context()
+        self.assertFalse(ctx['is_passed'])
+        self.assertEqual(ctx['grade'], 'F')
+        self.assertEqual(float(ctx['grade_point']), 0.00)
+        self.assertIn("Failed Bangla 1st Paper MCQ", ctx['failure_reasons'][0])
+
+    def test_ssc_english_combined_passing(self):
+        """
+        Verify that in SSC (Grades 9 & 10), English papers pass at 0 per part
+        and only fail if combined total < 66 out of 200 (33%):
+        E.g. English 1st = 25 (would fail 33 individually) + English 2nd = 45.
+        Combined = 70/200 (35%) -> PASSES (Grade D, GP 1.00)!
+        """
+        e1 = StudentMark.objects.create(
+            exam_subject=self.exam_subs['ENG101'], student=self.student,
+            cq_marks=25.00
+        )
+        e2 = StudentMark.objects.create(
+            exam_subject=self.exam_subs['ENG102'], student=self.student,
+            cq_marks=45.00
+        )
+        ctx = e1.get_combined_context()
+        self.assertTrue(ctx['is_passed'])
+        self.assertEqual(ctx['grade'], 'D')
+        self.assertEqual(float(ctx['grade_point']), 1.00)
 
 
 

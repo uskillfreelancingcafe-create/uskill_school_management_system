@@ -10,6 +10,7 @@ from .models import (
     Exam, ExamSubject, StudentMark, GradeScale,
     is_junior_class, get_combined_subject_type,
     link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
+    calculate_student_exam_result,
     resolve_overall_grade_and_remark, get_subject_religion_type,
     is_student_applicable_for_subject, get_subject_order_priority
 )
@@ -655,12 +656,15 @@ def report_card(request, student_id, exam_id):
     has_any_practical = any(m.exam_subject.has_practical for m in marks)
 
     overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
-    all_passed = all(m.is_passed for m in marks) if marks else False
 
-    grade_points = get_curriculum_subject_grade_points(marks, cl)
-    gpa = round(sum(grade_points) / len(grade_points), 2) if grade_points else 0.00
-
-    overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=all_passed)
+    exam_res = calculate_student_exam_result(student, marks, cl)
+    all_passed = exam_res['all_passed']
+    is_incomplete = exam_res['is_incomplete']
+    gpa = exam_res['gpa'] if exam_res['gpa'] is not None else Decimal('0.00')
+    overall_grade = exam_res['overall_grade']
+    overall_remark = exam_res['overall_remark']
+    failed_subjects = exam_res['failed_subjects']
+    optional_bonus = exam_res['optional_bonus']
 
     # Merit position / rankings calculation in section and class
     section_rank = None
@@ -692,37 +696,34 @@ def report_card(request, student_id, exam_id):
         for enr in class_enrollments:
             s_marks_raw = marks_by_student.get(enr.student_id, [])
             s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr.student, m.exam_subject.subject)]
-            s_total = sum(m.marks_obtained for m in s_marks if not m.is_absent)
-            s_passed = all(m.is_passed for m in s_marks) if s_marks else False
-            s_gps = get_curriculum_subject_grade_points(s_marks, cl)
-            s_gpa = round(sum(s_gps) / len(s_gps), 2) if s_gps else Decimal('0.00')
+            s_res = calculate_student_exam_result(enr.student, s_marks, cl)
             ranked_students.append({
                 'student_id': enr.student_id,
                 'section_id': enr.section_id,
-                'total_obtained': s_total,
-                'is_passed': s_passed,
-                'gpa': s_gpa,
+                'total_obtained': s_res['total_obtained'],
+                'is_passed': s_res['all_passed'],
+                'is_incomplete': s_res['is_incomplete'],
+                'gpa': s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00'),
                 'roll_number': enr.roll_number,
             })
 
-        # Sort: passed first, gpa desc, total desc, roll asc
-        ranked_students.sort(key=lambda x: (not x['is_passed'], -float(x['gpa']), -float(x['total_obtained']), x['roll_number']))
+        # Only passed and completed students receive merit ranks
+        passed_and_ranked = [s for s in ranked_students if s['is_passed'] and not s['is_incomplete']]
+        passed_and_ranked.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['roll_number']))
 
         cur_rank = 1
-        for st in ranked_students:
-            if st['is_passed']:
-                if st['student_id'] == student.id:
-                    class_rank = cur_rank
-                    break
-                cur_rank += 1
+        for st in passed_and_ranked:
+            if st['student_id'] == student.id:
+                class_rank = cur_rank
+                break
+            cur_rank += 1
 
         sec_rank = 1
-        for st in [s for s in ranked_students if s['section_id'] == enrollment.section_id]:
-            if st['is_passed']:
-                if st['student_id'] == student.id:
-                    section_rank = sec_rank
-                    break
-                sec_rank += 1
+        for st in [s for s in passed_and_ranked if s['section_id'] == enrollment.section_id]:
+            if st['student_id'] == student.id:
+                section_rank = sec_rank
+                break
+            sec_rank += 1
 
     grade_scales = GradeScale.objects.all().order_by('-min_score')
 
@@ -746,6 +747,9 @@ def report_card(request, student_id, exam_id):
         'has_any_practical': has_any_practical,
         'overall_percentage': overall_percentage,
         'all_passed': all_passed,
+        'is_incomplete': is_incomplete,
+        'failed_subjects': failed_subjects,
+        'optional_bonus': optional_bonus,
         'gpa': gpa,
         'overall_grade': overall_grade,
         'overall_remark': overall_remark,
@@ -915,13 +919,22 @@ def tabulation_sheet(request):
                     })
                     is_student_passed = False
 
-            student_gps = get_curriculum_subject_grade_points(student_mark_objs, class_level)
+            s_res = calculate_student_exam_result(student, student_mark_objs, class_level)
             pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-            gpa = round(sum(student_gps) / len(student_gps), 2) if student_gps else 0.00
+            gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
 
             has_subjects = bool(student_applicable_subjects)
-            overall_pass = is_student_passed and has_subjects
-            overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=overall_pass)
+            overall_pass = s_res['all_passed'] and is_student_passed and has_subjects
+            is_incomplete = s_res['is_incomplete']
+            if is_incomplete:
+                overall_grade = '-'
+                overall_remark = 'Incomplete'
+            elif overall_pass:
+                overall_grade = s_res['overall_grade']
+                overall_remark = s_res['overall_remark']
+            else:
+                overall_grade = 'F'
+                overall_remark = 'Fail'
 
             if overall_pass:
                 passed_count += 1
@@ -947,16 +960,17 @@ def tabulation_sheet(request):
                 'overall_grade': overall_grade,
                 'overall_remark': overall_remark,
                 'is_passed': overall_pass,
+                'is_incomplete': is_incomplete,
             })
 
         # Calculate ranks: passed students ranked by GPA desc, then total desc, then roll asc
-        passed_rows = [r for r in student_rows if r['is_passed']]
+        passed_rows = [r for r in student_rows if r['is_passed'] and not r['is_incomplete']]
         passed_rows.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['enrollment'].roll_number))
         for rank_idx, r in enumerate(passed_rows, start=1):
             r['rank'] = rank_idx
 
         for r in student_rows:
-            if not r['is_passed']:
+            if not r['is_passed'] or r['is_incomplete']:
                 r['rank'] = '-'
 
         total_students = len(enrollments)
@@ -1125,11 +1139,17 @@ def export_tabulation_csv(request):
                 else:
                     sub_row_data.extend(['-', '0.00', '-'])
 
-        student_gps = get_curriculum_subject_grade_points(student_mark_objs, class_level)
+        s_res = calculate_student_exam_result(st, student_mark_objs, class_level)
         pct = round((student_total / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-        gpa = round(sum(student_gps) / len(student_gps), 2) if student_gps else 0.00
-        overall_pass = is_passed and bool(student_applicable_subjects)
-        overall_grade, _ = resolve_overall_grade_and_remark(gpa, is_passed=overall_pass)
+        gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+        overall_pass = s_res['all_passed'] and is_passed and bool(student_applicable_subjects)
+        is_incomplete = s_res['is_incomplete']
+        if is_incomplete:
+            overall_grade = '-'
+        elif overall_pass:
+            overall_grade = s_res['overall_grade']
+        else:
+            overall_grade = 'F'
 
         student_records.append({
             'roll': enr.roll_number,
@@ -1142,15 +1162,16 @@ def export_tabulation_csv(request):
             'gpa': gpa,
             'grade': overall_grade,
             'is_passed': overall_pass,
+            'is_incomplete': is_incomplete,
         })
 
-    # Compute ranks
-    passed_records = [r for r in student_records if r['is_passed']]
+    # Compute ranks: only passed and complete students
+    passed_records = [r for r in student_records if r['is_passed'] and not r['is_incomplete']]
     passed_records.sort(key=lambda x: (-float(x['gpa']), -float(x['total']), x['roll']))
     for idx, r in enumerate(passed_records, start=1):
         r['rank'] = idx
     for r in student_records:
-        if not r['is_passed']:
+        if not r['is_passed'] or r['is_incomplete']:
             r['rank'] = '-'
 
     for r in student_records:
@@ -1256,13 +1277,22 @@ def result_sheet(request):
                     is_student_passed = False
                     failed_subjects.append(f"{es.subject.name} (No marks)")
 
-            student_gps = get_curriculum_subject_grade_points(student_mark_objs, class_level)
+            s_res = calculate_student_exam_result(student, student_mark_objs, class_level)
             pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-            gpa = round(sum(student_gps) / len(student_gps), 2) if student_gps else 0.00
+            gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
 
             has_subjects = bool(student_applicable_subjects)
-            overall_pass = is_student_passed and has_subjects
-            overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=overall_pass)
+            overall_pass = s_res['all_passed'] and is_student_passed and has_subjects
+            is_incomplete = s_res['is_incomplete']
+            if is_incomplete:
+                overall_grade = '-'
+                overall_remark = 'Incomplete'
+            elif overall_pass:
+                overall_grade = s_res['overall_grade']
+                overall_remark = s_res['overall_remark']
+            else:
+                overall_grade = 'F'
+                overall_remark = 'Fail'
 
             if overall_pass:
                 passed_count += 1
@@ -1289,17 +1319,18 @@ def result_sheet(request):
                 'overall_grade': overall_grade,
                 'overall_remark': overall_remark,
                 'is_passed': overall_pass,
+                'is_incomplete': is_incomplete,
                 'failed_subjects': failed_subjects,
             })
 
-        # Calculate merit ranks: passed students ranked by GPA desc, then total desc, then roll asc
-        passed_rows = [r for r in raw_student_data if r['is_passed']]
+        # Calculate merit ranks: passed and complete students ranked by GPA desc, then total desc, then roll asc
+        passed_rows = [r for r in raw_student_data if r['is_passed'] and not r['is_incomplete']]
         passed_rows.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['enrollment'].roll_number))
         for rank_idx, r in enumerate(passed_rows, start=1):
             r['rank'] = rank_idx
 
         # Failed rows
-        failed_rows = [r for r in raw_student_data if not r['is_passed']]
+        failed_rows = [r for r in raw_student_data if not r['is_passed'] or r['is_incomplete']]
         failed_rows.sort(key=lambda x: (-float(x['total_obtained']), x['enrollment'].roll_number))
         for r in failed_rows:
             r['rank'] = '-'
@@ -1421,11 +1452,17 @@ def export_result_sheet_csv(request):
                 is_student_passed = False
                 failed_subjects.append(f"{es.subject.name} (No marks)")
 
-        student_gps = get_curriculum_subject_grade_points(student_mark_objs, class_level)
+        s_res = calculate_student_exam_result(st, student_mark_objs, class_level)
         pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-        gpa = round(sum(student_gps) / len(student_gps), 2) if student_gps else 0.00
-        overall_pass = is_student_passed and bool(student_applicable_subjects)
-        overall_grade, _ = resolve_overall_grade_and_remark(gpa, is_passed=overall_pass)
+        gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+        overall_pass = s_res['all_passed'] and is_student_passed and bool(student_applicable_subjects)
+        is_incomplete = s_res['is_incomplete']
+        if is_incomplete:
+            overall_grade = '-'
+        elif overall_pass:
+            overall_grade = s_res['overall_grade']
+        else:
+            overall_grade = 'F'
 
         records.append({
             'roll': enr.roll_number,
@@ -1439,15 +1476,16 @@ def export_result_sheet_csv(request):
             'gpa': gpa,
             'grade': overall_grade,
             'is_passed': overall_pass,
+            'is_incomplete': is_incomplete,
             'failed_str': "; ".join(failed_subjects) if failed_subjects else "None",
         })
 
-    passed_recs = [r for r in records if r['is_passed']]
+    passed_recs = [r for r in records if r['is_passed'] and not r['is_incomplete']]
     passed_recs.sort(key=lambda x: (-float(x['gpa']), -float(x['total']), x['roll']))
     for idx, r in enumerate(passed_recs, start=1):
         r['rank'] = idx
 
-    failed_recs = [r for r in records if not r['is_passed']]
+    failed_recs = [r for r in records if not r['is_passed'] or r['is_incomplete']]
     failed_recs.sort(key=lambda x: (-float(x['total']), x['roll']))
     for r in failed_recs:
         r['rank'] = '-'

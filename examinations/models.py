@@ -375,6 +375,10 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     Computes combined marks, pass/fail, percentage, grade, and GP for combined companion papers.
     For junior classes (Grades 6 to 8): base is 150 marks (100+50), pass mark is 49.50 (33% of 150).
     For senior classes (Grades 9 to 10): base is 200 marks (100+100), pass mark is 66.00 (33% of 200).
+    In senior classes:
+      - Separate CQ and MCQ component pass checks are enforced on both Bangla papers.
+      - Absence in either paper fails the unit (Section 7).
+      - If either paper is unmarked / unentered, unit is incomplete (shows dash '-').
     """
     if is_junior is None:
         cl = p1_mark.exam_subject.class_level if (p1_mark and hasattr(p1_mark, 'exam_subject')) else None
@@ -392,20 +396,75 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     p1_full = Decimal(str(p1_full_raw))
     p2_full = Decimal(str(p2_full_raw))
     combined_full = p1_full + p2_full
-    combined_pass = Decimal('49.50') if is_junior else round(combined_full * Decimal('0.33'), 2)
-
-    # Pass condition: combined score >= combined_pass and not absent in both papers
-    is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
-
-    pct = round((float(combined_score) / float(combined_full)) * 100, 2)
-    grade, gp = _resolve_grade_and_gp(pct, is_passed)
+    combined_pass = Decimal('49.50') if is_junior else Decimal('66.00')
 
     reasons = []
-    if not is_passed:
+    is_incomplete = False
+
+    if not p1_mark or not p2_mark:
+        is_incomplete = True
+    elif not is_junior:
+        p1_unmarked = not p1_absent and ((p1_mark.exam_subject.has_cq and p1_mark.cq_marks is None) or (p1_mark.exam_subject.has_mcq and p1_mark.mcq_marks is None))
+        p2_unmarked = not p2_absent and ((p2_mark.exam_subject.has_cq and p2_mark.cq_marks is None) or (p2_mark.exam_subject.has_mcq and p2_mark.mcq_marks is None))
+        if p1_unmarked or p2_unmarked:
+            is_incomplete = True
+
+    if is_junior:
+        # Junior classes (Grades 6 to 8): pass if combined_score >= 49.50 and not absent in both papers
+        is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
+        if not is_passed:
+            if p1_absent and p2_absent:
+                reasons.append(f"Absent in both {family.title()} papers")
+            else:
+                reasons.append(f"Failed Combined {family.title()} ({combined_score:g} / {combined_pass:g})")
+    else:
+        # Senior classes (Grades 9 & 10):
         if p1_absent and p2_absent:
+            is_passed = False
             reasons.append(f"Absent in both {family.title()} papers")
+        elif p1_absent:
+            is_passed = False
+            reasons.append(f"Absent in {family.title()} 1st Paper")
+        elif p2_absent:
+            is_passed = False
+            reasons.append(f"Absent in {family.title()} 2nd Paper")
         else:
-            reasons.append(f"Failed Combined {family.title()} ({combined_score:g} / {combined_pass:g})")
+            failed_parts = False
+            if family.upper() == 'BANGLA':
+                es1 = p1_mark.exam_subject
+                cq1 = Decimal(str(p1_mark.cq_marks or '0.00'))
+                mcq1 = Decimal(str(p1_mark.mcq_marks or '0.00'))
+                if es1.has_cq and cq1 < es1.cq_pass_marks:
+                    reasons.append(f"Failed Bangla 1st Paper CQ ({cq1:g} / {es1.cq_pass_marks:g})")
+                    failed_parts = True
+                if es1.has_mcq and mcq1 < es1.mcq_pass_marks:
+                    reasons.append(f"Failed Bangla 1st Paper MCQ ({mcq1:g} / {es1.mcq_pass_marks:g})")
+                    failed_parts = True
+
+                es2 = p2_mark.exam_subject
+                cq2 = Decimal(str(p2_mark.cq_marks or '0.00'))
+                mcq2 = Decimal(str(p2_mark.mcq_marks or '0.00'))
+                if es2.has_cq and cq2 < es2.cq_pass_marks:
+                    reasons.append(f"Failed Bangla 2nd Paper CQ ({cq2:g} / {es2.cq_pass_marks:g})")
+                    failed_parts = True
+                if es2.has_mcq and mcq2 < es2.mcq_pass_marks:
+                    reasons.append(f"Failed Bangla 2nd Paper MCQ ({mcq2:g} / {es2.mcq_pass_marks:g})")
+                    failed_parts = True
+
+            if combined_score < combined_pass:
+                reasons.append(f"Below Pass Mark in Combined {family.title()} ({combined_score:g} / {combined_pass:g})")
+                is_passed = False
+            elif failed_parts:
+                is_passed = False
+            else:
+                is_passed = True
+
+    pct = round((float(combined_score) / float(combined_full)) * 100, 2) if combined_full > 0 else 0.00
+    if is_incomplete:
+        grade = '-'
+        gp = Decimal('0.00')
+    else:
+        grade, gp = _resolve_grade_and_gp(pct, is_passed)
 
     return {
         'family': family,
@@ -415,6 +474,7 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
         'combined_full': combined_full,
         'combined_pass': combined_pass,
         'is_passed': is_passed,
+        'is_incomplete': is_incomplete,
         'percentage': pct,
         'grade': grade,
         'grade_point': gp,
@@ -522,12 +582,14 @@ def get_curriculum_subject_grade_points(marks, class_level=None):
     """
     Calculates grade points for GPA:
     Combined subjects (Bangla and English) count as 1 curriculum subject each with their combined grade point.
+    Optional subjects in senior classes are excluded (as they provide numerator bonus instead of standard divisor).
     """
     if not marks:
         return []
 
     cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
     link_combined_marks(marks, cl)
+    is_jr = is_junior_class(cl)
 
     gps = []
     handled_families = set()
@@ -535,6 +597,10 @@ def get_curriculum_subject_grade_points(marks, class_level=None):
     for m in marks:
         if m.is_absent:
             continue
+        # In senior classes, optional subjects are excluded from standard compulsory divisor
+        if not is_jr and getattr(m.exam_subject.subject, 'is_optional', False):
+            continue
+
         comb = m.get_combined_context()
         if comb and not comb.get('standalone_fallback'):
             family = comb['family']
@@ -546,6 +612,155 @@ def get_curriculum_subject_grade_points(marks, class_level=None):
             gps.append(float(m.get_grade_point()))
 
     return gps
+
+
+def calculate_student_exam_result(student, marks, class_level=None):
+    """
+    Evaluates complete exam performance for a student according to NCTB Board rules:
+    - Junior classes (Grades 6 to 8):
+        - Bangla (100+50=150) & English (100+50=150) combined. Pass >= 49.50.
+        - All subjects compulsory.
+        - GPA = round(sum(grade_points) / len(grade_points), 2).
+        - If any subject fails or absent -> GPA 0.00, Grade F, Fail.
+    - Senior classes (Grades 9 and 10 / SSC):
+        - Bangla 1st+2nd (100+100=200) & English 1st+2nd (100+100=200) combined. Pass >= 66.00.
+        - Bangla requires passing CQ >= 23 & MCQ >= 10 on both papers.
+        - Standalone subjects require passing each component separately (CQ, MCQ, Practical).
+        - Any failed component fails the subject.
+        - Optional 4th subject (Higher Maths / Agriculture):
+            - Points above 2.00 added as bonus to numerator: max(0, optional_gp - 2.00).
+            - Never in divisor (divisor is strictly count of compulsory units, typically 9).
+            - Failing optional subject costs nothing and CANNOT fail the student.
+        - If any compulsory subject fails or absent -> GPA 0.00, Grade F, Fail.
+        - If any compulsory subject is incomplete (unmarked) -> GPA None ('-'), Grade '-', Incomplete.
+        - Total marks includes optional subject marks if sat.
+    """
+    if not marks:
+        return {
+            'gpa': Decimal('0.00'),
+            'overall_grade': 'F',
+            'overall_remark': 'Fail',
+            'all_passed': False,
+            'is_incomplete': False,
+            'total_obtained': Decimal('0.00'),
+            'total_full_marks': Decimal('0.00'),
+            'failed_subjects': [],
+            'compulsory_count': 0,
+            'optional_bonus': Decimal('0.00'),
+            'grade_points': [],
+            'units': [],
+        }
+
+    cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
+    is_jr = is_junior_class(cl)
+
+    # 1. Filter marks applicable to this student (e.g. Religion filter)
+    std = student or (marks[0].student if hasattr(marks[0], 'student') else None)
+    applicable_marks = [m for m in marks if not std or is_student_applicable_for_subject(std, m.exam_subject.subject)]
+
+    # 2. Link combined marks
+    link_combined_marks(applicable_marks, cl)
+
+    # 3. Group into curriculum units
+    units = []
+    handled_families = set()
+    total_obtained = Decimal('0.00')
+    total_full_marks = Decimal('0.00')
+
+    for m in applicable_marks:
+        comb = m.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            fam = comb['family']
+            if fam in handled_families:
+                continue
+            handled_families.add(fam)
+            p1 = comb.get('paper1_mark')
+            p2 = comb.get('paper2_mark')
+            if p1 and not p1.is_absent:
+                total_obtained += Decimal(str(p1.marks_obtained or '0.00'))
+            if p2 and not p2.is_absent:
+                total_obtained += Decimal(str(p2.marks_obtained or '0.00'))
+            total_full_marks += comb['combined_full']
+
+            units.append({
+                'name': fam.title(),
+                'is_optional': False,
+                'is_passed': comb['is_passed'],
+                'is_incomplete': comb.get('is_incomplete', False),
+                'grade': comb['grade'],
+                'grade_point': Decimal(str(comb['grade_point'] or '0.00')),
+                'failure_reasons': comb['failure_reasons'],
+                'marks': [p1, p2],
+            })
+        else:
+            if not m.is_absent:
+                total_obtained += Decimal(str(m.marks_obtained or '0.00'))
+            total_full_marks += Decimal(str(m.exam_subject.full_marks or '0.00'))
+
+            is_opt = getattr(m.exam_subject.subject, 'is_optional', False) and not is_jr
+            units.append({
+                'name': m.exam_subject.subject.name,
+                'is_optional': is_opt,
+                'is_passed': m.is_passed,
+                'is_incomplete': False,
+                'grade': m.get_grade(),
+                'grade_point': Decimal(str(m.get_grade_point() or '0.00')),
+                'failure_reasons': m.failure_reasons,
+                'marks': [m],
+            })
+
+    compulsory_units = [u for u in units if not u['is_optional']]
+    optional_units = [u for u in units if u['is_optional']]
+
+    # 4. Check for incomplete results
+    is_incomplete = any(u['is_incomplete'] for u in compulsory_units)
+
+    # 5. Check for failures in compulsory units
+    failed_compulsory = [u for u in compulsory_units if not u['is_passed']]
+    failed_names = [u['name'] for u in failed_compulsory]
+    all_passed = (len(failed_compulsory) == 0) and not is_incomplete
+
+    comp_gps = [u['grade_point'] for u in compulsory_units]
+    comp_sum = sum(comp_gps)
+    comp_count = len(compulsory_units)
+
+    optional_bonus = Decimal('0.00')
+    if optional_units and not is_jr:
+        opt_u = optional_units[0]
+        # Points above 2.00
+        if opt_u['grade_point'] > Decimal('2.00'):
+            optional_bonus = opt_u['grade_point'] - Decimal('2.00')
+
+    if is_incomplete:
+        gpa = None
+        overall_grade = '-'
+        overall_remark = 'Incomplete'
+    elif not all_passed:
+        gpa = 0.00
+        overall_grade = 'F'
+        overall_remark = 'Fail'
+    else:
+        if comp_count > 0:
+            raw_gpa = (comp_sum + optional_bonus) / Decimal(str(comp_count))
+            gpa = float(min(Decimal('5.00'), round(raw_gpa, 2)))
+        else:
+            gpa = 0.00
+        overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=True)
+
+    return {
+        'gpa': gpa,
+        'overall_grade': overall_grade,
+        'overall_remark': overall_remark,
+        'all_passed': all_passed,
+        'is_incomplete': is_incomplete,
+        'total_obtained': total_obtained,
+        'total_full_marks': total_full_marks,
+        'failed_subjects': failed_names,
+        'compulsory_count': comp_count,
+        'optional_bonus': optional_bonus,
+        'grade_points': [float(gp) for gp in comp_gps],
+        'units': units,
+    }
 
 
 class StudentMark(models.Model):
@@ -634,14 +849,10 @@ class StudentMark(models.Model):
     def get_combined_context(self):
         """
         Returns the combined evaluation context if this mark belongs to a combined
-        junior subject (Bangla 1st/2nd or English 1st/2nd in Grades 6-8).
-        Returns None for senior classes or non-combined subjects.
+        subject (Bangla 1st/2nd or English 1st/2nd) for junior (Grades 6-8) or senior (Grades 9-10).
+        Returns None for non-combined subjects.
         """
         if not hasattr(self, 'exam_subject') or not self.exam_subject:
-            return None
-
-        cl = self.exam_subject.class_level
-        if not is_junior_class(cl):
             return None
 
         sub = self.exam_subject.subject
@@ -652,6 +863,8 @@ class StudentMark(models.Model):
         if hasattr(self, '_combined_cache') and self._combined_cache is not None:
             return self._combined_cache
 
+        cl = self.exam_subject.class_level
+        is_jr = is_junior_class(cl)
         family, p_num = comb_type
         companion_p_num = 2 if p_num == 1 else 1
 
@@ -676,31 +889,54 @@ class StudentMark(models.Model):
         if companion_mark:
             p1 = self if p_num == 1 else companion_mark
             p2 = companion_mark if p_num == 1 else self
-            ctx = _compute_combined_context(p1, p2, family)
+            ctx = _compute_combined_context(p1, p2, family, is_junior=is_jr)
             self._combined_cache = ctx
             companion_mark._combined_cache = ctx
             return ctx
         else:
-            # Companion mark not entered yet in system - fallback to standalone evaluation
-            standalone_passed = (self.marks_obtained >= self.exam_subject.pass_marks) and not self.is_absent
-            pct = round((float(self.marks_obtained) / float(self.exam_subject.full_marks)) * 100, 2) if self.exam_subject.full_marks > 0 else 0.00
-            grade, gp = _resolve_grade_and_gp(pct, standalone_passed)
-            ctx = {
-                'family': family,
-                'paper1_mark': self if p_num == 1 else None,
-                'paper2_mark': self if p_num == 2 else None,
-                'combined_score': self.marks_obtained,
-                'combined_full': self.exam_subject.full_marks,
-                'combined_pass': self.exam_subject.pass_marks,
-                'is_passed': standalone_passed,
-                'percentage': pct,
-                'grade': grade,
-                'grade_point': gp,
-                'failure_reasons': [f"Below Pass Mark ({self.marks_obtained:g} / {self.exam_subject.pass_marks:g})"] if not standalone_passed and not self.is_absent else [],
-                'standalone_fallback': True,
-            }
-            self._combined_cache = ctx
-            return ctx
+            # Companion mark not entered yet in system
+            if not is_jr:
+                # Senior class: missing companion mark means incomplete unit
+                pct = round((float(self.marks_obtained) / 200.0) * 100, 2)
+                ctx = {
+                    'family': family,
+                    'paper1_mark': self if p_num == 1 else None,
+                    'paper2_mark': self if p_num == 2 else None,
+                    'combined_score': self.marks_obtained,
+                    'combined_full': Decimal('200.00'),
+                    'combined_pass': Decimal('66.00'),
+                    'is_passed': False,
+                    'is_incomplete': True,
+                    'percentage': pct,
+                    'grade': '-',
+                    'grade_point': Decimal('0.00'),
+                    'failure_reasons': [f"Companion {family.title()} paper not yet entered"],
+                    'standalone_fallback': False,
+                }
+                self._combined_cache = ctx
+                return ctx
+            else:
+                # Junior fallback to standalone evaluation
+                standalone_passed = (self.marks_obtained >= self.exam_subject.pass_marks) and not self.is_absent
+                pct = round((float(self.marks_obtained) / float(self.exam_subject.full_marks)) * 100, 2) if self.exam_subject.full_marks > 0 else 0.00
+                grade, gp = _resolve_grade_and_gp(pct, standalone_passed)
+                ctx = {
+                    'family': family,
+                    'paper1_mark': self if p_num == 1 else None,
+                    'paper2_mark': self if p_num == 2 else None,
+                    'combined_score': self.marks_obtained,
+                    'combined_full': self.exam_subject.full_marks,
+                    'combined_pass': self.exam_subject.pass_marks,
+                    'is_passed': standalone_passed,
+                    'is_incomplete': False,
+                    'percentage': pct,
+                    'grade': grade,
+                    'grade_point': gp,
+                    'failure_reasons': [f"Below Pass Mark ({self.marks_obtained:g} / {self.exam_subject.pass_marks:g})"] if not standalone_passed and not self.is_absent else [],
+                    'standalone_fallback': True,
+                }
+                self._combined_cache = ctx
+                return ctx
 
     @property
     def percentage(self):
@@ -717,12 +953,16 @@ class StudentMark(models.Model):
     def is_passed(self):
         """
         Pass criteria:
+        - For combined subjects (Bangla/English in junior or senior): evaluated via combined context.
         - For senior classes (Grades 9 & 10): Board rules strictly enforced (CQ, MCQ, Practical passed separately + overall pass mark).
         - For junior classes (Grades 6 to 8): CQ and MCQ passes are NOT mandatory.
-          Bangla 1st + 2nd and English 1st + 2nd are combined out of 150 (Pass >= 49.50).
         """
         if self.is_absent:
             return False
+
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['is_passed']
 
         es = self.exam_subject
         cl = es.class_level
@@ -754,11 +994,6 @@ class StudentMark(models.Model):
             return True
 
         # Junior classes (Grades 6 to 8): CQ and MCQ passes are NOT mandatory
-        comb = self.get_combined_context()
-        if comb and not comb.get('standalone_fallback'):
-            return comb['is_passed']
-
-        # Standalone junior subject (or companion mark not yet entered)
         return self.marks_obtained >= es.pass_marks
 
     @property
@@ -766,6 +1001,10 @@ class StudentMark(models.Model):
         """Returns human-readable failure details if any"""
         if self.is_absent:
             return ["Absent"]
+
+        comb = self.get_combined_context()
+        if comb and not comb.get('standalone_fallback'):
+            return comb['failure_reasons']
 
         es = self.exam_subject
         cl = es.class_level
@@ -788,10 +1027,6 @@ class StudentMark(models.Model):
             return reasons
 
         # Junior classes (Grades 6 to 8)
-        comb = self.get_combined_context()
-        if comb and not comb.get('standalone_fallback'):
-            return comb['failure_reasons']
-
         if self.marks_obtained < es.pass_marks:
             return [f"Below Pass Mark ({self.marks_obtained:g} / {es.pass_marks:g})"]
         return []

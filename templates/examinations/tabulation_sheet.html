@@ -239,12 +239,14 @@
                         <td>{{ row.percentage }}%</td>
                         <td class="fw-semibold text-success">{{ row.gpa|floatformat:2 }}</td>
                         <td>
-                            <span class="badge {% if row.is_passed %}bg-success{% else %}bg-danger{% endif %} fs-6 px-2 py-1">
+                            <span class="badge {% if row.is_incomplete %}bg-secondary{% elif row.is_passed %}bg-success{% else %}bg-danger{% endif %} fs-6 px-2 py-1">
                                 {{ row.overall_grade }}
                             </span>
                         </td>
                         <td>
-                            {% if row.is_passed %}
+                            {% if row.is_incomplete %}
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1">Incomplete</span>
+                            {% elif row.is_passed %}
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Passed</span>
                             {% else %}
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Failed</span>
