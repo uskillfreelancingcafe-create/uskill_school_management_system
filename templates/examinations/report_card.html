@@ -259,7 +259,7 @@
                         {% endif %}
                         {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
                         <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
-                            Combined {{ m.get_combined_context.family|title }} ({{ m.get_combined_context.combined_score|floatformat }}/150)
+                            Combined {{ m.get_combined_context.family|title }} ({{ m.get_combined_context.combined_score|floatformat }}/{{ m.get_combined_context.combined_full|floatformat }})
                         </span>
                         {% endif %}
                     </td>
@@ -333,20 +333,20 @@
                         </strong>
                         {% endif %}
                     </td>
-                    <!-- Letter Grade -->
-                    <td>
+                    <!-- Merged Grades Columns: Letter Grade, Grade Point, Status -->
+                    {% if m.is_combined_head %}
+                    <td rowspan="2" class="align-middle bg-white text-center">
                         <span class="badge {% if m.is_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1 fs-6">
                             {{ m.get_grade }}
                         </span>
+                        <div class="text-muted small" style="font-size: 0.65rem;">Combined</div>
                     </td>
-                    <!-- Grade Point -->
-                    <td>
-                        <strong class="{% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                    <td rowspan="2" class="align-middle bg-white text-center">
+                        <strong class="{% if m.is_passed %}text-success{% else %}text-danger{% endif %} fs-6">
                             {{ m.get_grade_point|floatformat:2 }}
                         </strong>
                     </td>
-                    <!-- Status -->
-                    <td>
+                    <td rowspan="2" class="align-middle bg-white text-center">
                         {% if m.is_absent %}
                         <span class="badge bg-secondary">Absent</span>
                         {% elif m.is_passed %}
@@ -359,6 +359,31 @@
                         </span>
                         {% endif %}
                     </td>
+                    {% elif not m.is_combined_companion %}
+                    <td class="align-middle text-center">
+                        <span class="badge {% if m.is_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1 fs-6">
+                            {{ m.get_grade }}
+                        </span>
+                    </td>
+                    <td class="align-middle text-center">
+                        <strong class="{% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                            {{ m.get_grade_point|floatformat:2 }}
+                        </strong>
+                    </td>
+                    <td class="align-middle text-center">
+                        {% if m.is_absent %}
+                        <span class="badge bg-secondary">Absent</span>
+                        {% elif m.is_passed %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                            Passed
+                        </span>
+                        {% else %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1" title="{{ m.failure_reasons|join:', ' }}">
+                            Failed
+                        </span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
                 </tr>
                 {% empty %}
                 <tr>

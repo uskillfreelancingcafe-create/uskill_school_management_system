@@ -13,7 +13,7 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from core.models import SchoolSetting
 from students.models import StudentEnrollment
 from examinations.models import (
-    StudentMark, GradeScale, link_combined_marks, get_curriculum_subject_grade_points,
+    StudentMark, GradeScale, link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
     resolve_overall_grade_and_remark
 )
 
@@ -44,7 +44,7 @@ def generate_report_card_pdf(student, exam, school=None):
     ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
 
     cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
-    link_combined_marks(marks, cl)
+    marks = prepare_marksheet_marks(marks, cl)
 
     total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
     total_full = sum(m.exam_subject.full_marks for m in marks)
@@ -322,11 +322,12 @@ def generate_report_card_pdf(student, exam, school=None):
         ]
     ]
 
-    for m in marks:
+    span_tuples = []
+    for idx, m in enumerate(marks):
         comb = m.get_combined_context()
         subj_display = m.exam_subject.subject.name
         if comb and not comb.get('standalone_fallback'):
-            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/150</font>"
+            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/{comb['combined_full']:g}</font>"
 
         if m.is_absent:
             cq_str = "-"
@@ -344,17 +345,47 @@ def generate_report_card_pdf(student, exam, school=None):
         grade_str = m.get_grade()
         gp_str = f"{float(m.get_grade_point()):.2f}"
 
-        marks_table_data.append([
-            Paragraph(subj_display, style_cell_left),
-            Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
-            Paragraph(cq_str, style_cell_body),
-            Paragraph(mcq_str, style_cell_body),
-            Paragraph(prac_str, style_cell_body),
-            Paragraph(obt_str, style_cell_body),
-            Paragraph(f"<b>{grade_str}</b>", style_cell_body),
-            Paragraph(gp_str, style_cell_body),
-            Paragraph(status_html, style_cell_body),
-        ])
+        r_curr = len(marks_table_data)
+
+        if getattr(m, 'is_combined_head', False):
+            # Paper 1: Render full row with combined grade, and record span to companion Paper 2
+            marks_table_data.append([
+                Paragraph(subj_display, style_cell_left),
+                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(cq_str, style_cell_body),
+                Paragraph(mcq_str, style_cell_body),
+                Paragraph(prac_str, style_cell_body),
+                Paragraph(obt_str, style_cell_body),
+                Paragraph(f"<b>{grade_str}</b>", style_cell_body),
+                Paragraph(gp_str, style_cell_body),
+                Paragraph(status_html, style_cell_body),
+            ])
+            span_tuples.append((r_curr, r_curr + 1))
+        elif getattr(m, 'is_combined_companion', False):
+            # Paper 2: Empty placeholder cells for spanned Grade, GP, and Status columns
+            marks_table_data.append([
+                Paragraph(subj_display, style_cell_left),
+                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(cq_str, style_cell_body),
+                Paragraph(mcq_str, style_cell_body),
+                Paragraph(prac_str, style_cell_body),
+                Paragraph(obt_str, style_cell_body),
+                "",
+                "",
+                "",
+            ])
+        else:
+            marks_table_data.append([
+                Paragraph(subj_display, style_cell_left),
+                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(cq_str, style_cell_body),
+                Paragraph(mcq_str, style_cell_body),
+                Paragraph(prac_str, style_cell_body),
+                Paragraph(obt_str, style_cell_body),
+                Paragraph(f"<b>{grade_str}</b>", style_cell_body),
+                Paragraph(gp_str, style_cell_body),
+                Paragraph(status_html, style_cell_body),
+            ])
 
     # Footer total row
     result_badge = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
@@ -387,6 +418,16 @@ def generate_report_card_pdf(student, exam, school=None):
     for r_idx in range(1, len(marks_table_data) - 1):
         if r_idx % 2 == 0:
             tstyle.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#F8FAFC')))
+
+    # Apply vertical cell merges (SPAN) for combined Bangla & English grade rows
+    for r1, r2 in span_tuples:
+        tstyle.append(('SPAN', (6, r1), (6, r2)))
+        tstyle.append(('SPAN', (7, r1), (7, r2)))
+        tstyle.append(('SPAN', (8, r1), (8, r2)))
+        tstyle.append(('VALIGN', (6, r1), (8, r2), 'MIDDLE'))
+        tstyle.append(('ALIGN', (6, r1), (8, r2), 'CENTER'))
+        tstyle.append(('BACKGROUND', (6, r1), (8, r2), colors.HexColor('#FFFFFF')))
+
     marks_table.setStyle(TableStyle(tstyle))
     story.append(marks_table)
     story.append(Spacer(1, spacer_gap))

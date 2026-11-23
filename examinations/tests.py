@@ -1236,6 +1236,95 @@ class ExaminationViewsTests(TestCase):
         pdf_pages = len(re.findall(rb'/Type\s*/Page\b', pdf_res.content))
         self.assertEqual(pdf_pages, 1, f"Report card PDF for 14 subjects must generate exactly 1 page, got {pdf_pages}")
 
+    def test_merged_grades_rows_for_bangla_and_english_papers(self):
+        """
+        Verify that in Marksheet (both HTML report card and PDF),
+        the grades rows (Letter Grade, Grade Point, Status) for Bangla and English
+        companion papers are merged across the two rows (rowspan=2 in HTML and SPAN in PDF).
+        """
+        grade7 = ClassLevel.objects.create(name="Class 7 Merge Test", numeric_order=7)
+        sec7 = Section.objects.create(class_level=grade7, name="A")
+        std_m = Student.objects.create(
+            admission_number="ADM-MERGE-01", first_name="Sadia", last_name="Afrin",
+            gender="F", date_of_birth=date(2013, 3, 15),
+            parent_name="Parent Afrin", parent_phone="01711223344"
+        )
+        StudentEnrollment.objects.create(
+            student=std_m, session=self.session, class_level=grade7, section=sec7, roll_number=5
+        )
+
+        sub_b1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="BAN101_M", full_marks=100.00, pass_marks=33.00)
+        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_M", full_marks=50.00, pass_marks=16.50)
+        sub_e1 = Subject.objects.create(name="ENGLISH 1ST PAPER", code="ENG101_M", full_marks=100.00, pass_marks=33.00)
+        sub_e2 = Subject.objects.create(name="ENGLISH 2ND PAPER", code="ENG102J_M", full_marks=50.00, pass_marks=16.50)
+        sub_math = Subject.objects.create(name="MATHEMATICS", code="MTH_M", full_marks=100.00, pass_marks=33.00)
+
+        es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_b1, full_marks=100.00, pass_marks=33.00)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_b2, full_marks=50.00, pass_marks=16.50)
+        es_e1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_e1, full_marks=100.00, pass_marks=33.00)
+        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_e2, full_marks=50.00, pass_marks=16.50)
+        es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_math, full_marks=100.00, pass_marks=33.00)
+
+        # Marks
+        StudentMark.objects.create(exam_subject=es_b1, student=std_m, marks_obtained=70.00)
+        StudentMark.objects.create(exam_subject=es_b2, student=std_m, marks_obtained=35.00)
+        StudentMark.objects.create(exam_subject=es_e1, student=std_m, marks_obtained=80.00)
+        StudentMark.objects.create(exam_subject=es_e2, student=std_m, marks_obtained=40.00)
+        StudentMark.objects.create(exam_subject=es_m, student=std_m, marks_obtained=95.00)
+
+        # 1. Verify HTML Report Card
+        html_url = reverse('report_card', args=[std_m.id, self.exam.id])
+        res = self.client.get(html_url)
+        self.assertEqual(res.status_code, 200)
+
+        marks = res.context['marks']
+        self.assertEqual(len(marks), 5)
+
+        # Verify spanning metadata
+        b1_mark = next(m for m in marks if m.exam_subject.subject.code == 'BAN101_M')
+        b2_mark = next(m for m in marks if m.exam_subject.subject.code == 'BAN102J_M')
+        e1_mark = next(m for m in marks if m.exam_subject.subject.code == 'ENG101_M')
+        e2_mark = next(m for m in marks if m.exam_subject.subject.code == 'ENG102J_M')
+        m_mark = next(m for m in marks if m.exam_subject.subject.code == 'MTH_M')
+
+        self.assertTrue(b1_mark.is_combined_head)
+        self.assertFalse(b1_mark.is_combined_companion)
+        self.assertEqual(b1_mark.combined_rowspan, 2)
+
+        self.assertFalse(b2_mark.is_combined_head)
+        self.assertTrue(b2_mark.is_combined_companion)
+        self.assertEqual(b2_mark.combined_rowspan, 0)
+
+        self.assertTrue(e1_mark.is_combined_head)
+        self.assertFalse(e1_mark.is_combined_companion)
+        self.assertEqual(e1_mark.combined_rowspan, 2)
+
+        self.assertFalse(e2_mark.is_combined_head)
+        self.assertTrue(e2_mark.is_combined_companion)
+        self.assertEqual(e2_mark.combined_rowspan, 0)
+
+        self.assertFalse(m_mark.is_combined_head)
+        self.assertFalse(m_mark.is_combined_companion)
+        self.assertEqual(m_mark.combined_rowspan, 1)
+
+        # Check HTML contains rowspan="2" for both Bangla and English grade rows
+        html_content = res.content.decode('utf-8')
+        rowspan_count = html_content.count('rowspan="2"')
+        # 3 columns (Grade, GP, Status) * 2 combined pairs (Bangla, English) = 6 rowspan="2" occurrences in marks table
+        # plus the 6 rowspan="2" occurrences in table thead = at least 12
+        self.assertGreaterEqual(rowspan_count, 12)
+        self.assertIn("Combined Bangla", html_content)
+        self.assertIn("Combined English", html_content)
+
+        # 2. Verify PDF generation executes without error and generates 1 portrait page
+        pdf_url = reverse('report_card_pdf', args=[std_m.id, self.exam.id])
+        pdf_res = self.client.get(pdf_url)
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        pdf_pages = len(re.findall(rb'/Type\s*/Page\b', pdf_res.content))
+        self.assertEqual(pdf_pages, 1)
+
+
 
 
 

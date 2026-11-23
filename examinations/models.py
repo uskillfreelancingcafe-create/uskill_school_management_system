@@ -220,11 +220,16 @@ def resolve_overall_grade_and_remark(gpa, is_passed=True):
 
 
 
-def _compute_combined_context(p1_mark, p2_mark, family):
+def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     """
-    Computes combined marks, pass/fail, percentage, grade, and GP for 150-mark combined papers.
-    Pass mark is 49.50 (33% of 150). CQ/MCQ separate passes are not mandatory.
+    Computes combined marks, pass/fail, percentage, grade, and GP for combined companion papers.
+    For junior classes (Grades 6 to 8): base is 150 marks (100+50), pass mark is 49.50 (33% of 150).
+    For senior classes (Grades 9 to 10): base is 200 marks (100+100), pass mark is 66.00 (33% of 200).
     """
+    if is_junior is None:
+        cl = p1_mark.exam_subject.class_level if (p1_mark and hasattr(p1_mark, 'exam_subject')) else None
+        is_junior = is_junior_class(cl)
+
     p1_absent = p1_mark.is_absent if p1_mark else False
     p2_absent = p2_mark.is_absent if p2_mark else False
 
@@ -232,10 +237,14 @@ def _compute_combined_context(p1_mark, p2_mark, family):
     p2_score = Decimal('0.00') if p2_absent or not p2_mark else Decimal(str(p2_mark.marks_obtained or '0.00'))
 
     combined_score = round(p1_score + p2_score, 2)
-    combined_full = Decimal('150.00')
-    combined_pass = Decimal('49.50')
+    p1_full_raw = p1_mark.exam_subject.full_marks if (p1_mark and hasattr(p1_mark, 'exam_subject')) else Decimal('100.00')
+    p2_full_raw = p2_mark.exam_subject.full_marks if (p2_mark and hasattr(p2_mark, 'exam_subject')) else (Decimal('50.00') if is_junior else Decimal('100.00'))
+    p1_full = Decimal(str(p1_full_raw))
+    p2_full = Decimal(str(p2_full_raw))
+    combined_full = p1_full + p2_full
+    combined_pass = Decimal('49.50') if is_junior else round(combined_full * Decimal('0.33'), 2)
 
-    # Pass condition: combined score >= 49.50 and not absent in both papers
+    # Pass condition: combined score >= combined_pass and not absent in both papers
     is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
 
     pct = round((float(combined_score) / float(combined_full)) * 100, 2)
@@ -266,17 +275,15 @@ def _compute_combined_context(p1_mark, p2_mark, family):
 
 def link_combined_marks(marks_list, class_level=None):
     """
-    Links companion marks in memory for junior classes to avoid N+1 queries.
+    Links companion marks in memory for combined papers (Bangla 1st/2nd, English 1st/2nd)
+    across all classes to avoid N+1 queries.
     Pre-populates `_combined_cache` across all provided StudentMark instances.
     """
     if not marks_list:
         return
 
     cl = class_level or (marks_list[0].exam_subject.class_level if hasattr(marks_list[0], 'exam_subject') else None)
-    if not is_junior_class(cl):
-        for m in marks_list:
-            m._combined_cache = None
-        return
+    is_jr = is_junior_class(cl)
 
     grouped = {}
     for m in marks_list:
@@ -291,26 +298,69 @@ def link_combined_marks(marks_list, class_level=None):
 
     for (sid, family), papers in grouped.items():
         if 1 in papers and 2 in papers:
-            ctx = _compute_combined_context(papers[1], papers[2], family)
+            ctx = _compute_combined_context(papers[1], papers[2], family, is_junior=is_jr)
             papers[1]._combined_cache = ctx
             papers[2]._combined_cache = ctx
+
+
+def prepare_marksheet_marks(marks_list, class_level=None):
+    """
+    Prepares student marks for the marksheet table:
+    - Pairs combined companion papers (Bangla 1st & 2nd, English 1st & 2nd) so Paper 1
+      is immediately followed by Paper 2.
+    - Annotates `m.is_combined_head = True` on Paper 1 (so Grade, GP, and Status span 2 rows).
+    - Annotates `m.is_combined_companion = True` on Paper 2 (so Grade, GP, and Status cells are omitted).
+    - Annotates `m.combined_rowspan = 2` on Paper 1, `0` on Paper 2, and `1` on standalone marks.
+    """
+    if not marks_list:
+        return []
+
+    cl = class_level or (marks_list[0].exam_subject.class_level if hasattr(marks_list[0], 'exam_subject') else None)
+    link_combined_marks(marks_list, cl)
+
+    ordered_marks = []
+    seen_marks = set()
+
+    for m in marks_list:
+        if m in seen_marks:
+            continue
+
+        comb = m.get_combined_context() if hasattr(m, 'get_combined_context') else None
+        if comb and not comb.get('standalone_fallback') and comb.get('paper1_mark') and comb.get('paper2_mark'):
+            p1 = comb['paper1_mark']
+            p2 = comb['paper2_mark']
+
+            p1.is_combined_head = True
+            p1.is_combined_companion = False
+            p1.combined_rowspan = 2
+
+            p2.is_combined_head = False
+            p2.is_combined_companion = True
+            p2.combined_rowspan = 0
+
+            ordered_marks.append(p1)
+            ordered_marks.append(p2)
+            seen_marks.add(p1)
+            seen_marks.add(p2)
+        else:
+            m.is_combined_head = False
+            m.is_combined_companion = False
+            m.combined_rowspan = 1
+            ordered_marks.append(m)
+            seen_marks.add(m)
+
+    return ordered_marks
 
 
 def get_curriculum_subject_grade_points(marks, class_level=None):
     """
     Calculates grade points for GPA:
-    For junior classes (Grades 6 to 8), combined subjects (Bangla and English)
-    count as 1 curriculum subject each with their combined grade point.
-    For senior classes (Grades 9 to 10), each paper counts separately.
+    Combined subjects (Bangla and English) count as 1 curriculum subject each with their combined grade point.
     """
     if not marks:
         return []
 
     cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
-    if not is_junior_class(cl):
-        return [float(m.get_grade_point()) for m in marks if not m.is_absent]
-
-    # Pre-link combined marks if needed
     link_combined_marks(marks, cl)
 
     gps = []

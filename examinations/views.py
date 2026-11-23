@@ -9,7 +9,7 @@ from django.http import HttpResponse, JsonResponse
 from .models import (
     Exam, ExamSubject, StudentMark, GradeScale,
     is_junior_class, get_combined_subject_type,
-    link_combined_marks, get_curriculum_subject_grade_points,
+    link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
     resolve_overall_grade_and_remark
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
@@ -630,7 +630,7 @@ def report_card(request, student_id, exam_id):
     ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
 
     cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
-    link_combined_marks(marks, cl)
+    marks = prepare_marksheet_marks(marks, cl)
 
     total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
     total_full = sum(m.exam_subject.full_marks for m in marks)
