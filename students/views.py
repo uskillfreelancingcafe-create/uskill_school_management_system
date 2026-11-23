@@ -450,44 +450,104 @@ def student_portal(request):
     return render(request, 'students/student_portal.html', context)
 
 
+CSV_STUDENT_COLUMNS = [
+    'roll_number',
+    'admission_number',
+    'first_name',
+    'last_name',
+    'class_level',
+    'section',
+    'gender',
+    'date_of_birth',
+    'blood_group',
+    'religion',
+    'privilege',
+    'parent_name',
+    'parent_phone',
+    'parent_email',
+    'parent_relation',
+    'address',
+    'status',
+]
+
+
 @login_required
 def export_students_csv(request):
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = 'attachment; filename="student_directory.csv"'
 
     writer = csv.writer(response)
-    writer.writerow([
-        'Admission No', 'Full Name', 'Class Level', 'Section', 'Roll No',
-        'Gender', 'Date of Birth', 'Blood Group', 'Privilege', 'Parent Name', 'Parent Phone',
-        'Parent Email', 'Address', 'Status'
-    ])
+    writer.writerow(CSV_STUDENT_COLUMNS)
 
     enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    session_id = request.GET.get('session')
+    if session_id and str(session_id).isdigit():
+        enrollments = enrollments.filter(session_id=int(session_id))
+    elif not session_id and request.GET.get('all_sessions') != '1':
+        current_session = AcademicSession.objects.filter(is_current=True).first()
+        if current_session and enrollments.filter(session=current_session).exists():
+            enrollments = enrollments.filter(session=current_session)
+
     class_id = request.GET.get('class_level')
-    if class_id:
-        enrollments = enrollments.filter(class_level_id=class_id)
+    if class_id and str(class_id).isdigit():
+        enrollments = enrollments.filter(class_level_id=int(class_id))
+    section_id = request.GET.get('section')
+    if section_id and str(section_id).isdigit():
+        enrollments = enrollments.filter(section_id=int(section_id))
     privilege = request.GET.get('privilege')
     if privilege:
         enrollments = enrollments.filter(student__privilege=privilege)
 
+    enrolled_student_ids = set()
     for enr in enrollments:
         st = enr.student
+        enrolled_student_ids.add(st.id)
         writer.writerow([
+            enr.roll_number,
             st.admission_number,
-            st.full_name,
+            st.first_name,
+            st.last_name,
             enr.class_level.name if enr.class_level else '',
             enr.section.name if enr.section else '',
-            enr.roll_number,
             st.get_gender_display(),
-            st.date_of_birth,
+            st.date_of_birth.strftime('%Y-%m-%d') if st.date_of_birth else '',
             st.blood_group or '',
+            st.religion or '',
             st.get_privilege_display(),
             st.parent_name,
             st.parent_phone,
             st.parent_email or '',
-            st.address.replace('\n', ' ') if st.address else '',
+            st.parent_relation or 'Father',
+            st.address.replace('\r', ' ').replace('\n', ' ') if st.address else '',
             'Active' if st.is_active else 'Inactive',
         ])
+
+    # If no specific class or section filter is requested, also include any unenrolled students
+    # so a complete backup captures every student profile in the database
+    if not class_id and not section_id:
+        unenrolled = Student.objects.exclude(id__in=enrolled_student_ids)
+        if privilege:
+            unenrolled = unenrolled.filter(privilege=privilege)
+        for st in unenrolled:
+            writer.writerow([
+                '',
+                st.admission_number,
+                st.first_name,
+                st.last_name,
+                '',
+                '',
+                st.get_gender_display(),
+                st.date_of_birth.strftime('%Y-%m-%d') if st.date_of_birth else '',
+                st.blood_group or '',
+                st.religion or '',
+                st.get_privilege_display(),
+                st.parent_name,
+                st.parent_phone,
+                st.parent_email or '',
+                st.parent_relation or 'Father',
+                st.address.replace('\r', ' ').replace('\n', ' ') if st.address else '',
+                'Active' if st.is_active else 'Inactive',
+            ])
 
     return response
 
@@ -695,29 +755,24 @@ def download_admission_template_csv(request):
     response['Content-Disposition'] = 'attachment; filename="student_admission_template.csv"'
 
     writer = csv.writer(response)
+    writer.writerow(CSV_STUDENT_COLUMNS)
     writer.writerow([
-        'roll_number', 'admission_number', 'first_name', 'last_name',
-        'gender', 'date_of_birth', 'blood_group', 'religion', 'privilege',
-        'parent_name', 'parent_phone', 'parent_email', 'parent_relation',
-        'address'
-    ])
-    writer.writerow([
-        '1', '20266001', 'Rahim', 'Chowdhury',
+        '1', 'ADM-2026-0001', 'Rahim', 'Chowdhury', 'Class 6', 'A',
         'Male', '2012-03-15', 'B+', 'Islam', 'Regular',
         'Abdul Chowdhury', '+8801712345678', 'abdul@example.com', 'Father',
-        'House 12, Road 5, Dhanmondi, Dhaka'
+        'House 12, Road 5, Dhanmondi, Dhaka', 'Active'
     ])
     writer.writerow([
-        '2', '20266002', 'Nusrat', 'Jahan',
+        '2', 'ADM-2026-0002', 'Nusrat', 'Jahan', 'Class 6', 'A',
         'Female', '2012-07-22', 'O+', 'Islam', 'Scholarship',
         'Farhana Begum', '+8801812345679', 'farhana@example.com', 'Mother',
-        'Plot 44, Block C, Mirpur, Dhaka'
+        'Plot 44, Block C, Mirpur, Dhaka', 'Active'
     ])
     writer.writerow([
-        '3', '20266003', 'Ajoy', 'Kumar',
+        '3', 'ADM-2026-0003', 'Ajoy', 'Kumar', 'Class 6', 'B',
         'Male', '2012-09-10', 'A+', 'Hinduism', 'Donor Family',
         'Bikash Kumar', '+8801912345680', 'bikash@example.com', 'Father',
-        'Station Road, Chattogram'
+        'Station Road, Chattogram', 'Active'
     ])
     return response
 
@@ -1125,6 +1180,8 @@ def bulk_student_admission(request):
             csv_file = request.FILES.get('csv_file')
             photos_zip = request.FILES.get('photos_zip')
             photos_map = _extract_photos_map(photos_zip) if photos_zip else {}
+            update_existing = request.POST.get('update_existing') in ['1', 'true', 'True', 'on', True]
+
             if not csv_file:
                 messages.error(request, "Please select a CSV file to upload.")
                 return redirect('bulk_student_admission')
@@ -1138,6 +1195,8 @@ def bulk_student_admission(request):
             section_id = request.POST.get('section')
 
             default_session = AcademicSession.objects.filter(id=session_id).first() if session_id else current_session
+            if not default_session:
+                default_session = AcademicSession.objects.first()
             default_class = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
             default_section = Section.objects.filter(id=section_id, class_level=default_class).first() if section_id and default_class else None
 
@@ -1181,18 +1240,36 @@ def bulk_student_admission(request):
                     p_email = (row.get('parent_email') or row.get('email') or '').strip()
                     p_rel = (row.get('parent_relation') or row.get('relation') or 'Father').strip()
                     addr = (row.get('address') or '').strip()
+                    status_str = (row.get('status') or '').strip().lower()
+                    is_active = False if status_str in ('inactive', 'disabled', 'archived', 'false', '0') else True
 
-                    row_class_name = (row.get('class') or row.get('class_name') or row.get('grade') or '').strip()
+                    # Backward compatibility fallback for merged full_name / name column
+                    if not fname and not lname:
+                        full_name = (row.get('full_name') or row.get('name') or '').strip()
+                        if full_name:
+                            parts = full_name.split(maxsplit=1)
+                            fname = parts[0]
+                            lname = parts[1] if len(parts) > 1 else '.'
+
+                    row_session_name = (row.get('session') or row.get('academic_session') or '').strip()
+                    row_class_name = (row.get('class_level') or row.get('class') or row.get('class_name') or row.get('grade') or '').strip()
                     row_sec_name = (row.get('section') or row.get('section_name') or '').strip()
 
                     target_session = default_session
+                    if row_session_name:
+                        matched_session = AcademicSession.objects.filter(name__iexact=row_session_name).first()
+                        if matched_session:
+                            target_session = matched_session
+
                     if not target_session:
-                        errors.append(f"Line {line_idx}: Academic Session is required.")
+                        errors.append(f"Line {line_idx}: Academic Session is required (select in form or specify in CSV).")
                         continue
 
                     target_class = default_class
                     if row_class_name:
                         target_class = ClassLevel.objects.filter(name__iexact=row_class_name).first()
+                        if not target_class:
+                            target_class = ClassLevel.objects.filter(name__icontains=row_class_name).first()
                         if not target_class:
                             errors.append(f"Line {line_idx}: Class '{row_class_name}' does not exist.")
                             continue
@@ -1201,7 +1278,7 @@ def bulk_student_admission(request):
                         errors.append(f"Line {line_idx}: Class / Grade is required (specify in form or CSV).")
                         continue
 
-                    target_section = default_section
+                    target_section = default_section if default_section and default_section.class_level == target_class else None
                     if row_sec_name:
                         target_section = Section.objects.filter(class_level=target_class, name__iexact=row_sec_name).first()
                         if not target_section:
@@ -1209,10 +1286,18 @@ def bulk_student_admission(request):
                             continue
 
                     if not target_section:
-                        errors.append(f"Line {line_idx}: Section is required (specify in form or CSV).")
+                        target_section = target_class.sections.first()
+
+                    if not target_section:
+                        errors.append(f"Line {line_idx}: Section is required for {target_class.name}.")
                         continue
 
                     line_errors = []
+
+                    existing_student = None
+                    if adm_no:
+                        existing_student = Student.objects.filter(admission_number=adm_no).first()
+
                     if not roll_str:
                         line_errors.append("Roll number is required")
                     else:
@@ -1226,10 +1311,17 @@ def bulk_student_admission(request):
                                     seen_rolls_by_section[sec_key] = set()
                                 if roll in seen_rolls_by_section[sec_key]:
                                     line_errors.append(f"Duplicate roll number {roll} in Section {target_section.name}")
-                                elif StudentEnrollment.objects.filter(session=target_session, section=target_section, roll_number=roll).exists():
-                                    line_errors.append(f"Roll number {roll} already taken in {target_class.name}-{target_section.name}")
                                 else:
-                                    seen_rolls_by_section[sec_key].add(roll)
+                                    roll_query = StudentEnrollment.objects.filter(
+                                        session=target_session, section=target_section, roll_number=roll
+                                    )
+                                    if existing_student:
+                                        roll_query = roll_query.exclude(student=existing_student)
+                                    if roll_query.exists():
+                                        conflict_enr = roll_query.first()
+                                        line_errors.append(f"Roll number {roll} already taken in {target_class.name}-{target_section.name} by {conflict_enr.student.full_name}")
+                                    else:
+                                        seen_rolls_by_section[sec_key].add(roll)
                         except ValueError:
                             line_errors.append(f"Roll '{roll_str}' is not a valid integer")
 
@@ -1242,8 +1334,8 @@ def bulk_student_admission(request):
                         )
                     if adm_no in seen_admission_numbers:
                         line_errors.append(f"Duplicate admission number '{adm_no}' in file")
-                    elif Student.objects.filter(admission_number=adm_no).exists():
-                        line_errors.append(f"Admission number '{adm_no}' already exists in database")
+                    elif existing_student and not update_existing:
+                        line_errors.append(f"Admission number '{adm_no}' already exists in database (check 'Update existing records' to update)")
                     else:
                         seen_admission_numbers.add(adm_no)
 
@@ -1283,7 +1375,9 @@ def bulk_student_admission(request):
                                 'parent_email': p_email or None,
                                 'parent_relation': p_rel or "Father",
                                 'address': addr,
+                                'is_active': is_active,
                             },
+                            'existing_student': existing_student if update_existing else None,
                             'session': target_session,
                             'class_level': target_class,
                             'section': target_section,
@@ -1301,9 +1395,23 @@ def bulk_student_admission(request):
                         messages.error(request, f"...and {len(errors) - 8} more errors.")
                     return redirect('bulk_student_admission')
 
+                created_count = 0
+                updated_count = 0
+
                 with transaction.atomic():
                     for item in valid_rows:
-                        student = Student.objects.create(**item['student_data'])
+                        student_data = item['student_data']
+                        existing_st = item['existing_student']
+                        if existing_st:
+                            for field, val in student_data.items():
+                                setattr(existing_st, field, val)
+                            existing_st.save()
+                            student = existing_st
+                            updated_count += 1
+                        else:
+                            student = Student.objects.create(**student_data)
+                            created_count += 1
+
                         if photos_map:
                             match_name, match_bytes = _match_photo_from_map(
                                 photos_map,
@@ -1315,18 +1423,23 @@ def bulk_student_admission(request):
                             if match_bytes:
                                 student.photo.save(match_name, ContentFile(match_bytes), save=True)
 
-                        StudentEnrollment.objects.create(
+                        StudentEnrollment.objects.update_or_create(
                             student=student,
                             session=item['session'],
-                            class_level=item['class_level'],
-                            section=item['section'],
-                            roll_number=item['roll_number'],
+                            defaults={
+                                'class_level': item['class_level'],
+                                'section': item['section'],
+                                'roll_number': item['roll_number'],
+                            }
                         )
 
-                messages.success(
-                    request,
-                    f"Successfully admitted and enrolled {len(valid_rows)} students via CSV upload!"
-                )
+                if updated_count > 0 and created_count > 0:
+                    msg = f"Successfully imported {len(valid_rows)} students ({created_count} added, {updated_count} updated) via CSV upload!"
+                elif updated_count > 0:
+                    msg = f"Successfully updated {updated_count} student records via CSV upload!"
+                else:
+                    msg = f"Successfully admitted and enrolled {created_count} students via CSV upload!"
+                messages.success(request, msg)
                 return redirect('student_list')
 
             except Exception as e:

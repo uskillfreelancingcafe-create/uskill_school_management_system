@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from django.test import TestCase, Client
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from core.models import AcademicSession
@@ -153,8 +154,8 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res['Content-Type'], 'text/csv')
         self.assertIn('attachment; filename="student_directory.csv"', res['Content-Disposition'])
         content = res.content.decode('utf-8')
-        self.assertIn("Admission No,Full Name,Class Level", content)
-        self.assertIn("ADM-8001,Leo Tolstoy", content)
+        self.assertIn("roll_number,admission_number,first_name,last_name,class_level,section", content)
+        self.assertIn("ADM-8001,Leo,Tolstoy", content)
 
     def test_student_id_card_pdf_by_admin(self):
         self.client.force_login(self.admin)
@@ -1204,7 +1205,7 @@ class StudentPrivilegeTests(TestCase):
         res = self.client.get(reverse('export_students_csv'))
         self.assertEqual(res.status_code, 200)
         content = res.content.decode('utf-8')
-        self.assertIn('Privilege', content)
+        self.assertIn('privilege', content)
         self.assertIn('Scholarship', content)
         self.assertIn('Regular', content)
 
@@ -1214,6 +1215,48 @@ class StudentPrivilegeTests(TestCase):
         content = res.content.decode('utf-8')
         self.assertIn('privilege', content)
         self.assertIn('Scholarship', content)
+
+    def test_csv_template_and_export_schema_identical(self):
+        """Verify CSV template and student export share the exact same 17 column headers in same order."""
+        res_tpl = self.client.get(reverse('download_admission_template_csv'))
+        res_exp = self.client.get(reverse('export_students_csv'))
+        self.assertEqual(res_tpl.status_code, 200)
+        self.assertEqual(res_exp.status_code, 200)
+
+        header_tpl = res_tpl.content.decode('utf-8').splitlines()[0].strip()
+        header_exp = res_exp.content.decode('utf-8').splitlines()[0].strip()
+        self.assertEqual(header_tpl, header_exp)
+        columns = header_tpl.split(',')
+        self.assertEqual(len(columns), 17)
+        self.assertEqual(columns, [
+            'roll_number', 'admission_number', 'first_name', 'last_name',
+            'class_level', 'section', 'gender', 'date_of_birth',
+            'blood_group', 'religion', 'privilege', 'parent_name',
+            'parent_phone', 'parent_email', 'parent_relation', 'address', 'status'
+        ])
+
+    def test_exported_csv_backup_can_be_imported_and_restored(self):
+        """Export students, update database, and re-import exported CSV with update_existing=1."""
+        self.client.force_login(self.admin)
+        res_exp = self.client.get(reverse('export_students_csv'))
+        self.assertEqual(res_exp.status_code, 200)
+        csv_bytes = res_exp.content
+
+        # Upload exported CSV directly into bulk_student_admission with update_existing enabled
+        csv_file = SimpleUploadedFile(
+            'student_backup.csv',
+            csv_bytes,
+            content_type='text/csv'
+        )
+        post_data = {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'update_existing': '1',
+            'csv_file': csv_file,
+        }
+        res_import = self.client.post(reverse('bulk_student_admission'), data=post_data, follow=True)
+        self.assertEqual(res_import.status_code, 200)
+        self.assertContains(res_import, "Successfully")
 
     def test_student_edit_navigation_prev_and_next(self):
         self.client.force_login(self.admin)

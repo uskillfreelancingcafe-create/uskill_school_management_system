@@ -312,7 +312,19 @@
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold text-dark">Choose CSV File (.csv) *</label>
                                 <input type="file" name="csv_file" class="form-control" accept=".csv" required>
-                                <small class="text-muted">Standard UTF-8 CSV formatted file.</small>
+                                <small class="text-muted">Standard UTF-8 CSV formatted file matching the template or student export.</small>
+                            </div>
+
+                            <div class="mb-3 p-3 bg-light rounded-3 border">
+                                <div class="form-check">
+                                    <input type="checkbox" class="form-check-input" id="update_existing" name="update_existing" value="1">
+                                    <label class="form-check-label small fw-semibold text-dark" for="update_existing">
+                                        <i class="bi bi-arrow-repeat text-primary me-1"></i> Update existing student records if Admission No exists
+                                    </label>
+                                </div>
+                                <div class="form-text text-muted small mt-1">
+                                    Enable this when restoring a backup or synchronizing student data. If checked, matching admission numbers will update existing student profiles and their enrollment.
+                                </div>
                             </div>
 
                             <div class="mb-4">
@@ -363,7 +375,7 @@
                                     <tr>
                                         <td><code>admission_number</code></td>
                                         <td><span class="badge bg-danger">Yes</span></td>
-                                        <td>Unique identifier (e.g. <code>ADM-2026-0001</code>)</td>
+                                        <td>Unique identifier (e.g. <code>ADM-2026-0001</code>) or auto-generated if blank</td>
                                     </tr>
                                     <tr>
                                         <td><code>first_name</code></td>
@@ -374,6 +386,16 @@
                                         <td><code>last_name</code></td>
                                         <td><span class="badge bg-danger">Yes</span></td>
                                         <td>Student's family name / surname</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>class_level</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td>Class / Grade name (e.g. <code>Class 6</code>). Overrides form selection if provided.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>section</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td>Section name (e.g. <code>A</code>). Overrides form selection if provided.</td>
                                     </tr>
                                     <tr>
                                         <td><code>gender</code></td>
@@ -426,14 +448,9 @@
                                         <td>Residential address</td>
                                     </tr>
                                     <tr>
-                                        <td><code>class</code></td>
+                                        <td><code>status</code></td>
                                         <td><span class="badge bg-secondary">Optional</span></td>
-                                        <td>Class name if uploading mixed grades (e.g. <code>Class 6</code>)</td>
-                                    </tr>
-                                    <tr>
-                                        <td><code>section</code></td>
-                                        <td><span class="badge bg-secondary">Optional</span></td>
-                                        <td>Section name (e.g. <code>A</code>)</td>
+                                        <td><code>Active</code> or <code>Inactive</code> (defaults to Active)</td>
                                     </tr>
                                     <tr>
                                         <td><code>photos (ZIP)</code></td>

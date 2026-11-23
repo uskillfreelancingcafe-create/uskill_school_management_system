@@ -14,7 +14,7 @@
             <i class="bi bi-arrow-up-right-circle me-1"></i> Promote Students
         </a>
         {% endif %}
-        <a href="{% url 'export_students_csv' %}{% if class_filter %}?class_level={{ class_filter }}{% endif %}"
+        <a href="{% url 'export_students_csv' %}?{% if selected_session %}session={{ selected_session.id }}{% endif %}{% if class_filter %}&class_level={{ class_filter }}{% endif %}{% if privilege_filter %}&privilege={{ privilege_filter }}{% endif %}"
             class="btn btn-outline-dark fw-semibold">
             <i class="bi bi-download me-1"></i> Export CSV
         </a>
