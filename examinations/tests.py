@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -874,6 +875,227 @@ class ExaminationViewsTests(TestCase):
         # (If Bangla were not deduplicated, it would be (3.00 + 3.00 + 5.00) / 3 = 3.67)
         self.assertEqual(res.context['gpa'], 4.00)
         self.assertContains(res, "Combined Bangla")
+
+    def test_report_card_shows_cq_mcq_practical_and_total_grade(self):
+        """
+        Verify that report_card web view displays:
+        - CQ marks (Written)
+        - MCQ marks
+        - Practical marks
+        - Total Marks Obtained
+        - Letter Grade and Grade Point per subject
+        - Grand Total Obtained and Overall GPA
+        - Overall Total Grade (A+, A, etc.)
+        """
+        phy_sub = Subject.objects.create(
+            name="PHYSICS", code="PHY_TEST",
+            full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        phy_es = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=phy_sub,
+            full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        StudentMark.objects.create(
+            exam_subject=phy_es,
+            student=self.student,
+            cq_marks=42.00,
+            mcq_marks=20.00,
+            practical_marks=22.00
+        )
+
+        url = reverse('report_card', args=[self.student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/report_card.html')
+
+        # Check breakdown columns exist in output
+        self.assertContains(res, "CQ / Written")
+        self.assertContains(res, "MCQ")
+        self.assertContains(res, "Practical")
+        self.assertContains(res, "42.0")  # CQ obtained
+        self.assertContains(res, "20.0")  # MCQ obtained
+        self.assertContains(res, "22.0")  # Practical obtained
+        self.assertContains(res, "84.00") # Total marks obtained
+        self.assertContains(res, "Letter Grade")
+        self.assertContains(res, "Grade Point")
+        self.assertContains(res, "Total Grade")
+        self.assertContains(res, "PASSED")
+
+        # Context assertions
+        self.assertEqual(res.context['total_cq_obtained'], Decimal('42.00'))
+        self.assertEqual(res.context['total_mcq_obtained'], Decimal('20.00'))
+        self.assertEqual(res.context['total_practical_obtained'], Decimal('22.00'))
+        self.assertEqual(res.context['total_obtained'], Decimal('84.00'))
+        self.assertEqual(res.context['overall_grade'], 'A+')
+        self.assertEqual(res.context['gpa'], 5.00)
+
+    def test_report_card_pdf_contains_component_marks(self):
+        """
+        Verify that report_card_pdf generates valid PDF bytes containing
+        component breakdown table headers and values.
+        """
+        chem_sub = Subject.objects.create(
+            name="CHEMISTRY", code="CHE_TEST",
+            full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        chem_es = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=chem_sub,
+            full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        StudentMark.objects.create(
+            exam_subject=chem_es,
+            student=self.student,
+            cq_marks=40.00,
+            mcq_marks=21.00,
+            practical_marks=23.00
+        )
+
+        url = reverse('report_card_pdf', args=[self.student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertTrue(res.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res.content), 2000)
+
+    def test_tabulation_sheet_detailed_components_and_ranking(self):
+        """
+        Verify tabulation_sheet view calculates component breakdown,
+        ranks students properly, and provides grade distribution.
+        """
+        student2 = Student.objects.create(
+            admission_number="ADM-RANK-02", first_name="Isaac", last_name="Newton",
+            gender="M", date_of_birth=date(2010, 2, 2),
+            parent_name="Parent 2", parent_phone="555-0002"
+        )
+        StudentEnrollment.objects.create(
+            student=student2, session=self.session, class_level=self.class_level, section=self.section, roll_number=2
+        )
+
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject, student=self.student,
+            cq_marks=60.00, mcq_marks=25.00, practical_marks=0.00
+        )
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject, student=student2,
+            cq_marks=45.00, mcq_marks=15.00, practical_marks=0.00
+        )
+
+        params = {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id}
+        res = self.client.get(reverse('tabulation_sheet'), params)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/tabulation_sheet.html')
+
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 2)
+        # Student 1 (Galileo, 85 marks, A+) is ranked 1
+        galileo_row = next(r for r in rows if r['student'].id == self.student.id)
+        newton_row = next(r for r in rows if r['student'].id == student2.id)
+        self.assertEqual(galileo_row['rank'], 1)
+        self.assertEqual(newton_row['rank'], 2)
+        self.assertEqual(galileo_row['overall_grade'], 'A+')
+
+        # Grade distribution check
+        self.assertIn('grade_distribution', res.context['stats'])
+
+    def test_export_tabulation_csv_with_components(self):
+        """
+        Verify export_tabulation_csv outputs CQ, MCQ, Practical, GP, Total Grade, and Merit Rank columns.
+        """
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject, student=self.student,
+            cq_marks=55.00, mcq_marks=25.00, practical_marks=0.00
+        )
+        params = {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id}
+        res = self.client.get(reverse('export_tabulation_csv'), params)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'text/csv')
+
+        content = res.content.decode('utf-8')
+        self.assertIn("Merit Rank", content)
+        self.assertIn("Total Obtained", content)
+        self.assertIn("Galileo Galilei", content)
+        self.assertIn("80.0", content)
+
+    def test_result_sheet_view_and_export_csv(self):
+        """
+        Verify result_sheet gazette view and export_result_sheet_csv work seamlessly.
+        """
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject, student=self.student,
+            cq_marks=65.00, mcq_marks=28.00, practical_marks=0.00
+        )
+
+        params = {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id}
+        res = self.client.get(reverse('result_sheet'), params)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/result_sheet.html')
+        self.assertContains(res, "Official Result Gazette")
+        self.assertContains(res, "Galileo Galilei")
+        self.assertContains(res, "93.0")
+        self.assertContains(res, "PASSED")
+
+        # Test CSV export
+        res_csv = self.client.get(reverse('export_result_sheet_csv'), params)
+        self.assertEqual(res_csv.status_code, 200)
+        self.assertEqual(res_csv['Content-Type'], 'text/csv')
+        csv_content = res_csv.content.decode('utf-8')
+        self.assertIn("Merit Rank", csv_content)
+        self.assertIn("Galileo Galilei", csv_content)
+        self.assertIn("93.0", csv_content)
+        self.assertIn("PASSED", csv_content)
+
+    def test_failed_student_total_grade_and_status(self):
+        """
+        Verify that a student who fails CQ receives overall status FAILED and Grade F.
+        """
+        senior_class = ClassLevel.objects.create(name="Class 10 Fail Test", numeric_order=10)
+        sec = Section.objects.create(class_level=senior_class, name="A")
+        fail_student = Student.objects.create(
+            admission_number="ADM-FAIL-01", first_name="Failed", last_name="Student",
+            gender="M", date_of_birth=date(2010, 1, 1),
+            parent_name="Parent F", parent_phone="555-0005"
+        )
+        enr = StudentEnrollment.objects.create(
+            student=fail_student, session=self.session, class_level=senior_class, section=sec, roll_number=5
+        )
+        math_sub = Subject.objects.create(
+            name="HIGHER MATH", code="HMATH_F", full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        math_es = ExamSubject.objects.create(
+            exam=self.exam, class_level=senior_class, subject=math_sub,
+            full_marks=100.00, pass_marks=33.00,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
+            has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
+            has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
+        )
+        # CQ 10 < 17 -> Fails CQ!
+        StudentMark.objects.create(
+            exam_subject=math_es, student=fail_student,
+            cq_marks=10.00, mcq_marks=20.00, practical_marks=20.00
+        )
+
+        url = reverse('report_card', args=[fail_student.id, self.exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['all_passed'])
+        self.assertEqual(res.context['overall_grade'], 'F')
+        self.assertContains(res, "FAILED")
+
 
 
 

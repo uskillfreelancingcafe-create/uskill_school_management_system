@@ -218,3 +218,26 @@ class TabulationFilterForm(forms.Form):
     class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.all(), empty_label="Select Class", required=True)
     section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="Select Section", required=True)
 
+
+class ResultSheetFilterForm(forms.Form):
+    """Filter form to select exam, class, section, and optional group/status for official result gazette"""
+    STATUS_CHOICES = [
+        ('', 'All Status'),
+        ('passed', 'Passed Only'),
+        ('failed', 'Failed Only'),
+    ]
+    GROUP_CHOICES = [
+        ('', 'All Groups'),
+        ('Science', 'Science'),
+        ('Humanities', 'Humanities'),
+        ('Business Studies', 'Business Studies'),
+        ('General', 'General'),
+    ]
+
+    exam = forms.ModelChoiceField(queryset=Exam.objects.all(), empty_label="Select Exam", required=True)
+    class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.all(), empty_label="Select Class", required=True)
+    section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="All Sections", required=False)
+    group = forms.ChoiceField(choices=GROUP_CHOICES, required=False)
+    status = forms.ChoiceField(choices=STATUS_CHOICES, required=False)
+
+

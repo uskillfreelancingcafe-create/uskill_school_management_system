@@ -252,6 +252,9 @@
                 <a href="{% url 'tabulation_sheet' %}" class="nav-link">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Tabulation Sheet
                 </a>
+                <a href="{% url 'result_sheet' %}" class="nav-link">
+                    <i class="bi bi-award"></i> Result Gazette / Sheet
+                </a>
                 {% endif %}
 
                 {% if user.is_school_admin or user.is_accountant %}

@@ -167,6 +167,53 @@ def _resolve_grade_and_gp(percentage, is_passed):
     return 'F', Decimal('0.00')
 
 
+def resolve_overall_grade_and_remark(gpa, is_passed=True):
+    """
+    Determines overall Letter Grade and Remark based on GPA and pass status.
+    If student failed any subject (is_passed=False) or gpa < 1.00:
+        returns ('F', 'Fail')
+    Otherwise maps GPA:
+        GPA == 5.00 -> 'A+', 'Outstanding'
+        4.00 <= GPA < 5.00 -> 'A', 'Very Good'
+        3.50 <= GPA < 4.00 -> 'A-', 'Good'
+        3.00 <= GPA < 3.50 -> 'B', 'Satisfactory'
+        2.00 <= GPA < 3.00 -> 'C', 'Acceptable'
+        1.00 <= GPA < 2.00 -> 'D', 'Passing'
+        < 1.00 -> 'F', 'Fail'
+    """
+    if not is_passed:
+        return 'F', 'Fail'
+
+    try:
+        gpa_dec = Decimal(str(gpa)) if gpa is not None else Decimal('0.00')
+    except Exception:
+        gpa_dec = Decimal('0.00')
+
+    if gpa_dec < Decimal('1.00'):
+        return 'F', 'Fail'
+
+    scale = GradeScale.objects.filter(
+        grade_point__lte=gpa_dec
+    ).exclude(grade_name__iexact='F').order_by('-grade_point').first()
+    if scale:
+        return scale.grade_name, scale.remark or ''
+
+    if gpa_dec >= Decimal('5.00'):
+        return 'A+', 'Outstanding'
+    elif gpa_dec >= Decimal('4.00'):
+        return 'A', 'Very Good'
+    elif gpa_dec >= Decimal('3.50'):
+        return 'A-', 'Good'
+    elif gpa_dec >= Decimal('3.00'):
+        return 'B', 'Satisfactory'
+    elif gpa_dec >= Decimal('2.00'):
+        return 'C', 'Acceptable'
+    elif gpa_dec >= Decimal('1.00'):
+        return 'D', 'Passing'
+    return 'F', 'Fail'
+
+
+
 def _compute_combined_context(p1_mark, p2_mark, family):
     """
     Computes combined marks, pass/fail, percentage, grade, and GP for 150-mark combined papers.

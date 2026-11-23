@@ -13,7 +13,8 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from core.models import SchoolSetting
 from students.models import StudentEnrollment
 from examinations.models import (
-    StudentMark, GradeScale, link_combined_marks, get_curriculum_subject_grade_points
+    StudentMark, GradeScale, link_combined_marks, get_curriculum_subject_grade_points,
+    resolve_overall_grade_and_remark
 )
 
 def generate_report_card_pdf(student, exam, school=None):
@@ -49,16 +50,64 @@ def generate_report_card_pdf(student, exam, school=None):
     total_full = sum(m.exam_subject.full_marks for m in marks)
     total_pass = sum(m.exam_subject.pass_marks for m in marks)
 
+    # Component totals
+    total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_cq)
+    total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_mcq)
+    total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_practical)
+
+    total_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
+    total_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
+    total_practical_full = sum(m.exam_subject.practical_full_marks for m in marks if m.exam_subject.has_practical)
+
     overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
     all_passed = all(m.is_passed for m in marks) if marks else False
 
     grade_points = get_curriculum_subject_grade_points(marks, cl)
     gpa = round(sum(grade_points) / len(grade_points), 2) if grade_points else 0.00
 
-    overall_scale = GradeScale.objects.filter(
-        min_score__lte=overall_percentage,
-        max_score__gte=overall_percentage
-    ).first()
+    overall_grade, overall_remark = resolve_overall_grade_and_remark(gpa, is_passed=all_passed)
+
+    # Calculate section rank
+    section_rank = None
+    if enrollment and cl:
+        sec_enrollments = list(StudentEnrollment.objects.filter(
+            session=exam.session,
+            class_level=cl,
+            section=enrollment.section
+        ).select_related('student'))
+        sec_marks = list(StudentMark.objects.filter(
+            exam_subject__exam=exam,
+            exam_subject__class_level=cl,
+            student__in=[e.student for e in sec_enrollments]
+        ).select_related('exam_subject__subject', 'exam_subject__class_level'))
+        link_combined_marks(sec_marks, cl)
+
+        sec_marks_map = {}
+        for smk in sec_marks:
+            sec_marks_map.setdefault(smk.student_id, []).append(smk)
+
+        ranked = []
+        for enr in sec_enrollments:
+            sm = sec_marks_map.get(enr.student_id, [])
+            stot = sum(m.marks_obtained for m in sm if not m.is_absent)
+            spassed = all(m.is_passed for m in sm) if sm else False
+            sgps = get_curriculum_subject_grade_points(sm, cl)
+            sgpa = round(sum(sgps) / len(sgps), 2) if sgps else Decimal('0.00')
+            ranked.append({
+                'student_id': enr.student_id,
+                'tot': stot,
+                'passed': spassed,
+                'gpa': sgpa,
+                'roll': enr.roll_number,
+            })
+        ranked.sort(key=lambda x: (not x['passed'], -float(x['gpa']), -float(x['tot']), x['roll']))
+        cur_pos = 1
+        for r in ranked:
+            if r['passed']:
+                if r['student_id'] == student.id:
+                    section_rank = cur_pos
+                    break
+                cur_pos += 1
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -206,6 +255,7 @@ def generate_report_card_pdf(student, exam, school=None):
     class_str = enrollment.class_level.name if enrollment else "N/A"
     sec_str = enrollment.section.name if enrollment else "N/A"
     roll_str = str(enrollment.roll_number) if enrollment else "N/A"
+    group_str = f" ({enrollment.group})" if (enrollment and enrollment.group) else ""
 
     meta_table_data = [
         [
@@ -215,8 +265,8 @@ def generate_report_card_pdf(student, exam, school=None):
             Paragraph(student.admission_number, style_meta_value),
         ],
         [
-            Paragraph("Class / Grade:", style_meta_label),
-            Paragraph(class_str, style_meta_value),
+            Paragraph("Class & Group:", style_meta_label),
+            Paragraph(f"{class_str}{group_str}", style_meta_value),
             Paragraph("Section & Roll:", style_meta_label),
             Paragraph(f"Sec {sec_str} &bull; Roll: {roll_str}", style_meta_value),
         ],
@@ -240,18 +290,18 @@ def generate_report_card_pdf(student, exam, school=None):
     story.append(meta_table)
     story.append(Spacer(1, 12))
 
-    # 4. Subject Marks Table
+    # 4. Subject Marks Table with CQ, MCQ, Practical, Total, Grading & Total Grade
     marks_table_data = [
         [
             Paragraph("Subject", style_cell_header),
-            Paragraph("Full Marks", style_cell_header),
-            Paragraph("Pass Marks", style_cell_header),
-            Paragraph("Obtained", style_cell_header),
-            Paragraph("Score %", style_cell_header),
+            Paragraph("Full", style_cell_header),
+            Paragraph("CQ", style_cell_header),
+            Paragraph("MCQ", style_cell_header),
+            Paragraph("Practical", style_cell_header),
+            Paragraph("Total", style_cell_header),
             Paragraph("Grade", style_cell_header),
-            Paragraph("GPA", style_cell_header),
+            Paragraph("GP", style_cell_header),
             Paragraph("Status", style_cell_header),
-            Paragraph("Remarks", style_cell_header),
         ]
     ]
 
@@ -262,12 +312,16 @@ def generate_report_card_pdf(student, exam, school=None):
             subj_display = f"{m.exam_subject.subject.name}<br/><font size='6.5' color='#4338CA'>Combined: {comb['combined_score']:g}/150 (Pass &ge; 49.5)</font>"
 
         if m.is_absent:
+            cq_str = "-"
+            mcq_str = "-"
+            prac_str = "-"
             obt_str = "Absent"
-            pct_str = "-"
             status_html = "<font color='#DC2626'><b>ABSENT</b></font>"
         else:
-            obt_str = f"{m.marks_obtained:g}"
-            pct_str = f"{m.percentage:.1f}%"
+            cq_str = f"{m.cq_marks:g}" if m.exam_subject.has_cq and m.cq_marks is not None else "-"
+            mcq_str = f"{m.mcq_marks:g}" if m.exam_subject.has_mcq and m.mcq_marks is not None else "-"
+            prac_str = f"{m.practical_marks:g}" if m.exam_subject.has_practical and m.practical_marks is not None else "-"
+            obt_str = f"<b>{m.marks_obtained:g}</b>"
             status_html = "<font color='#16A34A'><b>PASS</b></font>" if m.is_passed else "<font color='#DC2626'><b>FAIL</b></font>"
 
         grade_str = m.get_grade()
@@ -276,16 +330,30 @@ def generate_report_card_pdf(student, exam, school=None):
         marks_table_data.append([
             Paragraph(subj_display, style_cell_left),
             Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
-            Paragraph(f"{m.exam_subject.pass_marks:g}", style_cell_body),
+            Paragraph(cq_str, style_cell_body),
+            Paragraph(mcq_str, style_cell_body),
+            Paragraph(prac_str, style_cell_body),
             Paragraph(obt_str, style_cell_body),
-            Paragraph(pct_str, style_cell_body),
             Paragraph(f"<b>{grade_str}</b>", style_cell_body),
             Paragraph(gp_str, style_cell_body),
             Paragraph(status_html, style_cell_body),
-            Paragraph(m.remarks or "-", style_cell_left),
         ])
 
-    col_widths = [1.7*inch, 0.65*inch, 0.65*inch, 0.7*inch, 0.65*inch, 0.55*inch, 0.55*inch, 0.65*inch, 1.2*inch]
+    # Footer total row
+    result_badge = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
+    marks_table_data.append([
+        Paragraph("<b>Grand Total</b>", style_cell_left),
+        Paragraph(f"<b>{total_full:g}</b>", style_cell_body),
+        Paragraph(f"<b>{total_cq_obtained:g}</b>", style_cell_body),
+        Paragraph(f"<b>{total_mcq_obtained:g}</b>", style_cell_body),
+        Paragraph(f"<b>{total_practical_obtained:g}</b>", style_cell_body),
+        Paragraph(f"<b>{total_obtained:g}</b>", style_cell_body),
+        Paragraph(f"<b>{overall_grade}</b>", style_cell_body),
+        Paragraph(f"<b>{gpa:.2f}</b>", style_cell_body),
+        Paragraph(result_badge, style_cell_body),
+    ])
+
+    col_widths = [2.2*inch, 0.60*inch, 0.60*inch, 0.60*inch, 0.60*inch, 0.70*inch, 0.60*inch, 0.60*inch, 0.70*inch]
     marks_table = Table(marks_table_data, colWidths=col_widths, repeatRows=1)
     
     tstyle = [
@@ -296,30 +364,30 @@ def generate_report_card_pdf(student, exam, school=None):
         ('TOPPADDING', (0, 0), (-1, -1), 4),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#E2E8F0')),
     ]
     # Alternating row colors
-    for r_idx in range(1, len(marks_table_data)):
+    for r_idx in range(1, len(marks_table_data) - 1):
         if r_idx % 2 == 0:
             tstyle.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#F8FAFC')))
     marks_table.setStyle(TableStyle(tstyle))
     story.append(marks_table)
     story.append(Spacer(1, 10))
 
-    # 5. Performance Summary Card (Totals, Percentage, GPA, Result)
+    # 5. Performance Summary Card (Totals, Percentage, GPA, Total Grade, Result)
     result_text = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
-    ov_grade = overall_scale.grade_name if overall_scale else "N/A"
-    ov_remark = overall_scale.remark if overall_scale else ""
+    rank_html = f"&bull; Rank: <b>#{section_rank}</b>" if section_rank else ""
 
     summary_data = [
         [
             Paragraph(f"<b>Total Score:</b> {total_obtained:g} / {total_full:g}", style_meta_value),
             Paragraph(f"<b>Percentage:</b> {overall_percentage:.2f}%", style_meta_value),
-            Paragraph(f"<b>GPA:</b> {gpa:.2f}", style_meta_value),
-            Paragraph(f"<b>Overall Grade:</b> {ov_grade} ({ov_remark})", style_meta_value),
-            Paragraph(f"<b>Final Result:</b> {result_text}", style_meta_value),
+            Paragraph(f"<b>GPA:</b> {gpa:.2f} / 5.00", style_meta_value),
+            Paragraph(f"<b>Total Grade:</b> <b>{overall_grade}</b> ({overall_remark})", style_meta_value),
+            Paragraph(f"<b>Result:</b> {result_text} {rank_html}", style_meta_value),
         ]
     ]
-    summary_table = Table(summary_data, colWidths=[1.5*inch, 1.4*inch, 1.1*inch, 1.9*inch, 1.4*inch])
+    summary_table = Table(summary_data, colWidths=[1.6*inch, 1.3*inch, 1.3*inch, 1.7*inch, 1.3*inch])
     summary_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#EEF2FF')),
         ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#6366F1')),

@@ -6,7 +6,7 @@
 {% block content %}
 <style>
     @media print {
-        nav, .navbar, .sidebar, .btn, .no-print, footer, form {
+        nav, .navbar, .sidebar, .btn, .no-print, footer, form, .btn-group {
             display: none !important;
         }
         body {
@@ -26,19 +26,31 @@
     }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-4 no-print">
+<div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-2">
     <div>
         <h4 class="fw-bold m-0 text-dark">Class Tabulation Sheet</h4>
-        <p class="text-muted small m-0">Master result sheet and class-wide academic performance</p>
+        <p class="text-muted small m-0">Master result sheet with detailed CQ, MCQ, Practical, Total, Grading & Total Grade</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
         {% if student_rows %}
+        <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-outline-primary active" id="btnDetailedView" onclick="setTabView('detailed')">
+                <i class="bi bi-grid-3x3-gap me-1"></i> Detailed Breakdown
+            </button>
+            <button type="button" class="btn btn-outline-primary" id="btnSummaryView" onclick="setTabView('compact')">
+                <i class="bi bi-list me-1"></i> Compact View
+            </button>
+        </div>
+        <a href="{% url 'result_sheet' %}?exam={{ exam.id }}&class_level={{ class_level.id }}&section={{ section.id }}"
+            class="btn btn-outline-info fw-semibold shadow-sm">
+            <i class="bi bi-award me-1"></i> View Result Gazette
+        </a>
         <a href="{% url 'export_tabulation_csv' %}?exam={{ exam.id }}&class_level={{ class_level.id }}&section={{ section.id }}"
             class="btn btn-outline-success fw-semibold shadow-sm">
-            <i class="bi bi-download me-1"></i> Export CSV
+            <i class="bi bi-download me-1"></i> Export Detailed CSV
         </a>
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
-            <i class="bi bi-printer me-1"></i> Print Tabulation Sheet
+            <i class="bi bi-printer me-1"></i> Print Tabulation
         </button>
         {% endif %}
         <a href="{% url 'exam_list' %}" class="btn btn-light border fw-semibold">
@@ -72,37 +84,65 @@
 {% if exam and class_level and section %}
 <!-- Summary Statistics -->
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Total Students</small>
-            <h3 class="fw-bold text-dark m-0">{{ stats.total_students }}</h3>
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Total Students</small>
+            <h3 class="fw-bold text-dark m-0 mt-1">{{ stats.total_students }}</h3>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Passed</small>
-            <h3 class="fw-bold text-success m-0">{{ stats.passed_count }}</h3>
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Passed</small>
+            <h3 class="fw-bold text-success m-0 mt-1">{{ stats.passed_count }}</h3>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Failed</small>
-            <h3 class="fw-bold text-danger m-0">{{ stats.failed_count }}</h3>
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Failed</small>
+            <h3 class="fw-bold text-danger m-0 mt-1">{{ stats.failed_count }}</h3>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Pass Rate</small>
-            <h3 class="fw-bold text-primary m-0">{{ stats.pass_rate }}%</h3>
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Pass Rate</small>
+            <h3 class="fw-bold text-primary m-0 mt-1">{{ stats.pass_rate }}%</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Average GPA</small>
+            <h3 class="fw-bold text-info m-0 mt-1">{{ stats.avg_gpa }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
+            <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Highest Score</small>
+            <h3 class="fw-bold text-success m-0 mt-1">{{ stats.highest_score|floatformat:1 }}</h3>
         </div>
     </div>
 </div>
+
+<!-- Grade Distribution Badges -->
+{% if stats.grade_distribution %}
+<div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-4">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <span class="small fw-bold text-muted text-uppercase"><i class="bi bi-bar-chart-fill me-1"></i> Grade Distribution:</span>
+        <div class="d-flex gap-2 flex-wrap">
+            {% for gd in stats.grade_distribution %}
+            <span class="badge {% if gd.grade == 'A+' or gd.grade == 'A' %}bg-success-subtle text-success border border-success-subtle{% elif gd.grade == 'A-' or gd.grade == 'B' %}bg-primary-subtle text-primary border border-primary-subtle{% elif gd.grade == 'C' or gd.grade == 'D' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} px-2 py-1">
+                <strong>{{ gd.grade }}</strong>: {{ gd.count }}
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <!-- Master Tabulation Table Card -->
 <div class="card border-0 shadow-sm rounded-3 bg-white">
     <div class="card-header bg-white border-0 pt-4 px-4 pb-2">
         <div class="text-center pb-2">
-            <h4 class="fw-bold text-dark m-0">EduManage School System</h4>
+            <h4 class="fw-bold text-dark m-0">{{ school.school_name|default:"EduManage School System" }}</h4>
             <h6 class="text-primary fw-semibold mt-1">{{ exam.name }} &bull; Master Tabulation Sheet</h6>
             <p class="text-muted small m-0">
                 Class: <strong>{{ class_level.name }}</strong> |
@@ -114,62 +154,107 @@
 
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle mb-0 text-center">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center" id="tabulationTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 70px;">Roll</th>
-                        <th class="text-start ps-3" style="min-width: 180px;">Student Name</th>
-                        <th style="width: 140px;">Admission No</th>
+                        <th style="width: 50px;">Rank</th>
+                        <th style="width: 60px;">Roll</th>
+                        <th class="text-start ps-3" style="min-width: 170px;">Student Name</th>
+                        <th style="width: 110px;">Admission No</th>
                         {% for es in exam_subjects %}
-                        <th style="min-width: 120px;">
-                            {{ es.subject.name }}
-                            <small class="d-block text-muted">({{ es.full_marks|floatformat:0 }})</small>
+                        <th style="min-width: 130px;">
+                            <span class="d-block fw-bold">{{ es.subject.name }}</span>
+                            <small class="text-muted" style="font-size: 0.72rem;">
+                                Full: {{ es.full_marks|floatformat:0 }}
+                                {% if es.has_cq %}(CQ:{{ es.cq_full_marks|floatformat:0 }}{% endif %}
+                                {% if es.has_mcq %}, MCQ:{{ es.mcq_full_marks|floatformat:0 }}{% endif %}
+                                {% if es.has_practical %}, PR:{{ es.practical_full_marks|floatformat:0 }}{% endif %}{% if es.has_cq %}){% endif %}
+                            </small>
                         </th>
                         {% endfor %}
-                        <th style="width: 90px;">Total</th>
-                        <th style="width: 80px;">%</th>
-                        <th style="width: 80px;">GPA</th>
-                        <th style="width: 90px;">Grade</th>
-                        <th style="width: 100px;">Status</th>
-                        <th class="no-print" style="width: 130px;">Action</th>
+                        <th style="width: 85px;">Total</th>
+                        <th style="width: 70px;">%</th>
+                        <th style="width: 75px;">GPA</th>
+                        <th style="width: 80px;">Total Grade</th>
+                        <th style="width: 90px;">Status</th>
+                        <th class="no-print" style="width: 110px;">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in student_rows %}
                     <tr>
+                        <td>
+                            {% if row.rank != '-' %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">#{{ row.rank }}</span>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
                         <td><span class="badge bg-secondary">{{ row.enrollment.roll_number }}</span></td>
-                        <td class="text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
+                        <td class="text-start ps-3 fw-semibold text-dark">
+                            {{ row.student.full_name }}
+                            {% if row.enrollment.group %}
+                            <span class="badge bg-light text-muted border ms-1" style="font-size: 0.7rem;">{{ row.enrollment.group }}</span>
+                            {% endif %}
+                        </td>
                         <td><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
                         {% for sm in row.sub_marks %}
                         <td>
-                            <strong>{{ sm.score }}</strong>
-                            {% if sm.grade != '-' and sm.grade != 'Abs' %}
-                            <small class="badge bg-light text-primary border ms-1">{{ sm.grade }}</small>
-                            {% endif %}
+                            <!-- Detailed Component Cell -->
+                            <div class="detailed-cell">
+                                {% if sm.is_absent %}
+                                <span class="badge bg-secondary">Absent</span>
+                                {% elif sm.score != '-' %}
+                                <div class="d-flex justify-content-center gap-1 text-muted" style="font-size: 0.7rem;">
+                                    {% if sm.has_cq %}<span>CQ:{{ sm.cq }}</span>{% endif %}
+                                    {% if sm.has_mcq %}<span>M:{{ sm.mcq }}</span>{% endif %}
+                                    {% if sm.has_practical %}<span>P:{{ sm.practical }}</span>{% endif %}
+                                </div>
+                                <div class="d-flex justify-content-center align-items-center gap-1 mt-1">
+                                    <strong class="{% if sm.passed %}text-dark{% else %}text-danger{% endif %}">{{ sm.score }}</strong>
+                                    {% if sm.grade != '-' and sm.grade != 'Abs' %}
+                                    <span class="badge {% if sm.passed %}bg-light text-primary border{% else %}bg-danger text-white{% endif %}" style="font-size: 0.68rem;">{{ sm.grade }}</span>
+                                    {% endif %}
+                                </div>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </div>
+                            <!-- Compact Cell -->
+                            <div class="summary-cell d-none">
+                                <strong>{{ sm.score }}</strong>
+                                {% if sm.grade != '-' and sm.grade != 'Abs' %}
+                                <small class="badge bg-light text-primary border ms-1">{{ sm.grade }}</small>
+                                {% endif %}
+                            </div>
                         </td>
                         {% endfor %}
                         <td class="fw-bold text-primary">{{ row.total_obtained|floatformat:1 }}</td>
                         <td>{{ row.percentage }}%</td>
-                        <td class="fw-semibold text-success">{{ row.gpa }}</td>
-                        <td><span class="badge bg-primary">{{ row.overall_grade }}</span></td>
+                        <td class="fw-semibold text-success">{{ row.gpa|floatformat:2 }}</td>
+                        <td>
+                            <span class="badge {% if row.is_passed %}bg-success{% else %}bg-danger{% endif %} fs-6 px-2 py-1">
+                                {{ row.overall_grade }}
+                            </span>
+                        </td>
                         <td>
                             {% if row.is_passed %}
-                            <span class="badge bg-success">Passed</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Passed</span>
                             {% else %}
-                            <span class="badge bg-danger">Failed</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Failed</span>
                             {% endif %}
                         </td>
                         <td class="no-print">
                             <a href="{% url 'report_card' row.student.id exam.id %}"
                                 class="btn btn-sm btn-outline-primary"
-                                target="_blank">
-                                <i class="bi bi-file-earmark-text me-1"></i> Report Card
+                                target="_blank" title="View Student Marksheet">
+                                <i class="bi bi-file-earmark-text"></i> Marksheet
                             </a>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="{{ exam_subjects|length|add:7 }}" class="text-center py-4 text-muted">
+                        <td colspan="{{ exam_subjects|length|add:8 }}" class="text-center py-4 text-muted">
                             No students enrolled in this section.
                         </td>
                     </tr>
@@ -179,5 +264,26 @@
         </div>
     </div>
 </div>
+
+<script>
+function setTabView(mode) {
+    const detailedCells = document.querySelectorAll('.detailed-cell');
+    const summaryCells = document.querySelectorAll('.summary-cell');
+    const btnDetailed = document.getElementById('btnDetailedView');
+    const btnSummary = document.getElementById('btnSummaryView');
+
+    if (mode === 'compact') {
+        detailedCells.forEach(el => el.classList.add('d-none'));
+        summaryCells.forEach(el => el.classList.remove('d-none'));
+        btnDetailed.classList.remove('active');
+        btnSummary.classList.add('active');
+    } else {
+        detailedCells.forEach(el => el.classList.remove('d-none'));
+        summaryCells.forEach(el => el.classList.add('d-none'));
+        btnDetailed.classList.add('active');
+        btnSummary.classList.remove('active');
+    }
+}
+</script>
 {% endif %}
 {% endblock %}

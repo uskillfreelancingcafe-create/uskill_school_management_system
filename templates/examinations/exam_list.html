@@ -58,9 +58,13 @@
                                 class="btn btn-sm btn-outline-primary ms-1" title="Quick Marks Entry">
                                 <i class="bi bi-pencil"></i> Marks
                             </a>
+                            <a href="{% url 'result_sheet' %}?exam={{ exam.id }}"
+                                class="btn btn-sm btn-outline-info ms-1" title="Result Gazette & Merit List">
+                                <i class="bi bi-award me-1"></i> Gazette
+                            </a>
                             <a href="{% url 'tabulation_sheet' %}?exam={{ exam.id }}"
-                                class="btn btn-sm btn-outline-info ms-1" title="Tabulation Sheet">
-                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Results
+                                class="btn btn-sm btn-outline-secondary ms-1" title="Tabulation Sheet">
+                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Tabulation
                             </a>
                             <a href="{% url 'exam_edit' exam.id %}"
                                 class="btn btn-sm btn-outline-secondary ms-1" title="Edit Exam Details">

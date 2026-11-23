@@ -13,4 +13,6 @@ urlpatterns = [
     path('report-card/<int:student_id>/<int:exam_id>/pdf/', views.report_card_pdf, name='report_card_pdf'),
     path('tabulation/', views.tabulation_sheet, name='tabulation_sheet'),
     path('tabulation/export/', views.export_tabulation_csv, name='export_tabulation_csv'),
+    path('result-sheet/', views.result_sheet, name='result_sheet'),
+    path('result-sheet/export/', views.export_result_sheet_csv, name='export_result_sheet_csv'),
 ]
