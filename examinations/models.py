@@ -655,6 +655,56 @@ def build_tabulation_columns(exam_subjects, class_level=None):
     return columns
 
 
+def ensure_exam_subjects_for_class(exam, class_level):
+    """
+    Ensures that ExamSubject records exist for all subjects offered to this class level,
+    copying CQ, MCQ, Practical, full marks, and pass marks from the Subject definition.
+    Returns the ordered list of ExamSubject instances for this exam and class level.
+    """
+    if not (exam and class_level):
+        return []
+
+    # If subjects are assigned to this class level via offered_subjects
+    if hasattr(class_level, 'offered_subjects'):
+        offered_subjects = list(class_level.offered_subjects.all())
+    else:
+        offered_subjects = []
+
+    if offered_subjects:
+        existing_es_subject_ids = set(
+            ExamSubject.objects.filter(exam=exam, class_level=class_level)
+            .values_list('subject_id', flat=True)
+        )
+        to_create = []
+        for sub in offered_subjects:
+            if sub.id not in existing_es_subject_ids:
+                to_create.append(ExamSubject(
+                    exam=exam,
+                    class_level=class_level,
+                    subject=sub,
+                    has_cq=sub.has_cq,
+                    cq_full_marks=sub.cq_full_marks,
+                    cq_pass_marks=sub.cq_pass_marks,
+                    has_mcq=sub.has_mcq,
+                    mcq_full_marks=sub.mcq_full_marks,
+                    mcq_pass_marks=sub.mcq_pass_marks,
+                    has_practical=sub.has_practical,
+                    practical_full_marks=sub.practical_full_marks,
+                    practical_pass_marks=sub.practical_pass_marks,
+                    full_marks=sub.full_marks,
+                    pass_marks=sub.pass_marks,
+                ))
+        if to_create:
+            ExamSubject.objects.bulk_create(to_create, ignore_conflicts=True)
+
+    exam_subjects = list(ExamSubject.objects.filter(
+        exam=exam,
+        class_level=class_level
+    ).select_related('subject'))
+    exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
+    return exam_subjects
+
+
 def _resolve_grade_and_gp(percentage, is_passed):
     if not is_passed:
         return "F", Decimal('0.00')

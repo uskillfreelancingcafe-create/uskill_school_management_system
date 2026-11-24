@@ -12,7 +12,8 @@ from examinations.models import (
     get_subject_order_priority, get_subject_religion_type,
     is_student_applicable_for_subject, is_student_applicable_for_subject_group,
     prepare_marksheet_marks, get_short_subject_name,
-    get_tabulation_column_group, build_tabulation_columns
+    get_tabulation_column_group, build_tabulation_columns,
+    ensure_exam_subjects_for_class
 )
 
 User = get_user_model()
@@ -2677,6 +2678,126 @@ class TabulationColumnConsolidationTests(TestCase):
         self.assertIn("History", csv_content)
         self.assertIn("Warren Buffett", csv_content)
         self.assertIn("Accounting", csv_content)
+
+    def test_tabulation_with_all_subjects_whether_marks_inserted_or_not(self):
+        """
+        Verify that tabulation sheet automatically creates/includes all subjects offered
+        to a class even if marks have not been inserted for some or all subjects.
+        """
+        exam = Exam.objects.create(
+            name="Term Exam All Subjects", session=self.session,
+            start_date=date(2026, 11, 1), end_date=date(2026, 11, 15)
+        )
+
+        # 21 NCTB subjects
+        subjects_spec = [
+            ("BANGLA 1ST PAPER", "BAN101", "General", 100),
+            ("BANGLA 2ND PAPER", "BAN102", "General", 100),
+            ("ENGLISH 1ST PAPER", "ENG101", "General", 100),
+            ("ENGLISH 2ND PAPER", "ENG102", "General", 100),
+            ("MATHEMATICS", "MATH101", "General", 100),
+            ("ISLAM AND MORALITY EDUCATION", "ISL101", "Islam only", 100),
+            ("HINDU AND MORALITY EDUCATION", "HIN101", "Hindu only", 100),
+            ("ICT", "ICT101", "General", 50),
+            ("SCIENCE", "SCI101", "Humanities and Business Studies only", 100),
+            ("BANGLADESH AND GLOBAL STUDIES", "BGS101", "Science only", 100),
+            ("PHYSICS", "PHY101", "Science only", 100),
+            ("HISTORY OF BANGLADESH AND WORLD CIVILIZATION", "HIS101", "Humanities only", 100),
+            ("ACCOUNTING", "ACC101", "Business Studies only", 100),
+            ("CHEMISTRY", "CHE101", "Science only", 100),
+            ("GEOGRAPHY", "GEO101", "Humanities only", 100),
+            ("FINANCE AND BANKING", "FIN101", "Business Studies only", 100),
+            ("BIOLOGY", "BIO101", "Science only", 100),
+            ("CIVICS AND CITIZENSHIP", "CIV101", "Humanities only", 100),
+            ("BUSINESS ENTREPRENEURSHIP", "BUE101", "Business Studies only", 100),
+            ("HIGHER MATHS", "HMATH101", "Science only", 100),
+            ("AGRICULTURE", "AGR101", "Humanities and Business Studies only", 100),
+        ]
+        all_subs = []
+        for name, code, grp, full in subjects_spec:
+            s, _ = Subject.objects.get_or_create(code=code, defaults={
+                'name': name, 'group': grp, 'full_marks': full
+            })
+            all_subs.append(s)
+
+        # Assign all 21 subjects to Class 10 offered_subjects
+        self.class10.offered_subjects.set(all_subs)
+
+        # Verify NO ExamSubjects exist yet for this exam
+        self.assertEqual(ExamSubject.objects.filter(exam=exam, class_level=self.class10).count(), 0)
+
+        # Enrolled student
+        student = Student.objects.create(
+            admission_number="ADM-PARTIAL-01", first_name="Marie", last_name="Curie",
+            gender="F", religion="Islam", date_of_birth=date(2010, 5, 5),
+            parent_name="Parent Curie", parent_phone="555-999"
+        )
+        StudentEnrollment.objects.create(
+            student=student, session=self.session, class_level=self.class10,
+            section=self.section, roll_number=1, group="Science"
+        )
+
+        # Only insert mark for BAN101 (Bangla 1st Paper), leave all 20 other subjects UNINSERTED
+        sub_ban1 = next(s for s in all_subs if s.code == 'BAN101')
+        es_ban1 = ExamSubject.objects.create(
+            exam=exam, class_level=self.class10, subject=sub_ban1,
+            full_marks=100, pass_marks=33, has_cq=True, cq_full_marks=70, has_mcq=True, mcq_full_marks=30
+        )
+        StudentMark.objects.create(student=student, exam_subject=es_ban1, marks_obtained=85, cq_marks=60, mcq_marks=25)
+
+        # Request Tabulation Sheet
+        params = {'exam': exam.id, 'class_level': self.class10.id, 'section': self.section.id}
+        res = self.client.get(reverse('tabulation_sheet'), params)
+        self.assertEqual(res.status_code, 200)
+
+        # All 21 subjects now have ExamSubjects created automatically
+        self.assertEqual(ExamSubject.objects.filter(exam=exam, class_level=self.class10).count(), 21)
+
+        # Tabulation columns must contain all 12 consolidated columns
+        cols = res.context['tabulation_columns']
+        self.assertEqual(len(cols), 12)
+        col_names = [c['name'] for c in cols]
+        self.assertIn("Bangla 1st", col_names)
+        self.assertIn("Physics/History/Accounting", col_names)
+        self.assertIn("Chemistry/Geography/Finance&Banking", col_names)
+        self.assertIn("Biology/Civics&Citizenship/Business Entrepreneurship", col_names)
+        self.assertIn("Highermaths/Agriculture", col_names)
+
+        # Marie Curie's row has 12 sub_marks
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 1)
+        marie_sub_marks = rows[0]['sub_marks']
+        self.assertEqual(len(marie_sub_marks), 12)
+
+        # Bangla 1st has entered score 85
+        idx_ban1 = col_names.index("Bangla 1st")
+        self.assertEqual(marie_sub_marks[idx_ban1]['score'], 85)
+
+        # Uninserted subjects have '-' as score, but identify her track subject (Physics, Chemistry, etc.)
+        idx_phy = col_names.index("Physics/History/Accounting")
+        self.assertEqual(marie_sub_marks[idx_phy]['score'], '-')
+        self.assertEqual(marie_sub_marks[idx_phy]['subject_short'], 'Physics')
+
+        idx_che = col_names.index("Chemistry/Geography/Finance&Banking")
+        self.assertEqual(marie_sub_marks[idx_che]['score'], '-')
+        self.assertEqual(marie_sub_marks[idx_che]['subject_short'], 'Chemistry')
+
+        idx_bio = col_names.index("Biology/Civics&Citizenship/Business Entrepreneurship")
+        self.assertEqual(marie_sub_marks[idx_bio]['score'], '-')
+        self.assertEqual(marie_sub_marks[idx_bio]['subject_short'], 'Biology')
+
+        idx_hmath = col_names.index("Highermaths/Agriculture")
+        self.assertEqual(marie_sub_marks[idx_hmath]['score'], '-')
+        self.assertEqual(marie_sub_marks[idx_hmath]['subject_short'], 'Higher Maths')
+
+        # CSV export also outputs all 12 consolidated columns
+        csv_res = self.client.get(reverse('export_tabulation_csv'), params)
+        self.assertEqual(csv_res.status_code, 200)
+        csv_content = csv_res.content.decode('utf-8')
+        self.assertIn("Physics/History/Accounting Subject", csv_content)
+        self.assertIn("Chemistry/Geography/Finance&Banking Subject", csv_content)
+        self.assertIn("Marie Curie", csv_content)
+
 
 
 

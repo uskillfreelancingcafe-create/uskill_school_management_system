@@ -13,7 +13,8 @@ from .models import (
     calculate_student_exam_result,
     resolve_overall_grade_and_remark, get_subject_religion_type,
     is_student_applicable_for_subject, get_subject_order_priority,
-    get_short_subject_name, build_tabulation_columns
+    get_short_subject_name, build_tabulation_columns,
+    ensure_exam_subjects_for_class
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
 from core.models import AcademicTerm
@@ -838,11 +839,7 @@ def tabulation_sheet(request):
         class_level = form.cleaned_data['class_level']
         section = form.cleaned_data['section']
 
-        exam_subjects = list(ExamSubject.objects.filter(
-            exam=exam,
-            class_level=class_level
-        ).select_related('subject'))
-        exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
+        exam_subjects = ensure_exam_subjects_for_class(exam, class_level)
 
         tabulation_columns = build_tabulation_columns(exam_subjects, class_level=class_level)
 
@@ -1084,10 +1081,7 @@ def export_tabulation_csv(request):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     section = get_object_or_404(Section, id=section_id)
 
-    exam_subjects = list(ExamSubject.objects.filter(
-        exam=exam, class_level=class_level
-    ).select_related('subject'))
-    exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
+    exam_subjects = ensure_exam_subjects_for_class(exam, class_level)
 
     tabulation_columns = build_tabulation_columns(exam_subjects, class_level=class_level)
 
@@ -1377,11 +1371,7 @@ def result_sheet(request):
         selected_group = form.cleaned_data.get('group') or ''
         selected_status = form.cleaned_data.get('status') or ''
 
-        exam_subjects = list(ExamSubject.objects.filter(
-            exam=exam,
-            class_level=class_level
-        ).select_related('subject'))
-        exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
+        exam_subjects = ensure_exam_subjects_for_class(exam, class_level)
 
         enrollment_filter = {
             'session': exam.session,
@@ -1555,10 +1545,7 @@ def export_result_sheet_csv(request):
     class_level = get_object_or_404(ClassLevel, id=class_id)
     section = Section.objects.filter(id=section_id).first() if section_id else None
 
-    exam_subjects = list(ExamSubject.objects.filter(
-        exam=exam, class_level=class_level
-    ).select_related('subject'))
-    exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
+    exam_subjects = ensure_exam_subjects_for_class(exam, class_level)
 
     enrollment_filter = {
         'session': exam.session,
