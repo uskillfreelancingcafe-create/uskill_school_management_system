@@ -174,7 +174,7 @@
                         <th style="width: 75px;">GPA</th>
                         <th style="width: 95px;">Total Grade</th>
                         <th style="width: 95px;">Status</th>
-                        <th style="min-width: 180px;" class="text-start ps-3">Remarks / Failed In</th>
+                        <th style="width: 120px;" class="text-center">Remarks / Failed In</th>
                         <th class="no-print" style="width: 110px;">Action</th>
                     </tr>
                 </thead>
@@ -216,13 +216,15 @@
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">FAILED</span>
                             {% endif %}
                         </td>
-                        <td class="text-start ps-3">
-                            {% if not row.is_passed %}
-                            <small class="text-danger fw-semibold">
-                                <i class="bi bi-exclamation-circle me-1"></i>{{ row.failed_subjects|join:"; " }}
-                            </small>
+                        <td class="text-center">
+                            {% if not row.is_passed and row.failed_subjects %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold fs-6" title="{{ row.failed_subjects|join:'; ' }}">
+                                F{{ row.failed_subjects|length }}
+                            </span>
+                            {% elif row.is_incomplete %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">Inc</span>
                             {% else %}
-                            <small class="text-success"><i class="bi bi-check-circle me-1"></i>Passed All Subjects</small>
+                            <span class="text-muted">-</span>
                             {% endif %}
                         </td>
                         <td class="no-print">

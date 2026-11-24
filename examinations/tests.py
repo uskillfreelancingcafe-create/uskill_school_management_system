@@ -1289,6 +1289,39 @@ class ExaminationViewsTests(TestCase):
         self.assertContains(res, "Galileo Galilei")
         self.assertContains(res, "93.0")
         self.assertContains(res, "PASSED")
+        # Passed student has no verbose "Passed All Subjects" text
+        self.assertNotContains(res, "Passed All Subjects")
+
+        # Create a second student who fails 2 subjects
+        failed_student = Student.objects.create(
+            admission_number="ADM-FAIL-RS", first_name="Failed", last_name="Two",
+            gender="M", date_of_birth=date(2010, 1, 1),
+            parent_name="Parent F", parent_phone="555-0005"
+        )
+        StudentEnrollment.objects.create(
+            student=failed_student, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number=2, group="Science"
+        )
+        # Create second subject
+        sub2 = Subject.objects.create(
+            name="SCIENCE TEST", code="SCI_TEST", full_marks=100.00, pass_marks=33.00
+        )
+        es2 = ExamSubject.objects.create(
+            exam=self.exam, class_level=self.class_level, subject=sub2,
+            full_marks=100.00, pass_marks=33.00
+        )
+        # Pass Galileo in second subject too
+        StudentMark.objects.create(exam_subject=es2, student=self.student, marks_obtained=80.00)
+        # Fail both subjects for failed_student
+        StudentMark.objects.create(exam_subject=self.exam_subject, student=failed_student, marks_obtained=20.00)
+        StudentMark.objects.create(exam_subject=es2, student=failed_student, marks_obtained=15.00)
+
+        res2 = self.client.get(reverse('result_sheet'), params)
+        self.assertEqual(res2.status_code, 200)
+        # Check failed number F2 is rendered in the Remarks/Failed In column
+        self.assertContains(res2, "F2")
+        self.assertContains(res2, "FAILED")
+        self.assertNotContains(res2, "Passed All Subjects")
 
         # Test CSV export
         res_csv = self.client.get(reverse('export_result_sheet_csv'), params)
@@ -1297,8 +1330,9 @@ class ExaminationViewsTests(TestCase):
         csv_content = res_csv.content.decode('utf-8')
         self.assertIn("Merit Rank", csv_content)
         self.assertIn("Galileo Galilei", csv_content)
-        self.assertIn("93.0", csv_content)
+        self.assertIn("173.0", csv_content)
         self.assertIn("PASSED", csv_content)
+        self.assertIn("F2", csv_content)
 
     def test_failed_student_total_grade_and_status(self):
         """

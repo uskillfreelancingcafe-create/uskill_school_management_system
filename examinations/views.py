@@ -1544,6 +1544,8 @@ def result_sheet(request):
                 'is_passed': overall_pass,
                 'is_incomplete': is_incomplete,
                 'failed_subjects': failed_subjects,
+                'failed_count': len(failed_subjects),
+                'failed_code': f"F{len(failed_subjects)}" if failed_subjects else ('Inc' if is_incomplete else '-'),
             })
 
         # Calculate merit ranks: passed and complete students ranked by GPA desc, then total desc, then roll asc
@@ -1697,7 +1699,7 @@ def export_result_sheet_csv(request):
             'grade': overall_grade,
             'is_passed': overall_pass,
             'is_incomplete': is_incomplete,
-            'failed_str': "; ".join(failed_subjects) if failed_subjects else "None",
+            'failed_str': f"F{len(failed_subjects)}" if failed_subjects else "-",
         })
 
     passed_recs = [r for r in records if r['is_passed'] and not r['is_incomplete']]
