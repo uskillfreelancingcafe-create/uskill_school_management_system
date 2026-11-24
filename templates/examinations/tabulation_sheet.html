@@ -8,7 +8,7 @@
 <style>
     @page {
         size: A4 landscape;
-        margin: 4mm 5mm 4mm 5mm;
+        margin: 3mm 4mm 3mm 4mm;
     }
 
     @media print {
@@ -95,50 +95,73 @@
 
         #tabulationTable {
             width: 100% !important;
+            max-width: 100% !important;
             table-layout: fixed !important;
             border-collapse: collapse !important;
-            font-size: {% if n <= 15 %}6.5pt{% elif n <= 25 %}6pt{% elif n <= 35 %}5.6pt{% elif n <= 45 %}5.2pt{% else %}4.8pt{% endif %} !important;
-            line-height: {% if n <= 20 %}1.15{% elif n <= 35 %}1.08{% else %}1.02{% endif %} !important;
+            font-size: {% if n <= 15 %}6.2pt{% elif n <= 25 %}5.8pt{% elif n <= 35 %}5.2pt{% elif n <= 45 %}4.8pt{% else %}4.5pt{% endif %} !important;
+            line-height: {% if n <= 20 %}1.1{% elif n <= 35 %}1.05{% else %}1.0{% endif %} !important;
             margin: 0 !important;
         }
 
         #tabulationTable th, 
         #tabulationTable td {
-            padding: {% if n <= 15 %}3px 2.5px{% elif n <= 25 %}2.5px 2px{% elif n <= 35 %}2px 1.5px{% else %}1.5px 1px{% endif %} !important;
+            padding: {% if n <= 15 %}2px 1.5px{% elif n <= 25 %}1.8px 1.2px{% elif n <= 35 %}1.5px 1px{% else %}1.2px 0.8px{% endif %} !important;
             vertical-align: middle !important;
             border: 0.5px solid #64748b !important;
             min-width: 0 !important;
             word-wrap: break-word !important;
             word-break: break-word !important;
+            overflow: hidden !important;
+            box-sizing: border-box !important;
         }
 
         #tabulationTable thead th {
             background-color: #f1f5f9 !important;
             color: #0f172a !important;
             font-weight: 700 !important;
-            font-size: {% if n <= 15 %}6.5pt{% elif n <= 25 %}6pt{% elif n <= 35 %}5.6pt{% elif n <= 45 %}5.2pt{% else %}4.8pt{% endif %} !important;
+            font-size: {% if n <= 15 %}6pt{% elif n <= 25 %}5.6pt{% elif n <= 35 %}5.2pt{% elif n <= 45 %}4.8pt{% else %}4.5pt{% endif %} !important;
+            padding: 2px 1px !important;
         }
 
         #tabulationTable thead th small {
-            font-size: 5pt !important;
+            font-size: 4.2pt !important;
             display: block !important;
             color: #475569 !important;
             line-height: 1 !important;
             margin-top: 0.5px !important;
         }
 
-        /* Column widths in landscape print */
-        #tabulationTable .col-rank { width: 3.2% !important; }
-        #tabulationTable .col-roll { width: 3.5% !important; }
+        /* Column widths in landscape print - strictly sized to fit 100% of single A4 landscape page */
+        #tabulationTable .col-rank { width: 2.8% !important; }
+        #tabulationTable .col-roll { width: 2.8% !important; }
         #tabulationTable th.col-name,
-        #tabulationTable td.col-name { width: 13.5% !important; text-align: left !important; padding-left: 6px !important; }
-        #tabulationTable .col-adm  { width: 7% !important; }
+        #tabulationTable td.col-name {
+            width: 8.5% !important;
+            text-align: left !important;
+            padding-left: 6px !important;
+            padding-right: 2px !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            line-height: 1.1 !important;
+        }
+        #tabulationTable td.col-name .group-badge {
+            display: block !important;
+            font-size: 4.2pt !important;
+            padding: 0 !important;
+            border: none !important;
+            background: transparent !important;
+            color: #64748b !important;
+            margin: 0 !important;
+            line-height: 1 !important;
+            font-weight: 500 !important;
+        }
+        #tabulationTable .col-adm  { width: 4.8% !important; }
         #tabulationTable .col-sub  { width: auto !important; }
-        #tabulationTable .col-tot  { width: 4.5% !important; }
-        #tabulationTable .col-pct  { width: 3.5% !important; }
-        #tabulationTable .col-gpa  { width: 3.8% !important; }
-        #tabulationTable .col-grd  { width: 3.8% !important; }
-        #tabulationTable .col-stat { width: 4.5% !important; }
+        #tabulationTable .col-tot  { width: 4.2% !important; }
+        #tabulationTable .col-pct  { width: 3.2% !important; }
+        #tabulationTable .col-gpa  { width: 3.2% !important; }
+        #tabulationTable .col-grd  { width: 3.2% !important; }
+        #tabulationTable .col-stat { width: 3.8% !important; }
         #tabulationTable .col-action { display: none !important; width: 0 !important; }
 
         /* Marks cells padding all around in print */
@@ -146,12 +169,12 @@
         #tabulationTable td.col-sub,
         #tabulationTable th.col-tot,
         #tabulationTable td.col-tot {
-            padding: {% if n <= 15 %}4px 3px{% elif n <= 25 %}3.5px 2.5px{% elif n <= 35 %}3px 2px{% else %}2.5px 1.5px{% endif %} !important;
+            padding: {% if n <= 15 %}2px 1.2px{% elif n <= 25 %}1.8px 1px{% elif n <= 35 %}1.5px 0.8px{% else %}1.2px 0.6px{% endif %} !important;
         }
 
         /* Badge styling inside table cells */
         #tabulationTable .badge {
-            font-size: 5pt !important;
+            font-size: 4.8pt !important;
             padding: 0.5px 1.5px !important;
             line-height: 1 !important;
             border: 0.5px solid #cbd5e1 !important;
@@ -160,39 +183,47 @@
         }
 
         .detailed-cell {
-            line-height: 1.15 !important;
-            padding: 1px 1px !important;
+            line-height: 1.05 !important;
+            padding: 0 !important;
         }
 
         .detailed-cell .d-flex {
-            gap: 2px !important;
-            font-size: 5.2pt !important;
-            line-height: 1.1 !important;
+            gap: 1px !important;
+            font-size: 4.8pt !important;
+            line-height: 1 !important;
             margin: 0 !important;
+            flex-wrap: wrap !important;
+            justify-content: center !important;
+        }
+
+        .detailed-cell .d-flex span {
+            white-space: nowrap !important;
+            display: inline-block !important;
         }
 
         .detailed-cell .d-flex.mt-1 {
-            margin-top: 1.5px !important;
+            margin-top: 1px !important;
         }
 
         .detailed-cell strong {
-            font-size: 6.2pt !important;
-            line-height: 1.1 !important;
+            font-size: 5.8pt !important;
+            line-height: 1.05 !important;
+            display: block !important;
         }
 
         .summary-cell {
-            padding: 2px 1px !important;
-            line-height: 1.15 !important;
+            padding: 1px 1px !important;
+            line-height: 1.1 !important;
         }
 
         .summary-cell small {
-            font-size: 5pt !important;
+            font-size: 4.8pt !important;
             line-height: 1 !important;
             margin: 0 !important;
         }
 
         .summary-cell strong {
-            font-size: 6pt !important;
+            font-size: 5.8pt !important;
             line-height: 1 !important;
         }
 
@@ -209,25 +240,38 @@
         .print-signatures-row {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
-            margin-top: 2.5mm !important;
-            padding-top: 1.5mm !important;
+            margin-top: {% if n <= 15 %}3mm{% elif n <= 25 %}2mm{% else %}1.2mm{% endif %} !important;
+            padding-top: {% if n <= 15 %}1.5mm{% elif n <= 25 %}1mm{% else %}0.6mm{% endif %} !important;
         }
 
         .signature-line {
-            width: 140px !important;
-            font-size: 6.5pt !important;
+            width: 120px !important;
+            font-size: 6pt !important;
             border-top: 0.8px solid #475569 !important;
             margin: 0 auto !important;
         }
     }
 
-    /* Screen display: comfortable padding all around for marks cells */
-    #tabulationTable td.col-sub,
-    #tabulationTable td.col-tot {
-        padding: 8px 6px;
-    }
-    .detailed-cell {
-        padding: 2px 1px;
+    /* Screen display: comfortable column widths and padding for scrollable table */
+    @media screen {
+        #tabulationTable .col-rank { width: 50px; }
+        #tabulationTable .col-roll { width: 55px; }
+        #tabulationTable th.col-name { min-width: 120px; }
+        #tabulationTable .col-adm { width: 90px; }
+        #tabulationTable th.col-sub { min-width: 75px; }
+        #tabulationTable .col-tot { width: 70px; }
+        #tabulationTable .col-pct { width: 55px; }
+        #tabulationTable .col-gpa { width: 60px; }
+        #tabulationTable .col-grd { width: 70px; }
+        #tabulationTable .col-stat { width: 75px; }
+        #tabulationTable .col-action { width: 105px; }
+        #tabulationTable td.col-sub,
+        #tabulationTable td.col-tot {
+            padding: 8px 6px;
+        }
+        .detailed-cell {
+            padding: 2px 1px;
+        }
     }
 </style>
 
@@ -376,12 +420,12 @@
             <table class="table table-bordered table-hover align-middle mb-0 text-center" id="tabulationTable">
                 <thead class="table-light">
                     <tr>
-                        <th class="col-rank" style="width: 50px;">Rank</th>
-                        <th class="col-roll" style="width: 55px;">Roll</th>
-                        <th class="col-name text-start ps-3" style="min-width: 150px;">Student Name</th>
-                        <th class="col-adm" style="width: 95px;">Admission No</th>
+                        <th class="col-rank">Rank</th>
+                        <th class="col-roll">Roll</th>
+                        <th class="col-name text-start ps-3">Student Name</th>
+                        <th class="col-adm">Admission No</th>
                         {% for col in tabulation_columns %}
-                        <th class="col-sub" style="min-width: 85px;" title="{{ col.name }}">
+                        <th class="col-sub" title="{{ col.name }}">
                             <span class="d-block fw-bold">{{ col.short_name|default:col.name }}</span>
                             <small class="text-muted" style="font-size: 0.72rem;">
                                 Full: {{ col.full_marks|floatformat:0 }}
@@ -391,12 +435,12 @@
                             </small>
                         </th>
                         {% endfor %}
-                        <th class="col-tot" style="width: 75px;">Total</th>
-                        <th class="col-pct" style="width: 60px;">%</th>
-                        <th class="col-gpa" style="width: 65px;">GPA</th>
-                        <th class="col-grd" style="width: 75px;">Total Grade</th>
-                        <th class="col-stat" style="width: 80px;">Status</th>
-                        <th class="no-print col-action" style="width: 110px;">Action</th>
+                        <th class="col-tot">Total</th>
+                        <th class="col-pct">%</th>
+                        <th class="col-gpa">GPA</th>
+                        <th class="col-grd">Total Grade</th>
+                        <th class="col-stat">Status</th>
+                        <th class="no-print col-action">Action</th>
                     </tr>
                 </thead>
                 <tbody>
