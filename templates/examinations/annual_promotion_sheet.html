@@ -69,6 +69,12 @@
         </p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        {% if selected_class and selected_exam1 %}
+        <a href="{% url 'student_promotion' %}?from_session={{ selected_exam1.session.id }}&from_class={{ selected_class.id }}{% if selected_section %}&from_section={{ selected_section.id }}{% endif %}"
+           class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-arrow-up-right-circle me-1"></i> Proceed to Promotion Matrix
+        </a>
+        {% endif %}
         <a href="{% url 'export_promotion_sheet_csv' %}?class_level={{ selected_class.id }}&exam1={{ selected_exam1.id }}&exam2={{ selected_exam2.id }}&weight_ratio={{ weight_ratio }}{% if selected_section %}&section={{ selected_section.id }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}"
            class="btn btn-outline-success fw-semibold shadow-sm">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV

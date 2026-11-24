@@ -80,16 +80,32 @@
 {% if form.is_bound and form.is_valid %}
 <!-- Students Promotion Execution Matrix -->
 <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
-    <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+    <div class="card-header bg-white border-0 pt-4 px-4 pb-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
-            <h5 class="fw-bold text-dark m-0">Eligible Students for Academic Transition</h5>
+            <h5 class="fw-bold text-dark m-0">
+                <i class="bi bi-award-fill text-warning me-2"></i>Eligible Students for Academic Transition
+            </h5>
             <small class="text-muted">
                 Transferring from <strong>{{ from_class.name }}</strong> ({{ from_session.name }}) &rarr; <strong>{{ to_class.name }}</strong> ({{ to_session.name }})
+                &bull; Ranked in <strong>Academic Merit Order</strong>
             </small>
         </div>
-        <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
-            {{ student_rows|length }} Students Loaded
-        </span>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Auto-assign Rolls">
+                <button type="button" class="btn btn-outline-primary fw-semibold" id="btnAssignClassMerit" title="Set rolls sequentially from #1 to #N based on Class Merit Rank">
+                    <i class="bi bi-trophy me-1"></i> Class Merit (1..N)
+                </button>
+                <button type="button" class="btn btn-outline-primary fw-semibold" id="btnAssignSectionMerit" title="Set rolls sequentially starting at #1 for each Section">
+                    <i class="bi bi-list-ol me-1"></i> Section Merit (1..M)
+                </button>
+                <button type="button" class="btn btn-outline-secondary fw-semibold" id="btnResetOldRolls" title="Restore each student's previous roll number">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Prev Rolls
+                </button>
+            </div>
+            <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+                {{ student_rows|length }} Students Loaded
+            </span>
+        </div>
     </div>
 
     <div class="card-body p-0">
@@ -100,10 +116,11 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light small text-uppercase">
                         <tr>
-                            <th class="ps-4" style="width: 80px;">Roll</th>
+                            <th class="ps-4" style="width: 100px;">Merit Rank</th>
+                            <th style="width: 80px;">Prev Roll</th>
                             <th>Student Information</th>
-                            <th>Exam Eligibility</th>
-                            <th style="width: 220px;">Transition Action</th>
+                            <th>Academic Standing &amp; GPA</th>
+                            <th style="width: 210px;">Transition Action</th>
                             <th style="width: 170px;">Target Section</th>
                             <th style="width: 110px;">New Roll</th>
                             <th class="text-end pe-4">Current Status</th>
@@ -112,7 +129,17 @@
                     <tbody>
                         {% for row in student_rows %}
                         <tr>
-                            <td class="ps-4 fw-bold font-monospace">
+                            <td class="ps-4">
+                                <span class="badge bg-primary text-white border border-primary px-2 py-1 fs-6 font-monospace fw-bold shadow-sm">
+                                    #{{ row.class_merit_rank }}
+                                </span>
+                                {% if from_sections|length > 1 and not from_section %}
+                                <small class="text-muted d-block font-monospace mt-1" title="Merit rank within source section">
+                                    Sec #{{ row.section_merit_rank }}
+                                </small>
+                                {% endif %}
+                            </td>
+                            <td class="fw-bold font-monospace text-secondary">
                                 #{{ row.enrollment.roll_number }}
                             </td>
                             <td>
@@ -121,16 +148,40 @@
                                 <span class="badge bg-light text-secondary border ms-1">Sec {{ row.enrollment.section.name }}</span>
                             </td>
                             <td>
-                                {% if row.overall_pct is not None %}
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="fw-bold {% if not row.has_failed %}text-success{% else %}text-danger{% endif %}">
-                                        {{ row.overall_pct }}%
-                                    </span>
-                                    {% if not row.has_failed %}
-                                    <span class="badge bg-success-subtle text-success">Passed / Eligible</span>
-                                    {% else %}
-                                    <span class="badge bg-danger-subtle text-danger">Failed Subjects</span>
-                                    {% endif %}
+                                {% if row.gpa is not None or row.overall_pct is not None %}
+                                <div class="d-flex flex-column gap-1">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        {% if row.gpa is not None %}
+                                        <span class="badge {% if not row.has_failed %}bg-success{% else %}bg-danger{% endif %} font-monospace">
+                                            GPA {{ row.gpa|floatformat:2 }}
+                                        </span>
+                                        {% endif %}
+                                        {% if row.final_grade %}
+                                        <span class="badge bg-light text-dark border font-monospace fw-bold">
+                                            Grade {{ row.final_grade }}
+                                        </span>
+                                        {% endif %}
+                                        {% if row.overall_pct is not None %}
+                                        <span class="small fw-semibold {% if not row.has_failed %}text-success{% else %}text-danger{% endif %}">
+                                            {{ row.overall_pct }}%
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                    <div>
+                                        {% if not row.has_failed %}
+                                        <span class="badge bg-success-subtle text-success">
+                                            <i class="bi bi-check-circle-fill me-1"></i>Passed / Promoted
+                                        </span>
+                                        {% elif row.status == 'CONDITIONAL' %}
+                                        <span class="badge bg-warning-subtle text-dark">
+                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Conditional ({{ row.failed_count }} Failed)
+                                        </span>
+                                        {% else %}
+                                        <span class="badge bg-danger-subtle text-danger">
+                                            <i class="bi bi-x-circle-fill me-1"></i>Retained ({{ row.failed_count }} Failed)
+                                        </span>
+                                        {% endif %}
+                                    </div>
                                 </div>
                                 {% else %}
                                 <span class="badge bg-light text-muted border">No Exam Records</span>
@@ -166,8 +217,13 @@
                                 </select>
                             </td>
                             <td>
-                                <input type="number" name="roll_{{ row.student.id }}" class="form-control form-control-sm text-center"
-                                    value="{{ row.default_roll }}" min="1">
+                                <input type="number" name="roll_{{ row.student.id }}"
+                                    class="form-control form-control-sm text-center fw-bold text-primary roll-input"
+                                    value="{{ row.default_roll }}"
+                                    data-class-rank="{{ row.class_merit_rank }}"
+                                    data-section-rank="{{ row.section_merit_rank }}"
+                                    data-prev-roll="{{ row.enrollment.roll_number }}"
+                                    min="1">
                             </td>
                             <td class="text-end pe-4">
                                 {% if row.existing_target %}
@@ -216,5 +272,56 @@
         {% endif %}
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    function flashInputs(inputs) {
+        inputs.forEach(input => {
+            input.classList.add('bg-success', 'text-white');
+            input.classList.remove('text-primary');
+            setTimeout(() => {
+                input.classList.remove('bg-success', 'text-white');
+                input.classList.add('text-primary');
+            }, 350);
+        });
+    }
+
+    const btnAssignClassMerit = document.getElementById('btnAssignClassMerit');
+    if (btnAssignClassMerit) {
+        btnAssignClassMerit.addEventListener('click', function() {
+            const inputs = document.querySelectorAll('.roll-input');
+            inputs.forEach(input => {
+                const val = input.getAttribute('data-class-rank');
+                if (val) input.value = val;
+            });
+            flashInputs(inputs);
+        });
+    }
+
+    const btnAssignSectionMerit = document.getElementById('btnAssignSectionMerit');
+    if (btnAssignSectionMerit) {
+        btnAssignSectionMerit.addEventListener('click', function() {
+            const inputs = document.querySelectorAll('.roll-input');
+            inputs.forEach(input => {
+                const val = input.getAttribute('data-section-rank');
+                if (val) input.value = val;
+            });
+            flashInputs(inputs);
+        });
+    }
+
+    const btnResetOldRolls = document.getElementById('btnResetOldRolls');
+    if (btnResetOldRolls) {
+        btnResetOldRolls.addEventListener('click', function() {
+            const inputs = document.querySelectorAll('.roll-input');
+            inputs.forEach(input => {
+                const val = input.getAttribute('data-prev-roll');
+                if (val) input.value = val;
+            });
+            flashInputs(inputs);
+        });
+    }
+});
+</script>
 {% endif %}
 {% endblock %}

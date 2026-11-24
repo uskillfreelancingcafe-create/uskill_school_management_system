@@ -271,6 +271,119 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(enr_s2.section, sec10)
         self.assertEqual(enr_s2.roll_number, 2)
 
+    def test_student_promotion_merit_rank_assigned_as_new_roll(self):
+        """
+        Verify that student merit ranking (GPA, marks, pass eligibility) determines
+        the default new roll number upon promotion to the new academic session/class.
+        Student with higher marks gets Rank 1 -> Roll 1, even if previous roll was higher.
+        """
+        from examinations.models import Exam, ExamSubject, StudentMark, GradeScale
+        from decimal import Decimal
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00)
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=69.99, grade_point=3.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00)
+
+        s1 = AcademicSession.objects.create(name="2026-Session", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        s2 = AcademicSession.objects.create(name="2027-Session", start_date=date(2027, 1, 1), end_date=date(2027, 12, 31))
+
+        c6 = ClassLevel.objects.create(name="Grade 6", numeric_order=6)
+        c7 = ClassLevel.objects.create(name="Grade 7", numeric_order=7)
+        sec6 = Section.objects.create(class_level=c6, name="A")
+        sec7 = Section.objects.create(class_level=c7, name="A")
+
+        sub = Subject.objects.create(name="Science", code="SCI-6", full_marks=100, pass_marks=33)
+
+        # Student A: Old Roll 1, but lower score (65 marks, Grade B)
+        st_a = Student.objects.create(
+            admission_number="ADM-A", first_name="Alice", last_name="Low",
+            gender="F", date_of_birth=date(2013, 1, 1), parent_phone="01711111111"
+        )
+        StudentEnrollment.objects.create(
+            student=st_a, session=s1, class_level=c6, section=sec6, roll_number=1
+        )
+
+        # Student B: Old Roll 2, but top score (95 marks, Grade A+)
+        st_b = Student.objects.create(
+            admission_number="ADM-B", first_name="Bob", last_name="High",
+            gender="M", date_of_birth=date(2013, 2, 2), parent_phone="01722222222"
+        )
+        StudentEnrollment.objects.create(
+            student=st_b, session=s1, class_level=c6, section=sec6, roll_number=2
+        )
+
+        # Create an Exam with ExamSubject
+        exam = Exam.objects.create(name="Annual Exam 2026", session=s1, start_date=date(2026, 11, 1), end_date=date(2026, 11, 15))
+        es = ExamSubject.objects.create(exam=exam, subject=sub, class_level=c6, full_marks=100, pass_marks=33)
+
+        StudentMark.objects.create(exam_subject=es, student=st_a, marks_obtained=Decimal('65.00'))
+        StudentMark.objects.create(exam_subject=es, student=st_b, marks_obtained=Decimal('95.00'))
+
+        self.client.force_login(self.admin)
+        get_params = {
+            'from_session': s1.id,
+            'from_class': c6.id,
+            'from_section': sec6.id,
+            'to_session': s2.id,
+            'to_class': c7.id,
+            'to_section': sec7.id,
+        }
+        res_get = self.client.get(reverse('student_promotion'), get_params)
+        self.assertEqual(res_get.status_code, 200)
+
+        # Verify student rows ordering: Bob (Rank 1) must be first, Alice (Rank 2) must be second
+        rows = res_get.context['student_rows']
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]['student'].id, st_b.id)
+        self.assertEqual(rows[0]['class_merit_rank'], 1)
+        self.assertEqual(rows[0]['default_roll'], 1) # Merit rank 1 is assigned as new roll
+
+        self.assertEqual(rows[1]['student'].id, st_a.id)
+        self.assertEqual(rows[1]['class_merit_rank'], 2)
+        self.assertEqual(rows[1]['default_roll'], 2) # Merit rank 2 is assigned as new roll
+
+        # Execute POST promotion using the merit-assigned default rolls
+        post_url = f"{reverse('student_promotion')}?from_session={s1.id}&from_class={c6.id}&from_section={sec6.id}&to_session={s2.id}&to_class={c7.id}&to_section={sec7.id}"
+        post_data = {
+            f'action_{st_b.id}': 'PROMOTE',
+            f'section_{st_b.id}': sec7.id,
+            f'roll_{st_b.id}': str(rows[0]['default_roll']), # Roll 1
+            f'action_{st_a.id}': 'PROMOTE',
+            f'section_{st_a.id}': sec7.id,
+            f'roll_{st_a.id}': str(rows[1]['default_roll']), # Roll 2
+        }
+        res_post = self.client.post(post_url, data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+
+        # Verify target enrollments in Grade 7
+        enr_b = StudentEnrollment.objects.get(student=st_b, session=s2)
+        self.assertEqual(enr_b.class_level, c7)
+        self.assertEqual(enr_b.roll_number, 1) # Bob got Roll 1!
+
+        enr_a = StudentEnrollment.objects.get(student=st_a, session=s2)
+        self.assertEqual(enr_a.class_level, c7)
+        self.assertEqual(enr_a.roll_number, 2) # Alice got Roll 2!
+
+        # Test blank roll fallback: when roll input is omitted or empty, fallback to merit rank
+        StudentEnrollment.objects.filter(session=s2).delete()
+        post_data_blank_rolls = {
+            f'action_{st_b.id}': 'PROMOTE',
+            f'section_{st_b.id}': sec7.id,
+            f'roll_{st_b.id}': '', # Empty input
+            f'action_{st_a.id}': 'PROMOTE',
+            f'section_{st_a.id}': sec7.id,
+            f'roll_{st_a.id}': '', # Empty input
+        }
+        res_blank = self.client.post(post_url, data=post_data_blank_rolls, follow=True)
+        self.assertEqual(res_blank.status_code, 200)
+
+        enr_b2 = StudentEnrollment.objects.get(student=st_b, session=s2)
+        self.assertEqual(enr_b2.roll_number, 1) # Automatically assigned Merit Rank 1
+
+        enr_a2 = StudentEnrollment.objects.get(student=st_a, session=s2)
+        self.assertEqual(enr_a2.roll_number, 2) # Automatically assigned Merit Rank 2
+
     def test_timetable_views_get_post_and_delete(self):
         session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
         sec = Section.objects.create(class_level=self.class_level, name="A")

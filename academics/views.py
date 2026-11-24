@@ -10,7 +10,7 @@ from .forms import (
     PromotionFilterForm, ClassPeriodForm, TimetableEntryForm, TimetableFilterForm
 )
 from students.models import Student, StudentEnrollment
-from examinations.models import StudentMark
+from examinations.models import Exam, StudentMark
 from accounts.decorators import admin_required, teacher_required
 
 @login_required
@@ -134,7 +134,91 @@ def student_promotion(request):
         if from_section:
             enrollments = enrollments.filter(section=from_section)
 
-        enrollments = enrollments.select_related('student', 'class_level', 'section').order_by('section__name', 'roll_number')
+        enrollments = list(enrollments.select_related('student', 'class_level', 'section').order_by('section__name', 'roll_number'))
+
+        from examinations.models import Exam, StudentMark
+        from examinations.views import compute_promotion_evaluation, calculate_student_exam_result
+
+        # Evaluate Academic Performance & Merit Ranking from source session
+        exams = list(Exam.objects.filter(session=from_session).order_by('start_date', 'id'))
+        eval_map = {}
+        if len(exams) >= 2:
+            try:
+                eval_records = compute_promotion_evaluation(exams[0], exams[1], from_class, section=from_section)
+                eval_map = {r['student'].id: r for r in eval_records}
+            except Exception:
+                eval_map = {}
+        elif len(exams) == 1:
+            try:
+                single_exam = exams[0]
+                for enr in enrollments:
+                    marks = list(StudentMark.objects.filter(student=enr.student, exam_subject__exam=single_exam))
+                    res = calculate_student_exam_result(enr.student, marks, from_class)
+                    is_passed = res.get('is_passed', False)
+                    gpa = float(res.get('gpa') or 0.0) if res.get('gpa') is not None else 0.0
+                    total_obt = float(res.get('total_obtained') or 0.0)
+                    total_full = float(res.get('total_full_marks') or 100.0)
+                    pct = round((total_obt / total_full * 100), 1) if total_full > 0 else 0.0
+                    eval_map[enr.student.id] = {
+                        'student': enr.student,
+                        'enrollment': enr,
+                        'status': 'PROMOTED' if is_passed else 'RETAINED',
+                        'cumulative_gpa': gpa,
+                        'gpa': gpa,
+                        'cumulative_total': total_obt,
+                        'total_obtained': total_obt,
+                        'cumulative_percentage': pct,
+                        'percentage': pct,
+                        'final_grade': res.get('overall_grade', 'F' if not is_passed else 'D'),
+                        'failed_count': 0 if is_passed else 1,
+                    }
+            except Exception:
+                eval_map = {}
+
+        if not eval_map and enrollments:
+            # Fallback to direct StudentMarks in from_session
+            for enr in enrollments:
+                marks = list(StudentMark.objects.filter(student=enr.student, exam_subject__exam__session=from_session))
+                if marks:
+                    total_obt = sum(float(m.marks_obtained) for m in marks if not m.is_absent)
+                    total_full = sum(float(m.exam_subject.full_marks) for m in marks)
+                    pct = round((total_obt / total_full * 100), 1) if total_full > 0 else 0.0
+                    has_failed = any(not m.is_passed for m in marks)
+                    eval_map[enr.student.id] = {
+                        'student': enr.student,
+                        'enrollment': enr,
+                        'status': 'RETAINED' if has_failed else 'PROMOTED',
+                        'cumulative_gpa': 0.0,
+                        'gpa': 0.0,
+                        'cumulative_total': total_obt,
+                        'total_obtained': total_obt,
+                        'cumulative_percentage': pct,
+                        'percentage': pct,
+                        'final_grade': 'F' if has_failed else 'Pass',
+                        'failed_count': sum(1 for m in marks if not m.is_passed),
+                    }
+
+        # Sort enrollments in Academic Merit Order: Status (PROMOTED > CONDITIONAL > RETAINED) -> GPA desc -> Total desc -> roll asc
+        def student_merit_key(enr):
+            ev = eval_map.get(enr.student.id)
+            if not ev:
+                return (99, 0, 0, enr.roll_number)
+            status_prio = {'PROMOTED': 1, 'CONDITIONAL': 2, 'RETAINED': 3}.get(ev.get('status'), 5)
+            gpa = float(ev.get('cumulative_gpa', ev.get('gpa', 0.0)) or 0.0)
+            total = float(ev.get('cumulative_total', ev.get('total_obtained', 0.0)) or 0.0)
+            return (status_prio, -gpa, -total, enr.roll_number)
+
+        enrollments.sort(key=student_merit_key)
+
+        # Build Merit Ranking maps: class-level rank (1..N) and section-level rank (1..M)
+        merit_rank_map = {}
+        section_rank_map = {}
+        sec_counters = {}
+        for rank, enr in enumerate(enrollments, start=1):
+            merit_rank_map[enr.student.id] = rank
+            sec_id = enr.section_id
+            sec_counters[sec_id] = sec_counters.get(sec_id, 0) + 1
+            section_rank_map[enr.student.id] = sec_counters[sec_id]
 
         existing_targets = {
             e.student_id: e for e in StudentEnrollment.objects.filter(
@@ -156,10 +240,11 @@ def student_promotion(request):
                     target_sec_id = request.POST.get(f'section_{st_id}')
                     roll_str = request.POST.get(f'roll_{st_id}', '').strip()
 
+                    fallback_roll = merit_rank_map.get(st_id, enr.roll_number)
                     try:
-                        roll_num = int(roll_str) if roll_str and roll_str.isdigit() else enr.roll_number
+                        roll_num = int(roll_str) if roll_str and roll_str.isdigit() else fallback_roll
                     except ValueError:
-                        roll_num = enr.roll_number
+                        roll_num = fallback_roll
 
                     target_sec = None
                     if target_sec_id and target_sec_id.isdigit():
@@ -217,31 +302,48 @@ def student_promotion(request):
 
         # Build table display rows
         for enr in enrollments:
-            marks = StudentMark.objects.filter(student=enr.student, exam_subject__exam__session=from_session)
-            total_obt = sum(m.marks_obtained for m in marks if not m.is_absent)
-            total_full = sum(m.exam_subject.full_marks for m in marks)
-            pct = round((float(total_obt) / float(total_full) * 100), 1) if total_full > 0 else None
-            has_failed = any(not m.is_passed for m in marks) if marks.exists() else False
-
+            ev = eval_map.get(enr.student.id, {})
             target_enr = existing_targets.get(enr.student.id)
+
+            status = ev.get('status')
+            gpa = ev.get('cumulative_gpa', ev.get('gpa'))
+            pct = ev.get('cumulative_percentage', ev.get('percentage'))
+            final_grade = ev.get('final_grade', ev.get('overall_grade'))
+            failed_count = ev.get('failed_count', 0)
+            has_failed = failed_count > 0 or status == 'RETAINED'
+
             default_action = 'PROMOTE'
             if target_enr:
                 if target_enr.class_level == from_class:
                     default_action = 'RETAIN'
                 else:
                     default_action = 'PROMOTE'
+            elif status == 'RETAINED':
+                default_action = 'RETAIN'
+            elif status in ['PROMOTED', 'CONDITIONAL']:
+                default_action = 'PROMOTE'
             elif has_failed:
                 default_action = 'RETAIN'
+
+            class_rank = merit_rank_map.get(enr.student.id, enr.roll_number)
+            sec_rank = section_rank_map.get(enr.student.id, class_rank)
+            default_roll = target_enr.roll_number if target_enr else class_rank
 
             student_rows.append({
                 'enrollment': enr,
                 'student': enr.student,
                 'existing_target': target_enr,
-                'marks_count': marks.count(),
                 'overall_pct': pct,
+                'gpa': gpa,
+                'final_grade': final_grade,
+                'failed_count': failed_count,
+                'status': status,
                 'has_failed': has_failed,
                 'default_action': default_action,
-                'default_roll': target_enr.roll_number if target_enr else enr.roll_number,
+                'merit_rank': class_rank,
+                'class_merit_rank': class_rank,
+                'section_merit_rank': sec_rank,
+                'default_roll': default_roll,
                 'selected_section_id': target_enr.section_id if target_enr else (default_target_section.id if default_target_section else None),
             })
 
