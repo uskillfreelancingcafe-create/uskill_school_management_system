@@ -401,7 +401,7 @@ class ExaminationViewsTests(TestCase):
         res_tab = self.client.get(reverse('tabulation_sheet'), params)
         self.assertEqual(res_tab.status_code, 200)
         self.assertContains(res_tab, "Galileo Galilei")
-        self.assertContains(res_tab, "85.00")
+        self.assertContains(res_tab, "85")
 
         # Verify View Results button is wrapped in mb-3 for alignment with crispy fields
         html_tab = res_tab.content.decode('utf-8')
@@ -873,9 +873,9 @@ class ExaminationViewsTests(TestCase):
         )
         sub_b2 = Subject.objects.create(
             name="BANGLA 2ND PAPER", code="BAN102J_T",
-            has_cq=True, cq_full_marks=35.00, cq_pass_marks=11.55,
-            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=4.95,
-            full_marks=50.00, pass_marks=16.50
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=12.00,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=5.00,
+            full_marks=50.00, pass_marks=17.00
         )
 
         es_b1 = ExamSubject.objects.create(
@@ -886,13 +886,13 @@ class ExaminationViewsTests(TestCase):
         )
         es_b2 = ExamSubject.objects.create(
             exam=self.exam, class_level=grade7, subject=sub_b2,
-            has_cq=True, cq_full_marks=35.00, cq_pass_marks=11.55,
-            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=4.95,
-            full_marks=50.00, pass_marks=16.50
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=12.00,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=5.00,
+            full_marks=50.00, pass_marks=17.00
         )
 
         # Student 1: Bangla 1st = 30 (fails individual 33), Bangla 2nd = 25
-        # Total = 55 >= 49.50 -> Both must PASS combined
+        # Total = 55 >= 50.00 -> Both must PASS combined
         mark1_b1 = StudentMark.objects.create(
             exam_subject=es_b1, student=self.student,
             cq_marks=20.00, mcq_marks=10.00
@@ -913,7 +913,7 @@ class ExaminationViewsTests(TestCase):
         self.assertEqual(mark1_b1.failure_reasons, [])
 
         # Student 2: Bangla 1st = 30, Bangla 2nd = 10
-        # Total = 40 < 49.50 -> Both must FAIL combined
+        # Total = 40 < 50.00 -> Both must FAIL combined
         student2 = Student.objects.create(
             admission_number="ADM-EXAM-03", first_name="Albert", last_name="Einstein",
             gender="M", date_of_birth=date(2011, 3, 14),
@@ -947,9 +947,9 @@ class ExaminationViewsTests(TestCase):
         )
         sub_e2 = Subject.objects.create(
             name="ENGLISH 2ND PAPER", code="ENG102J_T",
-            has_cq=True, cq_full_marks=50.00, cq_pass_marks=16.50,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
             has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
-            full_marks=50.00, pass_marks=16.50
+            full_marks=50.00, pass_marks=17.00
         )
 
         es_e1 = ExamSubject.objects.create(
@@ -960,9 +960,9 @@ class ExaminationViewsTests(TestCase):
         )
         es_e2 = ExamSubject.objects.create(
             exam=self.exam, class_level=grade8, subject=sub_e2,
-            has_cq=True, cq_full_marks=50.00, cq_pass_marks=16.50,
+            has_cq=True, cq_full_marks=50.00, cq_pass_marks=17.00,
             has_mcq=False, mcq_full_marks=0.00, mcq_pass_marks=0.00,
-            full_marks=50.00, pass_marks=16.50
+            full_marks=50.00, pass_marks=17.00
         )
 
         # 50 in 1st Paper + 35 in 2nd Paper = 85 / 150 = 56.67%
@@ -994,11 +994,11 @@ class ExaminationViewsTests(TestCase):
         )
 
         sub_b1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="BAN101_G", full_marks=100.00, pass_marks=33.00)
-        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_G", full_marks=50.00, pass_marks=16.50)
+        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_G", full_marks=50.00, pass_marks=17.00)
         sub_m = Subject.objects.create(name="MATHEMATICS", code="MATH_G", full_marks=100.00, pass_marks=33.00)
 
         es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_b1, full_marks=100.00, pass_marks=33.00)
-        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_b2, full_marks=50.00, pass_marks=16.50)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_b2, full_marks=50.00, pass_marks=17.00)
         es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade6, subject=sub_m, full_marks=100.00, pass_marks=33.00)
 
         # Bangla 1st: 70, Bangla 2nd: 35 -> Combined 105 / 150 = 70.0% -> GradeScale 'A' / GP 4.00
@@ -1026,7 +1026,7 @@ class ExaminationViewsTests(TestCase):
           e.g. 60 (Bangla 1st) + 30 (Bangla 2nd) = 90 / 150 -> 60.00%.
         - English 1st (100) + English 2nd (50) is evaluated as a combined 150-mark paper:
           e.g. 80 (English 1st) + 40 (English 2nd) = 120 / 150 -> 80.00% (A+).
-        - Pass threshold is 49.50 (33% of 150).
+        - Pass threshold is 50.00 (33% of 150, rounded up).
         - In GPA calculation, combined papers count as 1 curriculum subject each.
         """
         grade7 = ClassLevel.objects.create(name="Class 7", numeric_order=7)
@@ -1042,15 +1042,15 @@ class ExaminationViewsTests(TestCase):
 
         # Fetch or create NCTB junior subjects
         sub_ban1, _ = Subject.objects.get_or_create(code="BAN101", defaults={"name": "BANGLA 1ST PAPER", "full_marks": 100.00, "pass_marks": 33.00})
-        sub_ban2, _ = Subject.objects.get_or_create(code="BAN102J", defaults={"name": "BANGLA 2ND PAPER", "full_marks": 50.00, "pass_marks": 16.50})
+        sub_ban2, _ = Subject.objects.get_or_create(code="BAN102J", defaults={"name": "BANGLA 2ND PAPER", "full_marks": 50.00, "pass_marks": 17.00})
         sub_eng1, _ = Subject.objects.get_or_create(code="ENG101", defaults={"name": "ENGLISH 1ST PAPER", "full_marks": 100.00, "pass_marks": 33.00})
-        sub_eng2, _ = Subject.objects.get_or_create(code="ENG102J", defaults={"name": "ENGLISH 2ND PAPER", "full_marks": 50.00, "pass_marks": 16.50})
+        sub_eng2, _ = Subject.objects.get_or_create(code="ENG102J", defaults={"name": "ENGLISH 2ND PAPER", "full_marks": 50.00, "pass_marks": 17.00})
         sub_math, _ = Subject.objects.get_or_create(code="MATH101", defaults={"name": "MATHEMATICS", "full_marks": 100.00, "pass_marks": 33.00})
 
         es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_ban1, full_marks=100.00, pass_marks=33.00)
-        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_ban2, full_marks=50.00, pass_marks=16.50)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_ban2, full_marks=50.00, pass_marks=17.00)
         es_e1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_eng1, full_marks=100.00, pass_marks=33.00)
-        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_eng2, full_marks=50.00, pass_marks=16.50)
+        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_eng2, full_marks=50.00, pass_marks=17.00)
         es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_math, full_marks=100.00, pass_marks=33.00)
 
         # Marks entry:
@@ -1068,7 +1068,7 @@ class ExaminationViewsTests(TestCase):
         self.assertIsNotNone(ctx_b)
         self.assertEqual(ctx_b['combined_score'], Decimal('90.00'))
         self.assertEqual(ctx_b['combined_full'], Decimal('150.00'))
-        self.assertEqual(ctx_b['combined_pass'], Decimal('49.50'))
+        self.assertEqual(ctx_b['combined_pass'], Decimal('50.00'))
         self.assertEqual(ctx_b['percentage'], 60.00) # (90/150)*100
         self.assertTrue(ctx_b['is_passed'])
         self.assertEqual(m_b1.percentage, 60.00)
@@ -1473,15 +1473,15 @@ class ExaminationViewsTests(TestCase):
         )
 
         sub_b1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="BAN101_M", full_marks=100.00, pass_marks=33.00)
-        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_M", full_marks=50.00, pass_marks=16.50)
+        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="BAN102J_M", full_marks=50.00, pass_marks=17.00)
         sub_e1 = Subject.objects.create(name="ENGLISH 1ST PAPER", code="ENG101_M", full_marks=100.00, pass_marks=33.00)
-        sub_e2 = Subject.objects.create(name="ENGLISH 2ND PAPER", code="ENG102J_M", full_marks=50.00, pass_marks=16.50)
+        sub_e2 = Subject.objects.create(name="ENGLISH 2ND PAPER", code="ENG102J_M", full_marks=50.00, pass_marks=17.00)
         sub_math = Subject.objects.create(name="MATHEMATICS", code="MTH_M", full_marks=100.00, pass_marks=33.00)
 
         es_b1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_b1, full_marks=100.00, pass_marks=33.00)
-        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_b2, full_marks=50.00, pass_marks=16.50)
+        es_b2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_b2, full_marks=50.00, pass_marks=17.00)
         es_e1 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_e1, full_marks=100.00, pass_marks=33.00)
-        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_e2, full_marks=50.00, pass_marks=16.50)
+        es_e2 = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_e2, full_marks=50.00, pass_marks=17.00)
         es_m = ExamSubject.objects.create(exam=self.exam, class_level=grade7, subject=sub_math, full_marks=100.00, pass_marks=33.00)
 
         # Marks
@@ -2034,7 +2034,7 @@ class SSCGradingSystemTests(TestCase):
             name="ICT", code="ICT101",
             has_cq=True, cq_full_marks=Decimal('25.00'), cq_pass_marks=Decimal('8.00'),
             has_mcq=True, mcq_full_marks=Decimal('25.00'), mcq_pass_marks=Decimal('8.00'),
-            full_marks=Decimal('50.00'), pass_marks=Decimal('16.50'), is_optional=False
+            full_marks=Decimal('50.00'), pass_marks=Decimal('17.00'), is_optional=False
         )
         # 7. Islam (100) CQ 70 + MCQ 30
         self.sub_isl = Subject.objects.create(
@@ -3081,7 +3081,7 @@ class TabulationColumnConsolidationTests(TestCase):
             s = Subject.objects.create(
                 name=name, code=code, group=grp,
                 full_marks=50.00 if code == 'ICT101' else 100.00,
-                pass_marks=16.50 if code == 'ICT101' else 33.00,
+                pass_marks=17.00 if code == 'ICT101' else 33.00,
                 has_cq=not (code == 'ICT101'),
                 cq_full_marks=50.00 if has_pr else 70.00,
                 cq_pass_marks=17.00 if has_pr else 23.00,

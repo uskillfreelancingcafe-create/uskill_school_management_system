@@ -912,7 +912,7 @@ def resolve_overall_grade_and_remark(gpa, is_passed=True):
 def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     """
     Computes combined marks, pass/fail, percentage, grade, and GP for combined companion papers.
-    For junior classes (Grades 6 to 8): base is 150 marks (100+50), pass mark is 49.50 (33% of 150).
+    For junior classes (Grades 6 to 8): base is 150 marks (100+50), pass mark is 50.00 (33% of 150, rounded up from 49.50).
     For senior classes (Grades 9 to 10): base is 200 marks (100+100), pass mark is 66.00 (33% of 200).
     In senior classes:
       - Separate CQ and MCQ component pass checks are enforced on both Bangla papers.
@@ -938,7 +938,7 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     p1_full = Decimal(str(p1_full_raw))
     p2_full = Decimal(str(p2_full_raw))
     combined_full = p1_full + p2_full
-    combined_pass = Decimal('49.50') if is_junior else Decimal('66.00')
+    combined_pass = Decimal('50.00') if is_junior else Decimal('66.00')
 
     reasons = []
     is_incomplete = False
@@ -955,7 +955,7 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
         is_passed = False
         reasons = []
     elif is_junior:
-        # Junior classes (Grades 6 to 8): pass if combined_score >= 49.50 and not absent in both papers
+        # Junior classes (Grades 6 to 8): pass if combined_score >= 50.00 and not absent in both papers
         is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
         if not is_passed:
             if p1_absent and p2_absent:
@@ -1233,7 +1233,7 @@ def calculate_student_exam_result(student, marks, class_level=None):
     """
     Evaluates complete exam performance for a student according to NCTB Board rules:
     - Junior classes (Grades 6 to 8):
-        - Bangla (100+50=150) & English (100+50=150) combined. Pass >= 49.50.
+        - Bangla (100+50=150) & English (100+50=150) combined. Pass >= 50.00.
         - All subjects compulsory.
         - GPA = round(sum(grade_points) / len(grade_points), 2).
         - If any subject fails or absent -> GPA 0.00, Grade F, Fail.

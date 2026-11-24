@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -1012,15 +1013,16 @@ def tabulation_sheet(request):
                         if not passed:
                             is_student_passed = False
 
-                        cq_val = float(mark_obj.cq_marks) if mark_obj.cq_marks is not None and matching_es.has_cq else ('-' if not matching_es.has_cq else 0.0)
-                        mcq_val = float(mark_obj.mcq_marks) if mark_obj.mcq_marks is not None and matching_es.has_mcq else ('-' if not matching_es.has_mcq else 0.0)
-                        prac_val = float(mark_obj.practical_marks) if mark_obj.practical_marks is not None and matching_es.has_practical else ('-' if not matching_es.has_practical else 0.0)
+                        cq_val = math.ceil(float(mark_obj.cq_marks)) if mark_obj.cq_marks is not None and matching_es.has_cq else ('-' if not matching_es.has_cq else 0)
+                        mcq_val = math.ceil(float(mark_obj.mcq_marks)) if mark_obj.mcq_marks is not None and matching_es.has_mcq else ('-' if not matching_es.has_mcq else 0)
+                        prac_val = math.ceil(float(mark_obj.practical_marks)) if mark_obj.practical_marks is not None and matching_es.has_practical else ('-' if not matching_es.has_practical else 0)
+                        score_val = math.ceil(float(mark_obj.marks_obtained)) if mark_obj.marks_obtained is not None else 0
 
                         sub_marks.append({
                             'cq': cq_val,
                             'mcq': mcq_val,
                             'practical': prac_val,
-                            'score': mark_obj.marks_obtained,
+                            'score': score_val,
                             'grade': grade,
                             'gp': gp,
                             'passed': passed,
@@ -1086,7 +1088,7 @@ def tabulation_sheet(request):
                 'enrollment': enr,
                 'student': student,
                 'sub_marks': sub_marks,
-                'total_obtained': student_total,
+                'total_obtained': math.ceil(float(student_total)),
                 'percentage': pct,
                 'gpa': gpa,
                 'overall_grade': overall_grade,
@@ -1116,7 +1118,7 @@ def tabulation_sheet(request):
             'pass_rate': pass_rate,
             'avg_gpa': avg_gpa,
             'total_full_marks': total_class_full,
-            'highest_score': highest_score,
+            'highest_score': math.ceil(float(highest_score)),
             'grade_distribution': [{'grade': k, 'count': grade_counts.get(k, 0)} for k in ['A+', 'A', 'A-', 'B', 'C', 'D', 'F']],
         }
 
@@ -1582,7 +1584,7 @@ def result_sheet(request):
             'pass_rate': pass_rate,
             'avg_gpa': avg_gpa,
             'total_full_marks': total_class_full,
-            'highest_score': highest_score,
+            'highest_score': math.ceil(float(highest_score)),
             'grade_distribution': [{'grade': k, 'count': grade_counts.get(k, 0)} for k in ['A+', 'A', 'A-', 'B', 'C', 'D', 'F']],
         }
 

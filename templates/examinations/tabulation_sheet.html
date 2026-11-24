@@ -324,7 +324,7 @@
     <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
             <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Highest Score</small>
-            <h3 class="fw-bold text-success m-0 mt-1">{{ stats.highest_score|floatformat:1 }}</h3>
+            <h3 class="fw-bold text-success m-0 mt-1">{{ stats.highest_score|floatformat:0 }}</h3>
         </div>
     </div>
 </div>
@@ -365,7 +365,7 @@
                 <span class="mx-2 text-danger">Failed: <strong>{{ stats.failed_count }}</strong></span> &bull;
                 <span class="mx-2 text-primary">Pass Rate: <strong>{{ stats.pass_rate }}%</strong></span> &bull;
                 <span class="mx-2 text-info">Avg GPA: <strong>{{ stats.avg_gpa }}</strong></span> &bull;
-                <span class="ms-2 text-success">Highest: <strong>{{ stats.highest_score|floatformat:1 }}</strong></span>
+                <span class="ms-2 text-success">Highest: <strong>{{ stats.highest_score|floatformat:0 }}</strong></span>
             </div>
             {% endif %}
         </div>
@@ -427,15 +427,12 @@
                                 <span class="badge bg-secondary">Absent</span>
                                 {% elif sm.score != '-' %}
                                 <div class="d-flex justify-content-center gap-1 text-muted" style="font-size: 0.7rem;">
-                                    {% if sm.has_cq %}<span>CQ:{{ sm.cq }}</span>{% endif %}
-                                    {% if sm.has_mcq %}<span>M:{{ sm.mcq }}</span>{% endif %}
-                                    {% if sm.has_practical %}<span>P:{{ sm.practical }}</span>{% endif %}
+                                    {% if sm.has_cq %}<span>CQ:{{ sm.cq|floatformat:0 }}</span>{% endif %}
+                                    {% if sm.has_mcq %}<span>M:{{ sm.mcq|floatformat:0 }}</span>{% endif %}
+                                    {% if sm.has_practical %}<span>P:{{ sm.practical|floatformat:0 }}</span>{% endif %}
                                 </div>
                                 <div class="d-flex justify-content-center align-items-center gap-1 mt-1">
-                                    <strong class="{% if sm.passed %}text-dark{% else %}text-danger{% endif %}">{{ sm.score }}</strong>
-                                    {% if sm.grade != '-' and sm.grade != 'Abs' %}
-                                    <span class="badge {% if sm.passed %}bg-light text-primary border{% else %}bg-danger text-white{% endif %}" style="font-size: 0.68rem;">{{ sm.grade }}</span>
-                                    {% endif %}
+                                    <strong class="{% if sm.passed %}text-dark{% else %}text-danger{% endif %}">{{ sm.score|floatformat:0 }}</strong>
                                 </div>
                                 {% else %}
                                 <span class="text-muted">-</span>
@@ -446,15 +443,12 @@
                                 {% if sm.not_applicable %}
                                 <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">N/A</span>
                                 {% else %}
-                                <strong>{{ sm.score }}</strong>
-                                {% if sm.grade != '-' and sm.grade != 'Abs' %}
-                                <small class="badge bg-light text-primary border ms-1">{{ sm.grade }}</small>
-                                {% endif %}
+                                <strong class="{% if not sm.passed and not sm.is_absent and sm.score != '-' %}text-danger{% endif %}">{{ sm.score|floatformat:0 }}</strong>
                                 {% endif %}
                             </div>
                         </td>
                         {% endfor %}
-                        <td class="col-tot fw-bold text-primary">{{ row.total_obtained|floatformat:1 }}</td>
+                        <td class="col-tot fw-bold text-primary">{{ row.total_obtained|floatformat:0 }}</td>
                         <td class="col-pct">{{ row.percentage }}%</td>
                         <td class="col-gpa fw-semibold text-success">{{ row.gpa|floatformat:2 }}</td>
                         <td class="col-grd">
