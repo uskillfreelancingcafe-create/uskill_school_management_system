@@ -411,6 +411,55 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("Galileo Galilei", content)
         self.assertIn("85.0", content)
 
+    def test_tabulation_sheet_print_layout_and_landscape_styling(self):
+        """
+        Verify that tabulation_sheet.html includes print styles for A4 landscape,
+        compact print statistics bar, official signature blocks, column sizing classes,
+        and excludes non-printable elements like summary stat cards and action buttons.
+        """
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.student,
+            marks_obtained=88.00
+        )
+        params = {
+            'exam': self.exam.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+        }
+        res = self.client.get(reverse('tabulation_sheet'), params)
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+
+        # 1. Landscape A4 Page setup
+        self.assertIn("size: A4 landscape;", html)
+        self.assertIn("@media print", html)
+
+        # 2. Print-specific header stats bar and signature rows
+        self.assertIn("print-stats-bar", html)
+        self.assertIn("print-signatures-row", html)
+        self.assertIn("Class Teacher", html)
+        self.assertIn("Head of Examinations / Committee", html)
+        self.assertIn("Principal / Headmaster", html)
+
+        # 3. Non-printable summary cards and control buttons
+        self.assertIn("no-print", html)
+        self.assertIn("btn-outline-dark", html)
+        self.assertIn('onclick="window.print()"', html)
+
+        # 4. Printable table column classes
+        self.assertIn("col-rank", html)
+        self.assertIn("col-roll", html)
+        self.assertIn("col-name", html)
+        self.assertIn("col-adm", html)
+        self.assertIn("col-sub", html)
+        self.assertIn("col-tot", html)
+        self.assertIn("col-pct", html)
+        self.assertIn("col-gpa", html)
+        self.assertIn("col-grd", html)
+        self.assertIn("col-stat", html)
+        self.assertIn("col-action", html)
+
     def test_report_card_pdf_view(self):
         StudentMark.objects.create(
             exam_subject=self.exam_subject,
