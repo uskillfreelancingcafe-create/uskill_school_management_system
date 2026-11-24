@@ -199,9 +199,15 @@
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Marksheet
         </button>
-        <a href="{% url 'student_detail' student.id %}" class="btn btn-light border fw-semibold">
-            <i class="bi bi-arrow-left me-1"></i> Back to Student Profile
+        {% if is_user_student %}
+        <a href="{% url 'student_portal' %}" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Student Portal
         </a>
+        {% else %}
+        <a href="{% url 'tabulation_sheet' %}?exam={{ exam.id }}{% if class_level %}&class_level={{ class_level.id }}{% elif enrollment.class_level %}&class_level={{ enrollment.class_level.id }}{% endif %}{% if enrollment.section %}&section={{ enrollment.section.id }}{% endif %}" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Tabulation Sheet
+        </a>
+        {% endif %}
     </div>
 </div>
 

@@ -386,6 +386,8 @@ class ExaminationViewsTests(TestCase):
         self.assertContains(res, "Mid-Term Exam")
         self.assertContains(res, "95.00")
         self.assertContains(res, "5.00") # GPA
+        self.assertContains(res, "Back to Tabulation Sheet")
+        self.assertNotContains(res, "Back to Student Profile")
 
     def test_tabulation_sheet_and_export_csv(self):
         StudentMark.objects.create(

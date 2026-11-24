@@ -828,6 +828,7 @@ def report_card(request, student_id, exam_id):
         'student': student,
         'exam': exam,
         'enrollment': enrollment,
+        'class_level': cl,
         'marks': marks,
         'is_junior_class': is_junior_class(cl),
         'total_obtained': total_obtained,
