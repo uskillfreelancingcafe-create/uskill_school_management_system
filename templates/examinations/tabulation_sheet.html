@@ -104,7 +104,7 @@
 
         #tabulationTable th, 
         #tabulationTable td {
-            padding: {% if n <= 15 %}2px 1.5px{% elif n <= 25 %}1.5px 1px{% elif n <= 35 %}1px 0.8px{% else %}0.8px 0.5px{% endif %} !important;
+            padding: {% if n <= 15 %}3px 2.5px{% elif n <= 25 %}2.5px 2px{% elif n <= 35 %}2px 1.5px{% else %}1.5px 1px{% endif %} !important;
             vertical-align: middle !important;
             border: 0.5px solid #64748b !important;
             min-width: 0 !important;
@@ -141,6 +141,14 @@
         #tabulationTable .col-stat { width: 4.5% !important; }
         #tabulationTable .col-action { display: none !important; width: 0 !important; }
 
+        /* Marks cells padding all around in print */
+        #tabulationTable th.col-sub,
+        #tabulationTable td.col-sub,
+        #tabulationTable th.col-tot,
+        #tabulationTable td.col-tot {
+            padding: {% if n <= 15 %}4px 3px{% elif n <= 25 %}3.5px 2.5px{% elif n <= 35 %}3px 2px{% else %}2.5px 1.5px{% endif %} !important;
+        }
+
         /* Badge styling inside table cells */
         #tabulationTable .badge {
             font-size: 5pt !important;
@@ -152,25 +160,29 @@
         }
 
         .detailed-cell {
-            line-height: 1 !important;
-        }
-
-        .detailed-cell .badge.bg-light {
-            background-color: #f8fafc !important;
-            color: #1e293b !important;
-            margin-bottom: 0.5px !important;
+            line-height: 1.15 !important;
+            padding: 1px 1px !important;
         }
 
         .detailed-cell .d-flex {
-            gap: 1px !important;
-            font-size: 5pt !important;
-            line-height: 1 !important;
+            gap: 2px !important;
+            font-size: 5.2pt !important;
+            line-height: 1.1 !important;
             margin: 0 !important;
         }
 
+        .detailed-cell .d-flex.mt-1 {
+            margin-top: 1.5px !important;
+        }
+
         .detailed-cell strong {
-            font-size: 6pt !important;
-            line-height: 1 !important;
+            font-size: 6.2pt !important;
+            line-height: 1.1 !important;
+        }
+
+        .summary-cell {
+            padding: 2px 1px !important;
+            line-height: 1.15 !important;
         }
 
         .summary-cell small {
@@ -207,6 +219,15 @@
             border-top: 0.8px solid #475569 !important;
             margin: 0 auto !important;
         }
+    }
+
+    /* Screen display: comfortable padding all around for marks cells */
+    #tabulationTable td.col-sub,
+    #tabulationTable td.col-tot {
+        padding: 8px 6px;
+    }
+    .detailed-cell {
+        padding: 2px 1px;
     }
 </style>
 

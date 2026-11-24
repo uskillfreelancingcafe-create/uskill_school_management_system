@@ -447,7 +447,7 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("btn-outline-dark", html)
         self.assertIn('onclick="window.print()"', html)
 
-        # 4. Printable table column classes and student name padding
+        # 4. Printable table column classes and cell padding all around
         self.assertIn("col-rank", html)
         self.assertIn("col-roll", html)
         self.assertIn("col-name", html)
@@ -455,6 +455,7 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("col-adm", html)
         self.assertIn("col-sub", html)
         self.assertIn("col-tot", html)
+        self.assertIn("Marks cells padding all around in print", html)
         self.assertIn("col-pct", html)
         self.assertIn("col-gpa", html)
         self.assertIn("col-grd", html)
