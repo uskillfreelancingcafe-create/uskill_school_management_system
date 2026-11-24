@@ -5,23 +5,55 @@
 
 {% block content %}
 <style>
+    .col-roll { width: 60px; }
+    .col-name {
+        width: 1% !important;
+        white-space: nowrap !important;
+        text-align: left !important;
+    }
+    .col-adm { width: 125px; }
+    .col-days { width: 85px; }
+    .col-stat { width: 75px; }
+    .col-rate { min-width: 160px; }
+
     @media print {
-        nav, .navbar, .sidebar, .btn, .no-print, footer, form {
+        @page {
+            size: A4 portrait;
+            margin: 8mm 10mm;
+        }
+        nav, .navbar, .sidebar, #sidebarNav, .offcanvas, .btn, .no-print, footer, #sidebar, .sidebar-wrapper, header, .alert, .dropdown, form {
             display: none !important;
         }
-        body {
+        body, html {
             background-color: #fff !important;
             padding: 0 !important;
             margin: 0 !important;
+            font-size: 8.5pt !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
-        .container, .container-fluid {
+        .container, .container-fluid, .content-wrapper, main {
             width: 100% !important;
             max-width: 100% !important;
             padding: 0 !important;
+            margin: 0 !important;
+            border: none !important;
         }
         .card {
-            border: 1px solid #ddd !important;
+            border: none !important;
             box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .table th, .table td {
+            padding: 4px 6px !important;
+            font-size: 8pt !important;
+            line-height: 1.15 !important;
+        }
+        .col-name {
+            width: 1% !important;
+            white-space: nowrap !important;
         }
     }
 </style>
@@ -82,32 +114,32 @@
 
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle mb-0 text-center">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center" id="attendanceReportTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 70px;">Roll</th>
-                        <th class="text-start ps-3">Student Name</th>
-                        <th style="width: 140px;">Admission No</th>
-                        <th style="width: 100px;">Total Days</th>
-                        <th style="width: 90px;" class="text-success">Present</th>
-                        <th style="width: 90px;" class="text-danger">Absent</th>
-                        <th style="width: 90px;" class="text-warning">Late</th>
-                        <th style="width: 90px;" class="text-info">Excused</th>
-                        <th style="width: 180px;">Attendance Rate</th>
+                        <th class="col-roll">Roll</th>
+                        <th class="col-name ps-3">Student Name</th>
+                        <th class="col-adm">Admission No</th>
+                        <th class="col-days">Total Days</th>
+                        <th class="col-stat text-success">Present</th>
+                        <th class="col-stat text-danger">Absent</th>
+                        <th class="col-stat text-warning">Late</th>
+                        <th class="col-stat text-info">Excused</th>
+                        <th class="col-rate">Attendance Rate</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in summary_rows %}
                     <tr>
-                        <td><span class="badge bg-secondary">{{ row.enrollment.roll_number }}</span></td>
-                        <td class="text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
-                        <td><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
-                        <td><strong>{{ row.total_days }}</strong></td>
-                        <td class="text-success fw-bold">{{ row.present_days }}</td>
-                        <td class="text-danger fw-bold">{{ row.absent_days }}</td>
-                        <td class="text-warning fw-bold">{{ row.late_days }}</td>
-                        <td class="text-info fw-bold">{{ row.excused_days }}</td>
-                        <td>
+                        <td class="col-roll"><span class="badge bg-secondary">{{ row.enrollment.roll_number }}</span></td>
+                        <td class="col-name ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
+                        <td class="col-adm"><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
+                        <td class="col-days"><strong>{{ row.total_days }}</strong></td>
+                        <td class="col-stat text-success fw-bold">{{ row.present_days }}</td>
+                        <td class="col-stat text-danger fw-bold">{{ row.absent_days }}</td>
+                        <td class="col-stat text-warning fw-bold">{{ row.late_days }}</td>
+                        <td class="col-stat text-info fw-bold">{{ row.excused_days }}</td>
+                        <td class="col-rate">
                             <div class="d-flex align-items-center justify-content-center gap-2">
                                 <div class="progress flex-grow-1" style="height: 8px;">
                                     <div class="progress-bar {% if row.percentage >= 80 %}bg-success{% elif row.percentage >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
@@ -115,7 +147,7 @@
                                         aria-valuenow="{{ row.percentage }}" aria-valuemin="0" aria-valuemax="100">
                                     </div>
                                 </div>
-                                <span class="badge {% if row.percentage >= 80 %}bg-success-subtle text-success{% elif row.percentage >= 60 %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %} fw-bold">
+                                <span class="badge {% if row.percentage >= 80 %}bg-success-subtle text-success{% elif row.percentage >= 60 %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %} fw-bold font-monospace">
                                     {{ row.percentage }}%
                                 </span>
                             </div>
