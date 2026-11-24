@@ -32,531 +32,882 @@
     </div>
 </div>
 
-<!-- Primary Key Indicator Cards (Row 1: Demographics & Academic Scope) -->
-<div class="row g-3 mb-4">
-    <!-- Total Active Students -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Total Students</span>
-                    <h3 class="fw-bold text-primary m-0 mt-1">{{ total_students }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span class="text-dark fw-semibold"><i class="bi bi-gender-male text-primary"></i> {{ male_students }}</span> <span class="small text-muted">({{ male_pct }}%)</span>
-                        <span class="mx-1">&bull;</span>
-                        <span class="text-dark fw-semibold"><i class="bi bi-gender-female text-danger"></i> {{ female_students }}</span> <span class="small text-muted">({{ female_pct }}%)</span>
-                    </div>
-                </div>
-                <div class="bg-primary-subtle text-primary p-3 rounded-4">
-                    <i class="bi bi-people-fill fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Total Staff Profiles -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Teaching &amp; Admin Staff</span>
-                    <h3 class="fw-bold text-success m-0 mt-1">{{ total_staff }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span class="text-success fw-semibold"><i class="bi bi-diagram-3 me-1"></i>{{ total_classes }} Academic Classes</span>
-                    </div>
-                </div>
-                <div class="bg-success-subtle text-success p-3 rounded-4">
-                    <i class="bi bi-person-badge-fill fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Grade 9 Strength Card -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-top border-3 border-primary">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Grade 9 Students</span>
-                    <h3 class="fw-bold text-primary m-0 mt-1">{{ grade_9_summary.total }}</h3>
-                    <div class="small text-muted mt-2 d-flex gap-1 flex-wrap">
-                        <span class="badge bg-primary-subtle text-primary border" title="Science">Sci: {{ grade_9_summary.science.total }}</span>
-                        <span class="badge bg-warning-subtle text-dark border" title="Humanities">Hum: {{ grade_9_summary.humanities.total }}</span>
-                        <span class="badge bg-success-subtle text-success border" title="Business Studies">Bus: {{ grade_9_summary.business.total }}</span>
-                    </div>
-                </div>
-                <div class="bg-primary-subtle text-primary p-3 rounded-4">
-                    <i class="bi bi-mortarboard fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Grade 10 Strength Card -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-top border-3 border-dark">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Grade 10 Students</span>
-                    <h3 class="fw-bold text-dark m-0 mt-1">{{ grade_10_summary.total }}</h3>
-                    <div class="small text-muted mt-2 d-flex gap-1 flex-wrap">
-                        <span class="badge bg-primary-subtle text-primary border" title="Science">Sci: {{ grade_10_summary.science.total }}</span>
-                        <span class="badge bg-warning-subtle text-dark border" title="Humanities">Hum: {{ grade_10_summary.humanities.total }}</span>
-                        <span class="badge bg-success-subtle text-success border" title="Business Studies">Bus: {{ grade_10_summary.business.total }}</span>
-                    </div>
-                </div>
-                <div class="bg-dark-subtle text-dark p-3 rounded-4">
-                    <i class="bi bi-mortarboard-fill fs-3"></i>
-                </div>
-            </div>
+<!-- Section Switcher Tabs / Filter Pills -->
+<div class="card border-0 shadow-sm rounded-4 p-2 mb-4 bg-white">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <ul class="nav nav-pills gap-2" id="dashboardNavTabs" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active fw-semibold px-3 py-2" data-section="all" onclick="filterDashboardSection('all')">
+                    <i class="bi bi-grid-fill me-1"></i> All Overview
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 text-primary" data-section="students" onclick="filterDashboardSection('students')">
+                    <i class="bi bi-people-fill me-1"></i> Students &amp; Academics
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 text-success" data-section="staff" onclick="filterDashboardSection('staff')">
+                    <i class="bi bi-person-badge-fill me-1"></i> Staff &amp; Faculty
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link fw-semibold px-3 py-2 text-warning-emphasis" data-section="finance" onclick="filterDashboardSection('finance')">
+                    <i class="bi bi-wallet2 me-1"></i> Finance &amp; Accounts
+                </button>
+            </li>
+        </ul>
+        <div class="text-muted small px-3 d-none d-md-block">
+            <i class="bi bi-layers text-primary me-1"></i> Organized into 3 distinct functional divisions
         </div>
     </div>
 </div>
 
-<!-- Primary Financial Key Metrics (Row 2: Fees, Due, Income & Expense) -->
-<div class="row g-3 mb-4">
-    <!-- Fees Collected This Year -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-success">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Fees Collected (This Year)</span>
-                    <h3 class="fw-bold text-success m-0 mt-1">৳{{ fees_collected_this_year|floatformat:2 }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span>This Month: <strong class="text-dark">৳{{ fees_collected_this_month|floatformat:2 }}</strong></span>
-                        <span class="mx-1">&bull;</span>
-                        <span>All Time: <strong>৳{{ fees_collected_all_time|floatformat:2 }}</strong></span>
-                    </div>
-                </div>
-                <div class="bg-success-subtle text-success p-3 rounded-4">
-                    <i class="bi bi-cash-coin fs-3"></i>
-                </div>
+<!-- ======================================================== -->
+<!-- SECTION 1: STUDENTS & ACADEMIC INFO                      -->
+<!-- ======================================================== -->
+<div id="section-students" class="dashboard-section mb-5">
+    <!-- Section Header -->
+    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary text-white p-2 rounded-3 shadow-sm">
+                <i class="bi bi-people-fill fs-5"></i>
+            </span>
+            <div>
+                <h4 class="fw-bold m-0 text-dark">Students &amp; Academic Enrollment</h4>
+                <p class="text-muted small m-0">Student body demographics, class enrollments, and Grade 9 &amp; 10 groups</p>
             </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'student_list' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-people me-1"></i> Student Directory
+            </a>
+            <a href="{% url 'student_admission' %}" class="btn btn-sm btn-primary fw-semibold">
+                <i class="bi bi-plus-lg me-1"></i> Admit Student
+            </a>
         </div>
     </div>
 
-    <!-- Total Due This Year -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-warning">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Total Due (This Year)</span>
-                    <h3 class="fw-bold text-warning m-0 mt-1">৳{{ total_due_this_year|floatformat:2 }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span>Invoiced: <strong class="text-dark">৳{{ total_invoiced_this_year|floatformat:2 }}</strong></span>
-                        <span class="mx-1">&bull;</span>
-                        <span>All-Time Due: <strong>৳{{ total_due_all_time|floatformat:2 }}</strong></span>
-                    </div>
-                </div>
-                <div class="bg-warning-subtle text-warning p-3 rounded-4">
-                    <i class="bi bi-exclamation-diamond-fill fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Total Income (Fees + Misc Income) -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-primary">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Total Income (This Year)</span>
-                    <h3 class="fw-bold text-primary m-0 mt-1">৳{{ total_income_this_year|floatformat:2 }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span>Fees: <strong>৳{{ fees_collected_this_year|floatformat:2 }}</strong></span>
-                        <span class="mx-1">+</span>
-                        <span>Misc: <strong>৳{{ misc_income_this_year|floatformat:2 }}</strong></span>
-                    </div>
-                </div>
-                <div class="bg-primary-subtle text-primary p-3 rounded-4">
-                    <i class="bi bi-graph-up-arrow fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Total Expense This Year -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-danger">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <span class="text-muted small fw-bold text-uppercase">Total Expense (This Year)</span>
-                    <h3 class="fw-bold text-danger m-0 mt-1">৳{{ total_expenses_this_year|floatformat:2 }}</h3>
-                    <div class="small text-muted mt-2">
-                        <span>This Month: <strong class="text-dark">৳{{ total_expenses_this_month|floatformat:2 }}</strong></span>
-                        <span class="mx-1">&bull;</span>
-                        <span>All Time: <strong>৳{{ total_expenses_all_time|floatformat:2 }}</strong></span>
-                    </div>
-                </div>
-                <div class="bg-danger-subtle text-danger p-3 rounded-4">
-                    <i class="bi bi-receipt fs-3"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Financial Summary Matrix & High School Group Distribution Cards -->
-<div class="row g-4 mb-4">
-    <!-- Comprehensive Financial Matrix Table -->
-    <div class="col-lg-7">
-        <div class="card border-0 shadow-sm rounded-4 h-100">
-            <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold text-dark m-0">
-                    <i class="bi bi-wallet2 text-primary me-2"></i>Institutional Financial Matrix
-                </h5>
-                <a href="{% url 'invoice_list' %}" class="btn btn-sm btn-outline-secondary">
-                    View Invoices <i class="bi bi-arrow-right ms-1"></i>
-                </a>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="ps-4">Financial Stream</th>
-                                <th class="text-end">This Month</th>
-                                <th class="text-end">This Year</th>
-                                <th class="text-end pe-4">All Time</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td class="ps-4 fw-semibold text-dark">
-                                    <i class="bi bi-mortarboard text-success me-2"></i>Student Fees Collected
-                                </td>
-                                <td class="text-end fw-semibold text-success">৳{{ fees_collected_this_month|floatformat:2 }}</td>
-                                <td class="text-end fw-bold text-success">৳{{ fees_collected_this_year|floatformat:2 }}</td>
-                                <td class="text-end pe-4 text-muted">৳{{ fees_collected_all_time|floatformat:2 }}</td>
-                            </tr>
-                            <tr>
-                                <td class="ps-4 fw-semibold text-dark">
-                                    <i class="bi bi-box-arrow-in-down-right text-info me-2"></i>Miscellaneous Income
-                                </td>
-                                <td class="text-end text-dark">৳{{ misc_income_this_month|floatformat:2 }}</td>
-                                <td class="text-end fw-semibold text-dark">৳{{ misc_income_this_year|floatformat:2 }}</td>
-                                <td class="text-end pe-4 text-muted">৳{{ misc_income_all_time|floatformat:2 }}</td>
-                            </tr>
-                            <tr class="table-light">
-                                <td class="ps-4 fw-bold text-primary">
-                                    <i class="bi bi-pie-chart-fill text-primary me-2"></i>Total Income (Gross)
-                                </td>
-                                <td class="text-end fw-bold text-primary">৳{{ total_income_this_month|floatformat:2 }}</td>
-                                <td class="text-end fw-bold text-primary">৳{{ total_income_this_year|floatformat:2 }}</td>
-                                <td class="text-end pe-4 fw-bold text-primary">৳{{ total_income_all_time|floatformat:2 }}</td>
-                            </tr>
-                            <tr>
-                                <td class="ps-4 fw-semibold text-dark">
-                                    <i class="bi bi-arrow-down-circle-fill text-danger me-2"></i>School Running Expenses
-                                </td>
-                                <td class="text-end fw-semibold text-danger">৳{{ total_expenses_this_month|floatformat:2 }}</td>
-                                <td class="text-end fw-bold text-danger">৳{{ total_expenses_this_year|floatformat:2 }}</td>
-                                <td class="text-end pe-4 text-muted">৳{{ total_expenses_all_time|floatformat:2 }}</td>
-                            </tr>
-                            <tr class="border-top border-2">
-                                <td class="ps-4 fw-bold text-dark">
-                                    <i class="bi bi-bank me-2 text-dark"></i>Net Financial Position
-                                </td>
-                                <td class="text-end fw-bold {% if net_balance_this_month >= 0 %}text-success{% else %}text-danger{% endif %}">
-                                    ৳{{ net_balance_this_month|floatformat:2 }}
-                                </td>
-                                <td class="text-end fw-bold {% if net_balance_this_year >= 0 %}text-success{% else %}text-danger{% endif %}">
-                                    ৳{{ net_balance_this_year|floatformat:2 }}
-                                </td>
-                                <td class="text-end pe-4 fw-bold {% if net_balance_all_time >= 0 %}text-success{% else %}text-danger{% endif %}">
-                                    ৳{{ net_balance_all_time|floatformat:2 }}
-                                </td>
-                            </tr>
-                            <tr class="bg-warning-subtle bg-opacity-25">
-                                <td class="ps-4 fw-semibold text-warning-emphasis">
-                                    <i class="bi bi-clock-history me-2"></i>Outstanding Fees Due
-                                </td>
-                                <td class="text-end text-muted">-</td>
-                                <td class="text-end fw-bold text-warning-emphasis">৳{{ total_due_this_year|floatformat:2 }}</td>
-                                <td class="text-end pe-4 fw-bold text-warning-emphasis">৳{{ total_due_all_time|floatformat:2 }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- High School Grades 9 & 10 Groups Breakdown Widget (Separated) -->
-    <div class="col-lg-5">
-        <div class="card border-0 shadow-sm rounded-4 h-100">
-            <div class="card-header bg-white border-0 pt-3 px-4">
-                <h5 class="fw-bold text-dark m-0">
-                    <i class="bi bi-mortarboard text-primary me-2"></i>Academic Groups Breakdown
-                </h5>
-                <p class="text-muted small m-0">Separated group distribution for Grade 9 and Grade 10</p>
-            </div>
-            <div class="card-body px-4 pt-1 pb-3">
-                <!-- GRADE 9 SECTION -->
-                <div class="mb-3 p-3 bg-light rounded-4 border">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-primary fs-6 px-3 py-1">Grade 9</span>
-                            <span class="fw-bold text-dark">{{ grade_9_summary.total }} Enrolled</span>
-                        </div>
-                        <div class="small text-muted">
-                            <span title="Boys"><i class="bi bi-gender-male text-primary"></i> <strong>{{ grade_9_summary.male }}</strong> Boys</span>
+    <!-- Student KPI Cards -->
+    <div class="row g-3 mb-4">
+        <!-- Total Active Students -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-primary">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Total Students</span>
+                        <h3 class="fw-bold text-primary m-0 mt-1">{{ total_students }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span class="text-dark fw-semibold"><i class="bi bi-gender-male text-primary"></i> {{ male_students }}</span> <span class="small text-muted">({{ male_pct }}%)</span>
                             <span class="mx-1">&bull;</span>
-                            <span title="Girls"><i class="bi bi-gender-female text-danger"></i> <strong>{{ grade_9_summary.female }}</strong> Girls</span>
+                            <span class="text-dark fw-semibold"><i class="bi bi-gender-female text-danger"></i> {{ female_students }}</span> <span class="small text-muted">({{ female_pct }}%)</span>
                         </div>
                     </div>
-                    <div class="row g-2">
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-primary text-center">
-                                <div class="text-primary fw-bold small text-uppercase"><i class="bi bi-atom me-1"></i>Science</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.science.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.science.male }}M / {{ grade_9_summary.science.female }}F</div>
-                            </div>
-                        </div>
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-warning text-center">
-                                <div class="text-warning-emphasis fw-bold small text-uppercase"><i class="bi bi-journal-text me-1"></i>Humanities</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.humanities.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.humanities.male }}M / {{ grade_9_summary.humanities.female }}F</div>
-                            </div>
-                        </div>
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-success text-center">
-                                <div class="text-success fw-bold small text-uppercase"><i class="bi bi-briefcase me-1"></i>Business</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.business.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.business.male }}M / {{ grade_9_summary.business.female }}F</div>
-                            </div>
-                        </div>
+                    <div class="bg-primary-subtle text-primary p-3 rounded-4">
+                        <i class="bi bi-people-fill fs-3"></i>
                     </div>
-                    {% if grade_9_summary.unassigned.total > 0 %}
-                    <div class="text-muted small mt-2 d-flex justify-content-between align-items-center">
-                        <span><i class="bi bi-question-circle me-1"></i>General / Unassigned:</span>
-                        <span class="badge bg-secondary">{{ grade_9_summary.unassigned.total }} Students</span>
-                    </div>
-                    {% endif %}
                 </div>
+            </div>
+        </div>
 
-                <!-- GRADE 10 SECTION -->
-                <div class="p-3 bg-light rounded-4 border">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-dark fs-6 px-3 py-1">Grade 10</span>
-                            <span class="fw-bold text-dark">{{ grade_10_summary.total }} Enrolled</span>
-                        </div>
-                        <div class="small text-muted">
-                            <span title="Boys"><i class="bi bi-gender-male text-primary"></i> <strong>{{ grade_10_summary.male }}</strong> Boys</span>
-                            <span class="mx-1">&bull;</span>
-                            <span title="Girls"><i class="bi bi-gender-female text-danger"></i> <strong>{{ grade_10_summary.female }}</strong> Girls</span>
-                        </div>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-primary text-center">
-                                <div class="text-primary fw-bold small text-uppercase"><i class="bi bi-atom me-1"></i>Science</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.science.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.science.male }}M / {{ grade_10_summary.science.female }}F</div>
-                            </div>
-                        </div>
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-warning text-center">
-                                <div class="text-warning-emphasis fw-bold small text-uppercase"><i class="bi bi-journal-text me-1"></i>Humanities</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.humanities.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.humanities.male }}M / {{ grade_10_summary.humanities.female }}F</div>
-                            </div>
-                        </div>
-                        <div class="col-4">
-                            <div class="p-2 rounded-3 bg-white border border-success text-center">
-                                <div class="text-success fw-bold small text-uppercase"><i class="bi bi-briefcase me-1"></i>Business</div>
-                                <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.business.total }}</div>
-                                <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.business.male }}M / {{ grade_10_summary.business.female }}F</div>
-                            </div>
+        <!-- Grade 9 Strength Card -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-info">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Grade 9 Students</span>
+                        <h3 class="fw-bold text-info m-0 mt-1">{{ grade_9_summary.total }}</h3>
+                        <div class="small text-muted mt-2 d-flex gap-1 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary border" title="Science">Sci: {{ grade_9_summary.science.total }}</span>
+                            <span class="badge bg-warning-subtle text-dark border" title="Humanities">Hum: {{ grade_9_summary.humanities.total }}</span>
+                            <span class="badge bg-success-subtle text-success border" title="Business Studies">Bus: {{ grade_9_summary.business.total }}</span>
                         </div>
                     </div>
-                    {% if grade_10_summary.unassigned.total > 0 %}
-                    <div class="text-muted small mt-2 d-flex justify-content-between align-items-center">
-                        <span><i class="bi bi-question-circle me-1"></i>General / Unassigned:</span>
-                        <span class="badge bg-secondary">{{ grade_10_summary.unassigned.total }} Students</span>
+                    <div class="bg-info-subtle text-info p-3 rounded-4">
+                        <i class="bi bi-mortarboard fs-3"></i>
                     </div>
-                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Grade 10 Strength Card -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-dark">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Grade 10 Students</span>
+                        <h3 class="fw-bold text-dark m-0 mt-1">{{ grade_10_summary.total }}</h3>
+                        <div class="small text-muted mt-2 d-flex gap-1 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary border" title="Science">Sci: {{ grade_10_summary.science.total }}</span>
+                            <span class="badge bg-warning-subtle text-dark border" title="Humanities">Hum: {{ grade_10_summary.humanities.total }}</span>
+                            <span class="badge bg-success-subtle text-success border" title="Business Studies">Bus: {{ grade_10_summary.business.total }}</span>
+                        </div>
+                    </div>
+                    <div class="bg-dark-subtle text-dark p-3 rounded-4">
+                        <i class="bi bi-mortarboard-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Academic Classes & Scope -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-secondary">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Academic Classes</span>
+                        <h3 class="fw-bold text-secondary m-0 mt-1">{{ total_classes }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>Grades 1 through 10</span>
+                        </div>
+                    </div>
+                    <div class="bg-secondary-subtle text-secondary p-3 rounded-4">
+                        <i class="bi bi-diagram-3-fill fs-3"></i>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
 
-<!-- Classwise Student Strength & Subdivided Groups Table -->
-<div class="card border-0 shadow-sm rounded-4 mb-4">
-    <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-            <h5 class="fw-bold text-dark m-0"><i class="bi bi-diagram-3-fill text-primary me-2"></i>Classwise Student Distribution &amp; Academic Groups</h5>
-            <p class="text-muted small m-0">Student enrollment broken down by class level, gender, sections, and Grade 9 &amp; 10 groups</p>
-        </div>
-        <a href="{% url 'student_list' %}" class="btn btn-sm btn-outline-primary fw-semibold">
-            <i class="bi bi-people me-1"></i> View Full Directory
-        </a>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-4">Class / Grade</th>
-                        <th class="text-center" style="width: 140px;">Total Enrolled</th>
-                        <th style="min-width: 180px;">Gender Breakdown</th>
-                        <th style="min-width: 180px;">Sections</th>
-                        <th class="pe-4" style="min-width: 300px;">Academic Group Breakdown (Grades 9 &amp; 10)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in classwise_students %}
-                    <tr>
-                        <!-- Class Name -->
-                        <td class="ps-4">
+    <!-- Academic Groups Widget & Recently Admitted Students Row -->
+    <div class="row g-4 mb-4">
+        <!-- High School Grades 9 & 10 Groups Breakdown Widget -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4">
+                    <h5 class="fw-bold text-dark m-0">
+                        <i class="bi bi-mortarboard text-primary me-2"></i>Academic Groups Breakdown
+                    </h5>
+                    <p class="text-muted small m-0">Separated group distribution for Grade 9 and Grade 10</p>
+                </div>
+                <div class="card-body px-4 pt-1 pb-3">
+                    <!-- GRADE 9 SECTION -->
+                    <div class="mb-3 p-3 bg-light rounded-4 border">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
                             <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-light text-dark border px-2 py-1">Order #{{ item.numeric_order }}</span>
-                                <a href="{% url 'student_list' %}?class_level={{ item.class_level.id }}" class="fw-bold text-dark text-decoration-none hover-primary">
-                                    {{ item.class_name }}
-                                </a>
+                                <span class="badge bg-primary fs-6 px-3 py-1">Grade 9</span>
+                                <span class="fw-bold text-dark">{{ grade_9_summary.total }} Enrolled</span>
                             </div>
-                        </td>
-
-                        <!-- Total Students Count -->
-                        <td class="text-center">
-                            <span class="badge {% if item.total_students > 0 %}bg-primary-subtle text-primary border border-primary-subtle fs-6 px-3 py-1{% else %}bg-light text-muted border px-2 py-1{% endif %}">
-                                {{ item.total_students }}
-                            </span>
-                        </td>
-
-                        <!-- Gender Distribution -->
-                        <td>
-                            <div class="d-flex align-items-center gap-3 small">
-                                <span class="text-dark fw-semibold" title="Male students">
-                                    <i class="bi bi-gender-male text-primary"></i> {{ item.male_count }} Boys
-                                </span>
-                                <span class="text-dark fw-semibold" title="Female students">
-                                    <i class="bi bi-gender-female text-danger"></i> {{ item.female_count }} Girls
-                                </span>
+                            <div class="small text-muted">
+                                <span title="Boys"><i class="bi bi-gender-male text-primary"></i> <strong>{{ grade_9_summary.male }}</strong> Boys</span>
+                                <span class="mx-1">&bull;</span>
+                                <span title="Girls"><i class="bi bi-gender-female text-danger"></i> <strong>{{ grade_9_summary.female }}</strong> Girls</span>
                             </div>
-                            {% if item.total_students > 0 %}
-                            <div class="progress mt-1" style="height: 5px;">
-                                <div class="progress-bar bg-primary" role="progressbar" style="width: {% widthratio item.male_count item.total_students 100 %}%;" title="Boys"></div>
-                                <div class="progress-bar bg-danger" role="progressbar" style="width: {% widthratio item.female_count item.total_students 100 %}%;" title="Girls"></div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-primary text-center">
+                                    <div class="text-primary fw-bold small text-uppercase"><i class="bi bi-atom me-1"></i>Science</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.science.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.science.male }}M / {{ grade_9_summary.science.female }}F</div>
+                                </div>
                             </div>
-                            {% endif %}
-                        </td>
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-warning text-center">
+                                    <div class="text-warning-emphasis fw-bold small text-uppercase"><i class="bi bi-journal-text me-1"></i>Humanities</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.humanities.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.humanities.male }}M / {{ grade_9_summary.humanities.female }}F</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-success text-center">
+                                    <div class="text-success fw-bold small text-uppercase"><i class="bi bi-briefcase me-1"></i>Business</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_9_summary.business.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_9_summary.business.male }}M / {{ grade_9_summary.business.female }}F</div>
+                                </div>
+                            </div>
+                        </div>
+                        {% if grade_9_summary.unassigned.total > 0 %}
+                        <div class="text-muted small mt-2 d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-question-circle me-1"></i>General / Unassigned:</span>
+                            <span class="badge bg-secondary">{{ grade_9_summary.unassigned.total }} Students</span>
+                        </div>
+                        {% endif %}
+                    </div>
 
-                        <!-- Sections -->
-                        <td>
-                            <div class="d-flex gap-1 flex-wrap">
-                                {% for sec in item.sections %}
-                                <span class="badge bg-light text-dark border small" title="{{ sec.male }} Boys, {{ sec.female }} Girls">
-                                    Sec {{ sec.name }}: <strong>{{ sec.count }}</strong>
-                                </span>
+                    <!-- GRADE 10 SECTION -->
+                    <div class="p-3 bg-light rounded-4 border">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-dark fs-6 px-3 py-1">Grade 10</span>
+                                <span class="fw-bold text-dark">{{ grade_10_summary.total }} Enrolled</span>
+                            </div>
+                            <div class="small text-muted">
+                                <span title="Boys"><i class="bi bi-gender-male text-primary"></i> <strong>{{ grade_10_summary.male }}</strong> Boys</span>
+                                <span class="mx-1">&bull;</span>
+                                <span title="Girls"><i class="bi bi-gender-female text-danger"></i> <strong>{{ grade_10_summary.female }}</strong> Girls</span>
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-primary text-center">
+                                    <div class="text-primary fw-bold small text-uppercase"><i class="bi bi-atom me-1"></i>Science</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.science.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.science.male }}M / {{ grade_10_summary.science.female }}F</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-warning text-center">
+                                    <div class="text-warning-emphasis fw-bold small text-uppercase"><i class="bi bi-journal-text me-1"></i>Humanities</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.humanities.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.humanities.male }}M / {{ grade_10_summary.humanities.female }}F</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded-3 bg-white border border-success text-center">
+                                    <div class="text-success fw-bold small text-uppercase"><i class="bi bi-briefcase me-1"></i>Business</div>
+                                    <div class="fs-5 fw-bold text-dark my-1">{{ grade_10_summary.business.total }}</div>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">{{ grade_10_summary.business.male }}M / {{ grade_10_summary.business.female }}F</div>
+                                </div>
+                            </div>
+                        </div>
+                        {% if grade_10_summary.unassigned.total > 0 %}
+                        <div class="text-muted small mt-2 d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-question-circle me-1"></i>General / Unassigned:</span>
+                            <span class="badge bg-secondary">{{ grade_10_summary.unassigned.total }} Students</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recently Admitted Students Widget -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold text-dark m-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Recently Admitted Students</h5>
+                        <p class="text-muted small m-0">Latest student enrollments</p>
+                    </div>
+                    <a href="{% url 'student_admission' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                        <i class="bi bi-plus-lg me-1"></i> Admit
+                    </a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Admission #</th>
+                                    <th>Student</th>
+                                    <th>Gender</th>
+                                    <th>Parent Contact</th>
+                                    <th class="pe-4">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for student in recent_students %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <span class="badge bg-light text-dark border font-monospace">{{ student.admission_number }}</span>
+                                    </td>
+                                    <td>
+                                        <a href="{% url 'student_detail' student.id %}" class="fw-bold text-dark text-decoration-none hover-primary">
+                                            {{ student.full_name }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        {% if student.gender == 'M' %}
+                                        <span class="badge bg-primary-subtle text-primary border">Boy</span>
+                                        {% elif student.gender == 'F' %}
+                                        <span class="badge bg-danger-subtle text-danger border">Girl</span>
+                                        {% else %}
+                                        <span class="badge bg-light text-muted border">Other</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold text-dark">{{ student.parent_name }}</div>
+                                        <div class="small text-muted">{{ student.parent_phone }}</div>
+                                    </td>
+                                    <td class="pe-4">
+                                        {% if student.is_active %}
+                                        <span class="badge bg-success-subtle text-success border">Active</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
                                 {% empty %}
-                                <span class="text-muted small fst-italic">No sections</span>
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">No recent student admissions.</td>
+                                </tr>
                                 {% endfor %}
-                            </div>
-                        </td>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                        <!-- Academic Groups (Grades 9 & 10) -->
-                        <td class="pe-4">
-                            {% if item.has_groups %}
-                            <div class="d-flex gap-2 flex-wrap align-items-center">
-                                {% for grp in item.groups %}
-                                    {% if grp.total > 0 %}
-                                    <span class="badge {{ grp.badge_class }} px-2 py-1" title="{{ grp.male }} Boys, {{ grp.female }} Girls">
-                                        {{ grp.name }}: <strong>{{ grp.total }}</strong>
-                                        <span class="small opacity-75">({{ grp.male }}M / {{ grp.female }}F)</span>
+    <!-- Classwise Student Distribution Table -->
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-diagram-3-fill text-primary me-2"></i>Classwise Student Distribution &amp; Academic Groups</h5>
+                <p class="text-muted small m-0">Student enrollment broken down by class level, gender, sections, and Grade 9 &amp; 10 groups</p>
+            </div>
+            <a href="{% url 'student_list' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-people me-1"></i> View Full Directory
+            </a>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Class / Grade</th>
+                            <th class="text-center" style="width: 140px;">Total Enrolled</th>
+                            <th style="min-width: 180px;">Gender Breakdown</th>
+                            <th style="min-width: 180px;">Sections</th>
+                            <th class="pe-4" style="min-width: 300px;">Academic Group Breakdown (Grades 9 &amp; 10)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in classwise_students %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-light text-dark border px-2 py-1">Order #{{ item.numeric_order }}</span>
+                                    <a href="{% url 'student_list' %}?class_level={{ item.class_level.id }}" class="fw-bold text-dark text-decoration-none hover-primary">
+                                        {{ item.class_name }}
+                                    </a>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge {% if item.total_students > 0 %}bg-primary-subtle text-primary border border-primary-subtle fs-6 px-3 py-1{% else %}bg-light text-muted border px-2 py-1{% endif %}">
+                                    {{ item.total_students }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-3 small">
+                                    <span class="text-dark fw-semibold" title="Male students">
+                                        <i class="bi bi-gender-male text-primary"></i> {{ item.male_count }} Boys
                                     </span>
-                                    {% endif %}
-                                {% endfor %}
-                                {% if item.total_students == 0 %}
-                                <span class="text-muted small fst-italic">No students enrolled yet</span>
+                                    <span class="text-dark fw-semibold" title="Female students">
+                                        <i class="bi bi-gender-female text-danger"></i> {{ item.female_count }} Girls
+                                    </span>
+                                </div>
+                                {% if item.total_students > 0 %}
+                                <div class="progress mt-1" style="height: 5px;">
+                                    <div class="progress-bar bg-primary" role="progressbar" style="width: {% widthratio item.male_count item.total_students 100 %}%;" title="Boys"></div>
+                                    <div class="progress-bar bg-danger" role="progressbar" style="width: {% widthratio item.female_count item.total_students 100 %}%;" title="Girls"></div>
+                                </div>
                                 {% endif %}
-                            </div>
-                            {% else %}
-                            <span class="badge bg-secondary-subtle text-secondary border small">
-                                <i class="bi bi-check-circle me-1"></i>General Curriculum (No groups)
-                            </span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-center py-4 text-muted">
-                            <i class="bi bi-info-circle me-2"></i>No classes configured yet in the academic system.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            </td>
+                            <td>
+                                <div class="d-flex gap-1 flex-wrap">
+                                    {% for sec in item.sections %}
+                                    <span class="badge bg-light text-dark border small" title="{{ sec.male }} Boys, {{ sec.female }} Girls">
+                                        Sec {{ sec.name }}: <strong>{{ sec.count }}</strong>
+                                    </span>
+                                    {% empty %}
+                                    <span class="text-muted small fst-italic">No sections</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            <td class="pe-4">
+                                {% if item.has_groups %}
+                                <div class="d-flex gap-2 flex-wrap align-items-center">
+                                    {% for grp in item.groups %}
+                                        {% if grp.total > 0 %}
+                                        <span class="badge {{ grp.badge_class }} px-2 py-1" title="{{ grp.male }} Boys, {{ grp.female }} Girls">
+                                            {{ grp.name }}: <strong>{{ grp.total }}</strong>
+                                            <span class="small opacity-75">({{ grp.male }}M / {{ grp.female }}F)</span>
+                                        </span>
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% if item.total_students == 0 %}
+                                    <span class="text-muted small fst-italic">No students enrolled yet</span>
+                                    {% endif %}
+                                </div>
+                                {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary border small">
+                                    <i class="bi bi-check-circle me-1"></i>General Curriculum (No groups)
+                                </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                <i class="bi bi-info-circle me-2"></i>No classes configured yet in the academic system.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Recently Admitted Students -->
-<div class="card border-0 shadow-sm rounded-4 mb-4">
-    <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between align-items-center">
-        <div>
-            <h5 class="fw-bold text-dark m-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Recently Admitted Students</h5>
-            <p class="text-muted small m-0">Latest student admissions in the system</p>
+<!-- ======================================================== -->
+<!-- SECTION 2: STAFF & FACULTY INFO                          -->
+<!-- ======================================================== -->
+<div id="section-staff" class="dashboard-section mb-5">
+    <!-- Section Header -->
+    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-success text-white p-2 rounded-3 shadow-sm">
+                <i class="bi bi-person-badge-fill fs-5"></i>
+            </span>
+            <div>
+                <h4 class="fw-bold m-0 text-dark">Staff &amp; Faculty Administration</h4>
+                <p class="text-muted small m-0">Teaching faculty, administrative personnel, departments, and payroll base</p>
+            </div>
         </div>
-        <a href="{% url 'student_admission' %}" class="btn btn-sm btn-outline-primary fw-semibold">
-            <i class="bi bi-plus-lg me-1"></i> Admit New Student
-        </a>
+        <div class="d-flex gap-2">
+            <a href="{% url 'staff_list' %}" class="btn btn-sm btn-outline-success fw-semibold">
+                <i class="bi bi-person-badge me-1"></i> Staff Directory
+            </a>
+            <a href="{% url 'staff_create' %}" class="btn btn-sm btn-success fw-semibold">
+                <i class="bi bi-plus-lg me-1"></i> Add Staff Member
+            </a>
+        </div>
     </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-4">Admission No</th>
-                        <th>Student Name</th>
-                        <th>Gender</th>
-                        <th>Parent Contact</th>
-                        <th class="pe-4">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for student in recent_students %}
-                    <tr>
-                        <td class="ps-4">
-                            <span class="badge bg-light text-dark border font-monospace">{{ student.admission_number }}</span>
-                        </td>
-                        <td>
-                            <a href="{% url 'student_detail' student.id %}" class="fw-bold text-dark text-decoration-none hover-primary">
-                                {{ student.full_name }}
-                            </a>
-                        </td>
-                        <td>
-                            {% if student.gender == 'M' %}
-                            <span class="badge bg-primary-subtle text-primary border">Boy</span>
-                            {% elif student.gender == 'F' %}
-                            <span class="badge bg-danger-subtle text-danger border">Girl</span>
-                            {% else %}
-                            <span class="badge bg-light text-muted border">Other</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div class="small fw-semibold text-dark">{{ student.parent_name }}</div>
-                            <div class="small text-muted">{{ student.parent_phone }}</div>
-                        </td>
-                        <td class="pe-4">
-                            {% if student.is_active %}
-                            <span class="badge bg-success-subtle text-success border">Active</span>
-                            {% else %}
-                            <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-center py-4 text-muted">No students admitted yet.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+
+    <!-- Staff KPI Cards -->
+    <div class="row g-3 mb-4">
+        <!-- Total Active Staff -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-success">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Total Staff</span>
+                        <h3 class="fw-bold text-success m-0 mt-1">{{ total_staff }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span class="badge bg-success-subtle text-success border">Active Faculty</span>
+                        </div>
+                    </div>
+                    <div class="bg-success-subtle text-success p-3 rounded-4">
+                        <i class="bi bi-person-badge-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gender Breakdown -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-primary">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Faculty Gender Ratio</span>
+                        <h3 class="fw-bold text-dark m-0 mt-1">{{ total_staff }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span class="text-dark fw-semibold"><i class="bi bi-gender-male text-primary"></i> {{ male_staff }} Male</span>
+                            <span class="mx-1">&bull;</span>
+                            <span class="text-dark fw-semibold"><i class="bi bi-gender-female text-danger"></i> {{ female_staff }} Female</span>
+                        </div>
+                    </div>
+                    <div class="bg-primary-subtle text-primary p-3 rounded-4">
+                        <i class="bi bi-gender-ambiguous fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Departments Count -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-info">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Academic Departments</span>
+                        <h3 class="fw-bold text-info m-0 mt-1">{{ departments_count }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>Organized academic divisions</span>
+                        </div>
+                    </div>
+                    <div class="bg-info-subtle text-info p-3 rounded-4">
+                        <i class="bi bi-diagram-2-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Salary Commitment -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-dark">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Monthly Salary Base</span>
+                        <h3 class="fw-bold text-dark m-0 mt-1">৳{{ total_salary_commitment|floatformat:2 }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>Total base payroll allocation</span>
+                        </div>
+                    </div>
+                    <div class="bg-dark-subtle text-dark p-3 rounded-4">
+                        <i class="bi bi-cash-stack fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Staff Department Distribution & Recent Staff Row -->
+    <div class="row g-4">
+        <!-- Departments Breakdown -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold text-dark m-0"><i class="bi bi-diagram-2 text-success me-2"></i>Departments &amp; Units</h5>
+                        <p class="text-muted small m-0">Faculty distribution across departments</p>
+                    </div>
+                    <a href="{% url 'department_list' %}" class="btn btn-sm btn-outline-secondary">
+                        Manage <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+                <div class="card-body p-4 pt-2">
+                    <div class="row g-2">
+                        {% for dept in departments_list %}
+                        <div class="col-12">
+                            <div class="p-3 bg-light rounded-3 d-flex justify-content-between align-items-center border">
+                                <div class="fw-semibold text-dark">
+                                    <i class="bi bi-building me-2 text-muted"></i>{{ dept.name }}
+                                </div>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
+                                    {{ dept.staff_count }} Staff
+                                </span>
+                            </div>
+                        </div>
+                        {% empty %}
+                        <div class="col-12 text-center py-4 text-muted">
+                            <i class="bi bi-diagram-2 text-muted fs-3 d-block mb-1"></i>
+                            No departments created yet.
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Staff Profiles Table -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold text-dark m-0"><i class="bi bi-person-lines-fill text-success me-2"></i>Active Staff Profiles</h5>
+                        <p class="text-muted small m-0">Recently joined faculty &amp; staff members</p>
+                    </div>
+                    <a href="{% url 'staff_list' %}" class="btn btn-sm btn-outline-success fw-semibold">
+                        <i class="bi bi-people me-1"></i> View All
+                    </a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Employee ID</th>
+                                    <th>Staff Name</th>
+                                    <th>Designation</th>
+                                    <th>Department</th>
+                                    <th class="pe-4">Joining Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for staff in recent_staff %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <span class="badge bg-light text-dark border font-monospace">{{ staff.employee_id }}</span>
+                                    </td>
+                                    <td>
+                                        <a href="{% url 'staff_detail' staff.id %}" class="fw-bold text-dark text-decoration-none hover-primary">
+                                            {{ staff.user.get_full_name|default:staff.user.username }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary-subtle text-primary border">{{ staff.designation.title|default:"Staff" }}</span>
+                                    </td>
+                                    <td>
+                                        <small class="text-muted fw-semibold">{{ staff.department.name|default:"General" }}</small>
+                                    </td>
+                                    <td class="pe-4 text-muted small">
+                                        {{ staff.date_of_joining|date:"M d, Y" }}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">No staff profiles registered yet.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
+
+<!-- ======================================================== -->
+<!-- SECTION 3: FINANCE & ACCOUNTS INFO                       -->
+<!-- ======================================================== -->
+<div id="section-finance" class="dashboard-section mb-5">
+    <!-- Section Header -->
+    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-warning text-dark p-2 rounded-3 shadow-sm">
+                <i class="bi bi-wallet2 fs-5"></i>
+            </span>
+            <div>
+                <h4 class="fw-bold m-0 text-dark">Finance &amp; Accounts Overview</h4>
+                <p class="text-muted small m-0">Tuition fees collection, outstanding student dues, institutional income, and operating expenses</p>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'invoice_create' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-receipt me-1"></i> New Invoice
+            </a>
+            <a href="{% url 'cashflow_list' %}" class="btn btn-sm btn-primary fw-semibold">
+                <i class="bi bi-wallet2 me-1"></i> Cashflow &amp; Accounts
+            </a>
+        </div>
+    </div>
+
+    <!-- Financial KPI Cards -->
+    <div class="row g-3 mb-4">
+        <!-- Fees Collected This Year -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-success">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Fees Collected (This Year)</span>
+                        <h3 class="fw-bold text-success m-0 mt-1">৳{{ fees_collected_this_year|floatformat:2 }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>This Month: <strong class="text-dark">৳{{ fees_collected_this_month|floatformat:2 }}</strong></span>
+                            <span class="mx-1">&bull;</span>
+                            <span>All Time: <strong>৳{{ fees_collected_all_time|floatformat:2 }}</strong></span>
+                        </div>
+                    </div>
+                    <div class="bg-success-subtle text-success p-3 rounded-4">
+                        <i class="bi bi-cash-coin fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Due This Year -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-warning">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Total Due (This Year)</span>
+                        <h3 class="fw-bold text-warning m-0 mt-1">৳{{ total_due_this_year|floatformat:2 }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>Invoiced: <strong class="text-dark">৳{{ total_invoiced_this_year|floatformat:2 }}</strong></span>
+                            <span class="mx-1">&bull;</span>
+                            <span>All-Time Due: <strong>৳{{ total_due_all_time|floatformat:2 }}</strong></span>
+                        </div>
+                    </div>
+                    <div class="bg-warning-subtle text-warning p-3 rounded-4">
+                        <i class="bi bi-exclamation-diamond-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Income (Fees + Misc Income) -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-primary">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Total Income (This Year)</span>
+                        <h3 class="fw-bold text-primary m-0 mt-1">৳{{ total_income_this_year|floatformat:2 }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>Fees: <strong>৳{{ fees_collected_this_year|floatformat:2 }}</strong></span>
+                            <span class="mx-1">+</span>
+                            <span>Misc: <strong>৳{{ misc_income_this_year|floatformat:2 }}</strong></span>
+                        </div>
+                    </div>
+                    <div class="bg-primary-subtle text-primary p-3 rounded-4">
+                        <i class="bi bi-graph-up-arrow fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Expense This Year -->
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-4 border-danger">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted small fw-bold text-uppercase">Total Expense (This Year)</span>
+                        <h3 class="fw-bold text-danger m-0 mt-1">৳{{ total_expenses_this_year|floatformat:2 }}</h3>
+                        <div class="small text-muted mt-2">
+                            <span>This Month: <strong class="text-dark">৳{{ total_expenses_this_month|floatformat:2 }}</strong></span>
+                            <span class="mx-1">&bull;</span>
+                            <span>All Time: <strong>৳{{ total_expenses_all_time|floatformat:2 }}</strong></span>
+                        </div>
+                    </div>
+                    <div class="bg-danger-subtle text-danger p-3 rounded-4">
+                        <i class="bi bi-receipt fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Financial Summary Matrix & Cashflow Position Row -->
+    <div class="row g-4">
+        <!-- Comprehensive Financial Matrix Table -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold text-dark m-0">
+                            <i class="bi bi-table text-primary me-2"></i>Institutional Financial Matrix
+                        </h5>
+                        <p class="text-muted small m-0">Detailed financial performance across Month, Year, and All-Time horizons</p>
+                    </div>
+                    <a href="{% url 'invoice_list' %}" class="btn btn-sm btn-outline-secondary">
+                        Invoices <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Financial Stream</th>
+                                    <th class="text-end">This Month</th>
+                                    <th class="text-end">This Year</th>
+                                    <th class="text-end pe-4">All Time</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-dark">
+                                        <i class="bi bi-mortarboard text-success me-2"></i>Student Fees Collected
+                                    </td>
+                                    <td class="text-end fw-semibold text-success">৳{{ fees_collected_this_month|floatformat:2 }}</td>
+                                    <td class="text-end fw-bold text-success">৳{{ fees_collected_this_year|floatformat:2 }}</td>
+                                    <td class="text-end pe-4 text-muted">৳{{ fees_collected_all_time|floatformat:2 }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-dark">
+                                        <i class="bi bi-box-arrow-in-down-right text-info me-2"></i>Miscellaneous Income
+                                    </td>
+                                    <td class="text-end text-dark">৳{{ misc_income_this_month|floatformat:2 }}</td>
+                                    <td class="text-end fw-semibold text-dark">৳{{ misc_income_this_year|floatformat:2 }}</td>
+                                    <td class="text-end pe-4 text-muted">৳{{ misc_income_all_time|floatformat:2 }}</td>
+                                </tr>
+                                <tr class="table-light">
+                                    <td class="ps-4 fw-bold text-primary">
+                                        <i class="bi bi-pie-chart-fill text-primary me-2"></i>Total Income (Gross)
+                                    </td>
+                                    <td class="text-end fw-bold text-primary">৳{{ total_income_this_month|floatformat:2 }}</td>
+                                    <td class="text-end fw-bold text-primary">৳{{ total_income_this_year|floatformat:2 }}</td>
+                                    <td class="text-end pe-4 fw-bold text-primary">৳{{ total_income_all_time|floatformat:2 }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-dark">
+                                        <i class="bi bi-arrow-down-circle-fill text-danger me-2"></i>School Running Expenses
+                                    </td>
+                                    <td class="text-end fw-semibold text-danger">৳{{ total_expenses_this_month|floatformat:2 }}</td>
+                                    <td class="text-end fw-bold text-danger">৳{{ total_expenses_this_year|floatformat:2 }}</td>
+                                    <td class="text-end pe-4 text-muted">৳{{ total_expenses_all_time|floatformat:2 }}</td>
+                                </tr>
+                                <tr class="border-top border-2">
+                                    <td class="ps-4 fw-bold text-dark">
+                                        <i class="bi bi-bank me-2 text-dark"></i>Net Financial Position
+                                    </td>
+                                    <td class="text-end fw-bold {% if net_balance_this_month >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                        ৳{{ net_balance_this_month|floatformat:2 }}
+                                    </td>
+                                    <td class="text-end fw-bold {% if net_balance_this_year >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                        ৳{{ net_balance_this_year|floatformat:2 }}
+                                    </td>
+                                    <td class="text-end pe-4 fw-bold {% if net_balance_all_time >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                        ৳{{ net_balance_all_time|floatformat:2 }}
+                                    </td>
+                                </tr>
+                                <tr class="bg-warning-subtle bg-opacity-25">
+                                    <td class="ps-4 fw-semibold text-warning-emphasis">
+                                        <i class="bi bi-clock-history me-2"></i>Outstanding Fees Due
+                                    </td>
+                                    <td class="text-end text-muted">-</td>
+                                    <td class="text-end fw-bold text-warning-emphasis">৳{{ total_due_this_year|floatformat:2 }}</td>
+                                    <td class="text-end pe-4 fw-bold text-warning-emphasis">৳{{ total_due_all_time|floatformat:2 }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Net Position & Quick Actions Card -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100 p-4 bg-white d-flex flex-column justify-content-between">
+                <div>
+                    <h5 class="fw-bold text-dark mb-1">
+                        <i class="bi bi-cash-stack text-success me-2"></i>Cashflow Standing
+                    </h5>
+                    <p class="text-muted small mb-4">Overall fiscal health &amp; net operating surplus</p>
+
+                    <div class="p-3 rounded-4 mb-3 {% if net_balance_this_year >= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %}">
+                        <div class="small fw-semibold text-uppercase opacity-75">Net Operating Balance (This Year)</div>
+                        <h2 class="fw-bold m-0 mt-1">৳{{ net_balance_this_year|floatformat:2 }}</h2>
+                        <small class="d-block mt-2 opacity-75">
+                            {% if net_balance_this_year >= 0 %}
+                            <i class="bi bi-check-circle-fill me-1"></i>Healthy operating budget surplus
+                            {% else %}
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Operating deficit - review expenses
+                            {% endif %}
+                        </small>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-4 border mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-muted fw-semibold">Net Balance (All-Time):</span>
+                            <strong class="{% if net_balance_all_time >= 0 %}text-success{% else %}text-danger{% endif %}">৳{{ net_balance_all_time|floatformat:2 }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small text-muted fw-semibold">Outstanding Dues:</span>
+                            <strong class="text-warning-emphasis">৳{{ total_due_all_time|floatformat:2 }}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <a href="{% url 'cashflow_list' %}" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-wallet2 me-1"></i> Open Cashflow Register
+                    </a>
+                    <a href="{% url 'invoice_create' %}" class="btn btn-outline-secondary fw-semibold">
+                        <i class="bi bi-receipt me-1"></i> Create Student Invoice
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function filterDashboardSection(sec) {
+    document.querySelectorAll('#dashboardNavTabs button').forEach(b => {
+        b.classList.remove('active');
+    });
+    const activeBtn = document.querySelector(`#dashboardNavTabs button[data-section="${sec}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
+
+    const sections = {
+        students: document.getElementById('section-students'),
+        staff: document.getElementById('section-staff'),
+        finance: document.getElementById('section-finance'),
+    };
+
+    if (sec === 'all') {
+        Object.values(sections).forEach(el => {
+            if (el) el.style.display = '';
+        });
+    } else {
+        Object.entries(sections).forEach(([key, el]) => {
+            if (el) el.style.display = (key === sec) ? '' : 'none';
+        });
+    }
+}
+</script>
 {% endblock %}

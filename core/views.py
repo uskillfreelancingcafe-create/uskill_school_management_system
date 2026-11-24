@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
 from students.models import Student, StudentEnrollment
-from staff.models import StaffProfile
+from staff.models import StaffProfile, Department, Designation
 from academics.models import ClassLevel, Section
 from finance.models import FeeInvoice, FeePayment, Income, Expense
 from accounts.decorators import admin_required
@@ -35,6 +35,12 @@ def dashboard(request):
     other_pct = round((other_students / total_students * 100), 1) if total_students > 0 else 0
 
     total_staff = StaffProfile.objects.filter(is_active=True).count()
+    male_staff = StaffProfile.objects.filter(is_active=True, gender='M').count()
+    female_staff = StaffProfile.objects.filter(is_active=True, gender='F').count()
+    departments_count = Department.objects.count()
+    total_salary_commitment = StaffProfile.objects.filter(is_active=True).aggregate(Sum('basic_salary'))['basic_salary__sum'] or Decimal('0.00')
+    departments_list = list(Department.objects.annotate(staff_count=Count('staffprofile')).order_by('-staff_count'))
+    recent_staff = list(StaffProfile.objects.filter(is_active=True).select_related('user', 'department', 'designation').order_by('-id')[:5])
     total_classes = ClassLevel.objects.count()
 
     # 1. Total Fees Collected: this year, this month, all time
@@ -253,6 +259,12 @@ def dashboard(request):
         'other_pct': other_pct,
 
         'total_staff': total_staff,
+        'male_staff': male_staff,
+        'female_staff': female_staff,
+        'departments_count': departments_count,
+        'departments_list': departments_list,
+        'recent_staff': recent_staff,
+        'total_salary_commitment': total_salary_commitment,
         'total_classes': total_classes,
 
         # Fees Collected
@@ -392,7 +404,7 @@ def school_settings(request):
 
                 # 7. Optional staff directory cleanup
                 if clear_staff:
-                    from staff.models import StaffProfile
+                    from staff.models import StaffProfile, Department, Designation
                     StaffProfile.objects.all().delete()
                     User.objects.filter(role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).exclude(id=request.user.id).delete()
 
