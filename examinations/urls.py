@@ -11,6 +11,7 @@ urlpatterns = [
     path('api/class-subjects/', views.api_class_subjects, name='api_class_subjects'),
     path('report-card/<int:student_id>/<int:exam_id>/', views.report_card, name='report_card'),
     path('report-card/<int:student_id>/<int:exam_id>/pdf/', views.report_card_pdf, name='report_card_pdf'),
+    path('batch-report-cards/<int:exam_id>/<int:class_level_id>/', views.batch_report_cards, name='batch_report_cards'),
     path('tabulation/', views.tabulation_sheet, name='tabulation_sheet'),
     path('tabulation/export/', views.export_tabulation_csv, name='export_tabulation_csv'),
     path('result-sheet/', views.result_sheet, name='result_sheet'),

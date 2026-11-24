@@ -1336,6 +1336,42 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("PASSED", csv_content)
         self.assertIn("F2", csv_content)
 
+    def test_batch_report_cards_and_tabulation_subject_summaries(self):
+        """
+        Verify that:
+        1. batch_report_cards renders all student marksheets in one view with page breaks
+        2. tabulation_sheet includes subject_summaries (highest, average, pass/fail count)
+        3. result_sheet and tabulation sheet render top merit medals
+        """
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject, student=self.student,
+            cq_marks=65.00, mcq_marks=28.00, practical_marks=0.00
+        )
+
+        # 1. Batch report cards view
+        batch_url = reverse('batch_report_cards', args=[self.exam.id, self.class_level.id])
+        res_batch = self.client.get(f"{batch_url}?section={self.section.id}")
+        self.assertEqual(res_batch.status_code, 200)
+        self.assertTemplateUsed(res_batch, 'examinations/batch_report_cards.html')
+        self.assertContains(res_batch, "Batch Marksheets")
+        self.assertContains(res_batch, "Galileo Galilei")
+        self.assertContains(res_batch, "page-break")
+
+        # 2. Tabulation sheet subject summaries & medal
+        tab_url = reverse('tabulation_sheet')
+        res_tab = self.client.get(tab_url, {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id})
+        self.assertEqual(res_tab.status_code, 200)
+        self.assertIn('subject_summaries', res_tab.context)
+        self.assertTrue(len(res_tab.context['subject_summaries']) > 0)
+        self.assertContains(res_tab, "Highest")
+        self.assertContains(res_tab, "#1 🥇")
+
+        # 3. Result sheet top rank medal
+        rs_url = reverse('result_sheet')
+        res_rs = self.client.get(rs_url, {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id})
+        self.assertEqual(res_rs.status_code, 200)
+        self.assertContains(res_rs, "#1 🥇")
+
     def test_failed_student_total_grade_and_status(self):
         """
         Verify that a student who fails CQ receives overall status FAILED and Grade F.

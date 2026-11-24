@@ -241,6 +241,10 @@
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Result Gazette
         </button>
+        <a href="{% url 'batch_report_cards' exam.id class_level.id %}{% if section %}?section={{ section.id }}{% endif %}"
+            class="btn btn-outline-info fw-semibold shadow-sm" target="_blank">
+            <i class="bi bi-printer-fill me-1"></i> Print All Marksheets
+        </a>
         <a href="{% url 'tabulation_sheet' %}?exam={{ exam.id }}&class_level={{ class_level.id }}{% if section %}&section={{ section.id }}{% endif %}"
             class="btn btn-outline-primary fw-semibold shadow-sm">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i> Tabulation Sheet
@@ -364,6 +368,20 @@
         </div>
     </div>
 
+    <!-- Quick Search Toolbar (Screen Only) -->
+    <div class="px-4 py-2 border-top border-bottom bg-light d-flex justify-content-between align-items-center no-print flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="max-width: 320px;">
+                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text" id="gazetteSearchInput" class="form-control border-start-0 ps-0" placeholder="Filter student, roll, or admission #...">
+            </div>
+            <span class="text-muted small" id="gazetteMatchCount"></span>
+        </div>
+        <div class="small text-muted">
+            <i class="bi bi-info-circle me-1"></i> Showing ranked merit list for official gazette
+        </div>
+    </div>
+
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-bordered table-hover align-middle mb-0 text-center" id="resultTable">
@@ -388,7 +406,19 @@
                     {% for row in student_rows %}
                     <tr>
                         <td class="col-rank">
-                            {% if row.rank != '-' %}
+                            {% if row.rank == 1 %}
+                            <span class="badge bg-warning text-dark border border-warning shadow-sm fs-6 px-2 py-1" title="1st Place - Merit Rank #1">
+                                #1 🥇
+                            </span>
+                            {% elif row.rank == 2 %}
+                            <span class="badge bg-secondary-subtle text-dark border border-secondary shadow-sm fs-6 px-2 py-1" title="2nd Place - Merit Rank #2">
+                                #2 🥈
+                            </span>
+                            {% elif row.rank == 3 %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle shadow-sm fs-6 px-2 py-1" title="3rd Place - Merit Rank #3">
+                                #3 🥉
+                            </span>
+                            {% elif row.rank != '-' %}
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 px-2 py-1">
                                 #{{ row.rank }}
                             </span>
@@ -474,4 +504,28 @@
 </div>
 {% endif %}
 {% endwith %}
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const searchInput = document.getElementById('gazetteSearchInput');
+        const matchCount = document.getElementById('gazetteMatchCount');
+        if (searchInput) {
+            searchInput.addEventListener('input', function(e) {
+                const q = e.target.value.toLowerCase().trim();
+                const rows = document.querySelectorAll('#resultTable tbody tr');
+                let count = 0;
+                rows.forEach(r => {
+                    if (r.cells.length <= 1) return; // skip empty results row
+                    const text = r.textContent.toLowerCase();
+                    const match = text.includes(q);
+                    r.style.display = match ? '' : 'none';
+                    if (match) count++;
+                });
+                if (matchCount) {
+                    matchCount.textContent = q ? `(${count} found)` : '';
+                }
+            });
+        }
+    });
+</script>
 {% endblock %}

@@ -888,6 +888,150 @@ def report_card_pdf(request, student_id, exam_id):
 
 
 @login_required
+def batch_report_cards(request, exam_id, class_level_id):
+    """
+    Batch Marksheets View:
+    Renders all student report cards for a class/section sequentially on single-page A4
+    cards with page breaks, allowing one-click browser batch printing or PDF export.
+    """
+    exam = get_object_or_404(Exam, id=exam_id)
+    class_level = get_object_or_404(ClassLevel, id=class_level_id)
+    section_id = request.GET.get('section')
+    section = None
+    if section_id:
+        section = get_object_or_404(Section, id=section_id)
+
+    # Permission check: students cannot access batch report cards
+    if getattr(request.user, 'is_student', False):
+        messages.error(request, "Students cannot access batch report cards.")
+        return redirect('student_portal')
+
+    filter_kwargs = {
+        'session': exam.session,
+        'class_level': class_level,
+    }
+    if section:
+        filter_kwargs['section'] = section
+
+    enrollments = list(StudentEnrollment.objects.filter(
+        **filter_kwargs
+    ).select_related('student', 'section', 'session', 'class_level').order_by('roll_number'))
+
+    grade_scales = list(GradeScale.objects.all().order_by('-min_score'))
+
+    exam_subjects = ensure_exam_subjects_for_class(exam, class_level)
+    class_marks = list(StudentMark.objects.filter(
+        exam_subject__exam=exam,
+        exam_subject__class_level=class_level
+    ).select_related('exam_subject__subject', 'exam_subject__class_level'))
+    link_combined_marks(class_marks, class_level)
+
+    marks_by_student = {}
+    for m in class_marks:
+        marks_by_student.setdefault(m.student_id, []).append(m)
+
+    # Compute rankings for merit placement
+    ranked_students = []
+    for enr in enrollments:
+        s_marks_raw = marks_by_student.get(enr.student_id, [])
+        app_es = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
+        s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=class_level)]
+        s_res = calculate_student_exam_result(enr.student, s_marks, class_level)
+        is_inc = s_res['is_incomplete'] or (len(s_marks) < len(app_es))
+        ranked_students.append({
+            'student_id': enr.student_id,
+            'section_id': enr.section_id,
+            'total_obtained': s_res['total_obtained'],
+            'is_passed': s_res['all_passed'] and not is_inc,
+            'is_incomplete': is_inc,
+            'gpa': float(s_res['gpa']) if (s_res['gpa'] is not None and not is_inc) else 0.00,
+            'roll_number': enr.roll_number,
+        })
+
+    passed_and_ranked = [s for s in ranked_students if s['is_passed'] and not s['is_incomplete']]
+    passed_and_ranked.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['roll_number']))
+
+    class_rank_map = {}
+    for idx, st in enumerate(passed_and_ranked, start=1):
+        class_rank_map[st['student_id']] = idx
+
+    section_rank_map = {}
+    if section:
+        sec_ranked = [s for s in passed_and_ranked if s['section_id'] == section.id]
+        for idx, st in enumerate(sec_ranked, start=1):
+            section_rank_map[st['student_id']] = idx
+    else:
+        sec_groups = {}
+        for s in passed_and_ranked:
+            sec_groups.setdefault(s['section_id'], []).append(s)
+        for s_id, s_list in sec_groups.items():
+            for idx, st in enumerate(s_list, start=1):
+                section_rank_map[st['student_id']] = idx
+
+    student_cards = []
+    for enr in enrollments:
+        student = enr.student
+        cl = class_level
+        marks = get_student_marksheet_marks(student, exam, class_level=cl)
+
+        total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False))
+        total_full = sum(m.exam_subject.full_marks for m in marks)
+        total_pass = sum(m.exam_subject.pass_marks for m in marks)
+
+        total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_cq)
+        total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_mcq)
+        total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_practical)
+
+        total_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
+        total_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
+        total_practical_full = sum(m.exam_subject.practical_full_marks for m in marks if m.exam_subject.has_practical)
+
+        overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
+        exam_res = calculate_student_exam_result(student, marks, cl)
+
+        student_cards.append({
+            'student': student,
+            'enrollment': enr,
+            'class_level': cl,
+            'marks': marks,
+            'is_junior_class': is_junior_class(cl),
+            'total_obtained': total_obtained,
+            'total_full': total_full,
+            'total_pass': total_pass,
+            'total_cq_obtained': total_cq_obtained,
+            'total_mcq_obtained': total_mcq_obtained,
+            'total_practical_obtained': total_practical_obtained,
+            'total_cq_full': total_cq_full,
+            'total_mcq_full': total_mcq_full,
+            'total_practical_full': total_practical_full,
+            'has_any_cq': any(m.exam_subject.has_cq for m in marks),
+            'has_any_mcq': any(m.exam_subject.has_mcq for m in marks),
+            'has_any_practical': any(m.exam_subject.has_practical for m in marks),
+            'overall_percentage': overall_percentage,
+            'all_passed': exam_res['all_passed'],
+            'is_incomplete': exam_res['is_incomplete'],
+            'failed_subjects': exam_res['failed_subjects'],
+            'optional_bonus': exam_res['optional_bonus'],
+            'gpa': float(exam_res['gpa']) if exam_res['gpa'] is not None else 0.00,
+            'overall_grade': exam_res['overall_grade'],
+            'overall_remark': exam_res['overall_remark'],
+            'section_rank': section_rank_map.get(student.id),
+            'class_rank': class_rank_map.get(student.id),
+            'total_section_students': len([e for e in enrollments if e.section_id == enr.section_id]),
+            'total_class_students': len(enrollments),
+        })
+
+    context = {
+        'exam': exam,
+        'class_level': class_level,
+        'section': section,
+        'student_cards': student_cards,
+        'grade_scales': grade_scales,
+    }
+    return render(request, 'examinations/batch_report_cards.html', context)
+
+
+@login_required
 def tabulation_sheet(request):
     form = TabulationFilterForm(request.GET or None)
     student_rows = []
@@ -1123,6 +1267,39 @@ def tabulation_sheet(request):
             'grade_distribution': [{'grade': k, 'count': grade_counts.get(k, 0)} for k in ['A+', 'A', 'A-', 'B', 'C', 'D', 'F']],
         }
 
+        # Calculate subject-wise performance summaries for table footer
+        subject_summaries = []
+        for col_idx, col in enumerate(tabulation_columns):
+            scores = []
+            pass_cnt = 0
+            fail_cnt = 0
+            abs_cnt = 0
+            for r in student_rows:
+                if col_idx < len(r['sub_marks']):
+                    sm = r['sub_marks'][col_idx]
+                    if sm.get('not_applicable'):
+                        continue
+                    if sm.get('is_absent'):
+                        abs_cnt += 1
+                        fail_cnt += 1
+                    elif isinstance(sm.get('score'), (int, float, Decimal)):
+                        sc = float(sm['score'])
+                        scores.append(sc)
+                        if sm.get('passed'):
+                            pass_cnt += 1
+                        else:
+                            fail_cnt += 1
+            highest_sub = max(scores) if scores else '-'
+            avg_sub = round(sum(scores) / len(scores), 1) if scores else '-'
+            subject_summaries.append({
+                'highest': int(highest_sub) if isinstance(highest_sub, (int, float)) and highest_sub % 1 == 0 else highest_sub,
+                'average': avg_sub,
+                'pass_count': pass_cnt,
+                'fail_count': fail_cnt,
+                'absent_count': abs_cnt,
+                'total_appeared': len(scores) + abs_cnt,
+            })
+
     context = {
         'form': form,
         'exam': exam,
@@ -1132,6 +1309,7 @@ def tabulation_sheet(request):
         'tabulation_columns': tabulation_columns if 'tabulation_columns' in locals() else [],
         'student_rows': student_rows,
         'stats': stats,
+        'subject_summaries': subject_summaries if 'subject_summaries' in locals() else [],
         'has_any_cq': has_any_cq,
         'has_any_mcq': has_any_mcq,
         'has_any_practical': has_any_practical,

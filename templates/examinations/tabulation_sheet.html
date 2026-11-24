@@ -252,11 +252,43 @@
         }
     }
 
-    /* Screen display: comfortable column widths and padding for scrollable table */
+    /* Screen display: comfortable column widths and padding for scrollable table with sticky student identifiers */
     @media screen {
-        #tabulationTable .col-rank { width: 50px; }
-        #tabulationTable .col-roll { width: 55px; }
-        #tabulationTable th.col-name { min-width: 120px; }
+        #tabulationTable .col-rank {
+            width: 50px;
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background-color: #fff !important;
+        }
+        #tabulationTable .col-roll {
+            width: 55px;
+            position: sticky;
+            left: 50px;
+            z-index: 2;
+            background-color: #fff !important;
+        }
+        #tabulationTable th.col-name,
+        #tabulationTable td.col-name {
+            min-width: 130px;
+            position: sticky;
+            left: 105px;
+            z-index: 2;
+            background-color: #fff !important;
+            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.06);
+        }
+        #tabulationTable thead th.col-rank {
+            z-index: 4;
+            background-color: #f1f5f9 !important;
+        }
+        #tabulationTable thead th.col-roll {
+            z-index: 4;
+            background-color: #f1f5f9 !important;
+        }
+        #tabulationTable thead th.col-name {
+            z-index: 4;
+            background-color: #f1f5f9 !important;
+        }
         #tabulationTable .col-adm { width: 90px; }
         #tabulationTable th.col-sub { min-width: 75px; }
         #tabulationTable .col-tot { width: 70px; }
@@ -301,6 +333,10 @@
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Tabulation
         </button>
+        <a href="{% url 'batch_report_cards' exam.id class_level.id %}?section={{ section.id }}"
+            class="btn btn-outline-info fw-semibold shadow-sm" target="_blank">
+            <i class="bi bi-printer-fill me-1"></i> Print All Marksheets
+        </a>
         {% endif %}
         <a href="{% url 'exam_list' %}" class="btn btn-light border fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Back to Exams
@@ -415,6 +451,20 @@
         </div>
     </div>
 
+    <!-- Quick Search Toolbar (Screen Only) -->
+    <div class="px-4 py-2 border-top border-bottom bg-light d-flex justify-content-between align-items-center no-print flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="max-width: 320px;">
+                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text" id="tabulationSearchInput" class="form-control border-start-0 ps-0" placeholder="Filter student, roll, or admission #...">
+            </div>
+            <span class="text-muted small" id="tabulationMatchCount"></span>
+        </div>
+        <div class="small text-muted">
+            <i class="bi bi-pin-angle text-primary me-1"></i> Roll and Name columns stay pinned while scrolling horizontally
+        </div>
+    </div>
+
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-bordered table-hover align-middle mb-0 text-center" id="tabulationTable">
@@ -447,7 +497,13 @@
                     {% for row in student_rows %}
                     <tr>
                         <td class="col-rank">
-                            {% if row.rank != '-' %}
+                            {% if row.rank == 1 %}
+                            <span class="badge bg-warning text-dark border border-warning shadow-sm px-1 py-0" title="1st Place - Gold Medal">#1 🥇</span>
+                            {% elif row.rank == 2 %}
+                            <span class="badge bg-secondary-subtle text-dark border border-secondary shadow-sm px-1 py-0" title="2nd Place - Silver Medal">#2 🥈</span>
+                            {% elif row.rank == 3 %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger shadow-sm px-1 py-0" title="3rd Place - Bronze Medal">#3 🥉</span>
+                            {% elif row.rank != '-' %}
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">#{{ row.rank }}</span>
                             {% else %}
                             <span class="text-muted">-</span>
@@ -525,6 +581,52 @@
                     </tr>
                     {% endfor %}
                 </tbody>
+                {% if subject_summaries %}
+                <tfoot class="table-light fw-bold text-center">
+                    <!-- Subject Highest Marks Row -->
+                    <tr class="table-secondary border-top">
+                        <td colspan="4" class="text-start ps-3 fw-bold small text-muted">
+                            <i class="bi bi-trophy me-1 text-warning"></i> Highest
+                        </td>
+                        {% for sm_stat in subject_summaries %}
+                        <td class="col-sub text-success fw-bold">
+                            {{ sm_stat.highest }}
+                        </td>
+                        {% endfor %}
+                        <td class="col-tot text-success">{{ stats.highest_score|floatformat:0 }}</td>
+                        <td colspan="5" class="bg-light"></td>
+                    </tr>
+                    <!-- Class Subject Average Marks Row -->
+                    <tr class="table-light border-top">
+                        <td colspan="4" class="text-start ps-3 fw-semibold small text-muted">
+                            <i class="bi bi-graph-up me-1 text-primary"></i> Average
+                        </td>
+                        {% for sm_stat in subject_summaries %}
+                        <td class="col-sub text-dark fw-semibold">
+                            {{ sm_stat.average }}
+                        </td>
+                        {% endfor %}
+                        <td class="col-tot text-dark">-</td>
+                        <td class="col-pct">-</td>
+                        <td class="col-gpa text-info">{{ stats.avg_gpa }}</td>
+                        <td colspan="3" class="bg-light"></td>
+                    </tr>
+                    <!-- Subject Pass / Fail Count Row -->
+                    <tr class="table-light border-top">
+                        <td colspan="4" class="text-start ps-3 fw-semibold small text-muted">
+                            <i class="bi bi-check2-circle me-1 text-success"></i> Pass / Fail
+                        </td>
+                        {% for sm_stat in subject_summaries %}
+                        <td class="col-sub small" style="font-size: 0.68rem;">
+                            <span class="text-success fw-bold">{{ sm_stat.pass_count }}P</span>/<span class="{% if sm_stat.fail_count > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ sm_stat.fail_count }}F</span>
+                        </td>
+                        {% endfor %}
+                        <td colspan="6" class="text-success small fw-semibold">
+                            Pass: {{ stats.passed_count }} ({{ stats.pass_rate }}%)
+                        </td>
+                    </tr>
+                </tfoot>
+                {% endif %}
             </table>
         </div>
     </div>
@@ -563,6 +665,28 @@ function setTabView(mode) {
         btnSummary.classList.remove('active');
     }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('tabulationSearchInput');
+    const matchCount = document.getElementById('tabulationMatchCount');
+    if (searchInput) {
+        searchInput.addEventListener('input', function(e) {
+            const q = e.target.value.toLowerCase().trim();
+            const rows = document.querySelectorAll('#tabulationTable tbody tr');
+            let count = 0;
+            rows.forEach(r => {
+                if (r.cells.length <= 1) return;
+                const text = r.textContent.toLowerCase();
+                const match = text.includes(q);
+                r.style.display = match ? '' : 'none';
+                if (match) count++;
+            });
+            if (matchCount) {
+                matchCount.textContent = q ? `(${count} found)` : '';
+            }
+        });
+    }
+});
 </script>
 {% endif %}
 {% endwith %}
