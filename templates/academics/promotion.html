@@ -60,6 +60,23 @@
                 </div>
             </div>
 
+            <!-- Policy for Failed Students -->
+            <div class="mt-3 p-3 bg-light rounded-3 border">
+                <div class="row align-items-center g-2">
+                    <div class="col-md-7">
+                        <label class="form-label fw-bold text-dark mb-1">
+                            <i class="bi bi-shield-exclamation text-danger me-1"></i>Policy for Failed Students:
+                        </label>
+                        <div class="small text-muted">
+                            Choose default transition action for students who failed one or more subjects or did not achieve passing GPA.
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        {{ form.failed_action|as_crispy_field }}
+                    </div>
+                </div>
+            </div>
+
             {% if form.non_field_errors %}
             <div class="alert alert-danger mt-3 mb-0">
                 {% for err in form.non_field_errors %}
@@ -91,6 +108,9 @@
             </small>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="badge {% if failed_action == 'PROMOTE' %}bg-warning text-dark{% elif failed_action == 'EXCLUDE' %}bg-secondary text-white{% else %}bg-danger text-white{% endif %} px-2 py-1 rounded-pill" title="Active policy for failed students">
+                Policy: {% if failed_action == 'PROMOTE' %}Grace Promote All{% elif failed_action == 'EXCLUDE' %}Exclude Failed{% else %}Retain Failed{% endif %}
+            </span>
             <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Auto-assign Rolls">
                 <button type="button" class="btn btn-outline-primary fw-semibold" id="btnAssignClassMerit" title="Set rolls sequentially from #1 to #N based on Class Merit Rank">
                     <i class="bi bi-trophy me-1"></i> Class Merit (1..N)
@@ -108,6 +128,46 @@
         </div>
     </div>
 
+    {% if failed_count > 0 %}
+    <!-- Quick Batch Decision Bar for Failed Students -->
+    <div class="alert alert-warning border-0 rounded-0 mb-0 py-2 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <div class="small">
+            <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
+            <strong>{{ failed_count }} Student{{ failed_count|pluralize }}</strong> did not meet minimum promotion criteria.
+            Choose failed students action:
+        </div>
+        <div class="btn-group btn-group-sm shadow-sm" role="group">
+            <button type="button" class="btn btn-outline-danger fw-semibold" id="btnRetainFailed" title="Set action to 'Retain in same class' for all failed students">
+                <i class="bi bi-arrow-repeat me-1"></i> Retain All Failed ({{ failed_count }})
+            </button>
+            <button type="button" class="btn btn-outline-success fw-semibold" id="btnPromoteFailed" title="Set action to 'Promote' (grace promotion) for all failed students">
+                <i class="bi bi-award me-1"></i> Promote All Failed (Grace)
+            </button>
+            <button type="button" class="btn btn-outline-secondary fw-semibold" id="btnExcludeFailed" title="Set action to 'Exclude' for all failed students">
+                <i class="bi bi-dash-circle me-1"></i> Exclude All Failed
+            </button>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Filter Tabs to quickly inspect All / Passed / Failed -->
+    <div class="bg-light px-4 py-2 border-top border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="btn-group btn-group-sm" role="group" id="filterTabs">
+            <button type="button" class="btn btn-primary active fw-semibold filter-tab-btn" data-filter="all">
+                All Students <span class="badge bg-white text-primary ms-1">{{ student_rows|length }}</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary fw-semibold filter-tab-btn" data-filter="passed">
+                Passed / Eligible <span class="badge bg-success ms-1">{{ passed_count }}</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary fw-semibold filter-tab-btn" data-filter="failed">
+                Failed / Retained <span class="badge bg-danger ms-1">{{ failed_count }}</span>
+            </button>
+        </div>
+        <small class="text-muted">
+            <i class="bi bi-info-circle me-1"></i>You can customize each student's decision in the <strong>Transition Action</strong> column.
+        </small>
+    </div>
+
     <div class="card-body p-0">
         {% if student_rows %}
         <form method="post" action="?{{ request.GET.urlencode }}">
@@ -120,7 +180,7 @@
                             <th style="width: 80px;">Prev Roll</th>
                             <th>Student Information</th>
                             <th>Academic Standing &amp; GPA</th>
-                            <th style="width: 210px;">Transition Action</th>
+                            <th style="width: 230px;">Transition Action</th>
                             <th style="width: 170px;">Target Section</th>
                             <th style="width: 110px;">New Roll</th>
                             <th class="text-end pe-4">Current Status</th>
@@ -128,7 +188,7 @@
                     </thead>
                     <tbody>
                         {% for row in student_rows %}
-                        <tr>
+                        <tr class="student-row {% if row.is_failed %}table-warning-subtle{% endif %}" data-is-failed="{% if row.is_failed %}1{% else %}0{% endif %}">
                             <td class="ps-4">
                                 <span class="badge bg-primary text-white border border-primary px-2 py-1 fs-6 font-monospace fw-bold shadow-sm">
                                     #{{ row.class_merit_rank }}
@@ -188,9 +248,9 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <select name="action_{{ row.student.id }}" class="form-select form-select-sm">
+                                <select name="action_{{ row.student.id }}" class="form-select form-select-sm action-select" data-is-failed="{% if row.is_failed %}1{% else %}0{% endif %}">
                                     <option value="PROMOTE" {% if row.default_action == 'PROMOTE' %}selected{% endif %}>
-                                        Promote to {{ to_class.name }}
+                                        Promote to {{ to_class.name }}{% if row.is_failed %} (Grace){% endif %}
                                     </option>
                                     <option value="RETAIN" {% if row.default_action == 'RETAIN' %}selected{% endif %}>
                                         Retain in {{ from_class.name }} (Repeat)
@@ -198,7 +258,7 @@
                                     <option value="GRADUATE">
                                         Mark Graduated / Alumni
                                     </option>
-                                    <option value="EXCLUDE">
+                                    <option value="EXCLUDE" {% if row.default_action == 'EXCLUDE' %}selected{% endif %}>
                                         Exclude (Do Nothing)
                                     </option>
                                 </select>
@@ -275,17 +335,16 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    function flashInputs(inputs) {
-        inputs.forEach(input => {
-            input.classList.add('bg-success', 'text-white');
-            input.classList.remove('text-primary');
+    function flashElements(elements, bgClass='bg-success') {
+        elements.forEach(el => {
+            el.classList.add(bgClass, 'text-white');
             setTimeout(() => {
-                input.classList.remove('bg-success', 'text-white');
-                input.classList.add('text-primary');
+                el.classList.remove(bgClass, 'text-white');
             }, 350);
         });
     }
 
+    // Auto-assign rolls handlers
     const btnAssignClassMerit = document.getElementById('btnAssignClassMerit');
     if (btnAssignClassMerit) {
         btnAssignClassMerit.addEventListener('click', function() {
@@ -294,7 +353,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const val = input.getAttribute('data-class-rank');
                 if (val) input.value = val;
             });
-            flashInputs(inputs);
+            flashElements(inputs);
         });
     }
 
@@ -306,7 +365,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const val = input.getAttribute('data-section-rank');
                 if (val) input.value = val;
             });
-            flashInputs(inputs);
+            flashElements(inputs);
         });
     }
 
@@ -318,9 +377,63 @@ document.addEventListener('DOMContentLoaded', function() {
                 const val = input.getAttribute('data-prev-roll');
                 if (val) input.value = val;
             });
-            flashInputs(inputs);
+            flashElements(inputs);
         });
     }
+
+    // Failed students batch decision handlers
+    const btnRetainFailed = document.getElementById('btnRetainFailed');
+    if (btnRetainFailed) {
+        btnRetainFailed.addEventListener('click', function() {
+            const selects = document.querySelectorAll('.action-select[data-is-failed="1"]');
+            selects.forEach(sel => { sel.value = 'RETAIN'; });
+            flashElements(selects, 'bg-danger');
+        });
+    }
+
+    const btnPromoteFailed = document.getElementById('btnPromoteFailed');
+    if (btnPromoteFailed) {
+        btnPromoteFailed.addEventListener('click', function() {
+            const selects = document.querySelectorAll('.action-select[data-is-failed="1"]');
+            selects.forEach(sel => { sel.value = 'PROMOTE'; });
+            flashElements(selects, 'bg-success');
+        });
+    }
+
+    const btnExcludeFailed = document.getElementById('btnExcludeFailed');
+    if (btnExcludeFailed) {
+        btnExcludeFailed.addEventListener('click', function() {
+            const selects = document.querySelectorAll('.action-select[data-is-failed="1"]');
+            selects.forEach(sel => { sel.value = 'EXCLUDE'; });
+            flashElements(selects, 'bg-secondary');
+        });
+    }
+
+    // Filter Tabs (All / Passed / Failed)
+    const tabButtons = document.querySelectorAll('.filter-tab-btn');
+    tabButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            tabButtons.forEach(b => {
+                b.classList.remove('btn-primary', 'active');
+                b.classList.add('btn-outline-secondary');
+            });
+            this.classList.remove('btn-outline-secondary');
+            this.classList.add('btn-primary', 'active');
+
+            const filter = this.getAttribute('data-filter');
+            const rows = document.querySelectorAll('.student-row');
+            rows.forEach(r => {
+                const isFailed = r.getAttribute('data-is-failed') === '1';
+                if (filter === 'all') {
+                    r.style.display = '';
+                } else if (filter === 'passed') {
+                    r.style.display = isFailed ? 'none' : '';
+                } else if (filter === 'failed') {
+                    r.style.display = isFailed ? '' : 'none';
+                }
+            });
+        });
+    });
 });
 </script>
 {% endif %}

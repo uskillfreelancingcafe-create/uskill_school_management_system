@@ -122,6 +122,7 @@ def student_promotion(request):
         to_session = form.cleaned_data['to_session']
         to_class = form.cleaned_data['to_class']
         to_section = form.cleaned_data.get('to_section')
+        failed_action = form.cleaned_data.get('failed_action') or 'RETAIN'
 
         to_sections = list(to_class.sections.all())
         from_sections = list(from_class.sections.all())
@@ -154,7 +155,8 @@ def student_promotion(request):
                 for enr in enrollments:
                     marks = list(StudentMark.objects.filter(student=enr.student, exam_subject__exam=single_exam))
                     res = calculate_student_exam_result(enr.student, marks, from_class)
-                    is_passed = res.get('is_passed', False)
+                    is_passed = bool(res.get('all_passed', res.get('is_passed', False)))
+                    failed_count = len(res.get('failed_subjects', [])) if not is_passed else 0
                     gpa = float(res.get('gpa') or 0.0) if res.get('gpa') is not None else 0.0
                     total_obt = float(res.get('total_obtained') or 0.0)
                     total_full = float(res.get('total_full_marks') or 100.0)
@@ -170,7 +172,7 @@ def student_promotion(request):
                         'cumulative_percentage': pct,
                         'percentage': pct,
                         'final_grade': res.get('overall_grade', 'F' if not is_passed else 'D'),
-                        'failed_count': 0 if is_passed else 1,
+                        'failed_count': failed_count,
                     }
             except Exception:
                 eval_map = {}
@@ -232,6 +234,7 @@ def student_promotion(request):
             promoted_count = 0
             retained_count = 0
             graduated_count = 0
+            excluded_count = 0
 
             with transaction.atomic():
                 for enr in enrollments:
@@ -280,6 +283,8 @@ def student_promotion(request):
                         enr.student.is_active = False
                         enr.student.save()
                         graduated_count += 1
+                    elif selected_action == 'EXCLUDE':
+                        excluded_count += 1
 
                 make_target_current = request.POST.get('make_target_current') == 'on'
                 if make_target_current:
@@ -290,6 +295,8 @@ def student_promotion(request):
                 f"Academic Transition Executed: {promoted_count} students promoted to {to_class.name}, "
                 f"{retained_count} retained in {from_class.name}, {graduated_count} marked graduated."
             )
+            if excluded_count > 0:
+                msg += f" ({excluded_count} students excluded)."
             if make_target_current:
                 msg += f" (Session {to_session.name} is now the active current session)."
             messages.success(request, msg)
@@ -311,6 +318,7 @@ def student_promotion(request):
             final_grade = ev.get('final_grade', ev.get('overall_grade'))
             failed_count = ev.get('failed_count', 0)
             has_failed = failed_count > 0 or status == 'RETAINED'
+            is_student_failed = has_failed or status == 'RETAINED'
 
             default_action = 'PROMOTE'
             if target_enr:
@@ -318,12 +326,11 @@ def student_promotion(request):
                     default_action = 'RETAIN'
                 else:
                     default_action = 'PROMOTE'
-            elif status == 'RETAINED':
-                default_action = 'RETAIN'
-            elif status in ['PROMOTED', 'CONDITIONAL']:
+            elif is_student_failed:
+                # Apply administrator's failed students promotion policy
+                default_action = failed_action
+            else:
                 default_action = 'PROMOTE'
-            elif has_failed:
-                default_action = 'RETAIN'
 
             class_rank = merit_rank_map.get(enr.student.id, enr.roll_number)
             sec_rank = section_rank_map.get(enr.student.id, class_rank)
@@ -339,6 +346,7 @@ def student_promotion(request):
                 'failed_count': failed_count,
                 'status': status,
                 'has_failed': has_failed,
+                'is_failed': is_student_failed,
                 'default_action': default_action,
                 'merit_rank': class_rank,
                 'class_merit_rank': class_rank,
@@ -347,9 +355,19 @@ def student_promotion(request):
                 'selected_section_id': target_enr.section_id if target_enr else (default_target_section.id if default_target_section else None),
             })
 
+        passed_count = sum(1 for r in student_rows if not r['is_failed'])
+        failed_count = sum(1 for r in student_rows if r['is_failed'])
+    else:
+        passed_count = 0
+        failed_count = 0
+        failed_action = 'RETAIN'
+
     context = {
         'form': form,
         'student_rows': student_rows,
+        'passed_count': passed_count,
+        'failed_count': failed_count,
+        'failed_action': failed_action,
         'from_session': from_session,
         'from_class': from_class,
         'from_section': from_section,

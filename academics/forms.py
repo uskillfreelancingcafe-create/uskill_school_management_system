@@ -38,6 +38,12 @@ class ClassSubjectForm(forms.ModelForm):
 
 
 class PromotionFilterForm(forms.Form):
+    FAILED_ACTION_CHOICES = (
+        ('RETAIN', 'Retain Failed Students in Current Class (Default)'),
+        ('PROMOTE', 'Promote Failed Students (Grace / Trial Promotion)'),
+        ('EXCLUDE', 'Exclude Failed Students from Transition'),
+    )
+
     from_session = forms.ModelChoiceField(
         queryset=ClassLevel.objects.none(),
         label="From Academic Session",
@@ -73,6 +79,13 @@ class PromotionFilterForm(forms.Form):
         label="Default Target Section",
         empty_label="Select Default Section (Optional)",
         required=False
+    )
+    failed_action = forms.ChoiceField(
+        choices=FAILED_ACTION_CHOICES,
+        initial='RETAIN',
+        required=False,
+        label="Policy for Failed Students",
+        widget=forms.Select(attrs={'class': 'form-select'})
     )
 
     def __init__(self, *args, **kwargs):

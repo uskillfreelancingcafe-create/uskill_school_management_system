@@ -384,6 +384,100 @@ class AcademicsViewsTests(TestCase):
         enr_a2 = StudentEnrollment.objects.get(student=st_a, session=s2)
         self.assertEqual(enr_a2.roll_number, 2) # Automatically assigned Merit Rank 2
 
+    def test_student_promotion_failed_students_policy_options(self):
+        """
+        Verify that administrator can choose whether to promote, retain, or exclude failed students:
+        1. Default 'RETAIN' policy: failed students default to 'RETAIN'.
+        2. 'PROMOTE' policy: failed students default to 'PROMOTE' (grace promotion).
+        3. 'EXCLUDE' policy: failed students default to 'EXCLUDE' (do nothing).
+        """
+        from examinations.models import Exam, ExamSubject, StudentMark, GradeScale
+        from decimal import Decimal
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00)
+
+        s1 = AcademicSession.objects.create(name="2026-Session-Policy", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        s2 = AcademicSession.objects.create(name="2027-Session-Policy", start_date=date(2027, 1, 1), end_date=date(2027, 12, 31))
+
+        c_src = ClassLevel.objects.create(name="Grade 4", numeric_order=4)
+        c_dst = ClassLevel.objects.create(name="Grade 5", numeric_order=5)
+        sec_src = Section.objects.create(class_level=c_src, name="A")
+        sec_dst = Section.objects.create(class_level=c_dst, name="A")
+
+        sub = Subject.objects.create(name="General Science", code="GSCI-4", full_marks=100, pass_marks=33)
+
+        # Passed Student
+        st_pass = Student.objects.create(
+            admission_number="ADM-P1", first_name="Pass", last_name="Student",
+            gender="M", date_of_birth=date(2012, 1, 1), parent_phone="01711111111"
+        )
+        StudentEnrollment.objects.create(student=st_pass, session=s1, class_level=c_src, section=sec_src, roll_number=1)
+
+        # Failed Student
+        st_fail = Student.objects.create(
+            admission_number="ADM-F1", first_name="Fail", last_name="Student",
+            gender="F", date_of_birth=date(2012, 2, 2), parent_phone="01722222222"
+        )
+        StudentEnrollment.objects.create(student=st_fail, session=s1, class_level=c_src, section=sec_src, roll_number=2)
+
+        exam = Exam.objects.create(name="Annual 2026", session=s1, start_date=date(2026, 11, 1), end_date=date(2026, 11, 15))
+        es = ExamSubject.objects.create(exam=exam, subject=sub, class_level=c_src, full_marks=100, pass_marks=33)
+
+        StudentMark.objects.create(exam_subject=es, student=st_pass, marks_obtained=Decimal('85.00'))
+        StudentMark.objects.create(exam_subject=es, student=st_fail, marks_obtained=Decimal('20.00')) # Failed!
+
+        self.client.force_login(self.admin)
+        base_params = {
+            'from_session': s1.id,
+            'from_class': c_src.id,
+            'from_section': sec_src.id,
+            'to_session': s2.id,
+            'to_class': c_dst.id,
+            'to_section': sec_dst.id,
+        }
+
+        # Case 1: Default / 'RETAIN' policy
+        res_retain = self.client.get(reverse('student_promotion'), {**base_params, 'failed_action': 'RETAIN'})
+        self.assertEqual(res_retain.status_code, 200)
+        rows_retain = {r['student'].id: r for r in res_retain.context['student_rows']}
+        self.assertEqual(rows_retain[st_pass.id]['default_action'], 'PROMOTE')
+        self.assertEqual(rows_retain[st_fail.id]['default_action'], 'RETAIN')
+        self.assertTrue(rows_retain[st_fail.id]['is_failed'])
+
+        # Case 2: 'PROMOTE' policy (Grace / Trial Promotion for failed students)
+        res_promote = self.client.get(reverse('student_promotion'), {**base_params, 'failed_action': 'PROMOTE'})
+        self.assertEqual(res_promote.status_code, 200)
+        rows_promote = {r['student'].id: r for r in res_promote.context['student_rows']}
+        self.assertEqual(rows_promote[st_pass.id]['default_action'], 'PROMOTE')
+        self.assertEqual(rows_promote[st_fail.id]['default_action'], 'PROMOTE')
+
+        # Case 3: 'EXCLUDE' policy (Exclude failed students from transition)
+        res_exclude = self.client.get(reverse('student_promotion'), {**base_params, 'failed_action': 'EXCLUDE'})
+        self.assertEqual(res_exclude.status_code, 200)
+        rows_exclude = {r['student'].id: r for r in res_exclude.context['student_rows']}
+        self.assertEqual(rows_exclude[st_pass.id]['default_action'], 'PROMOTE')
+        self.assertEqual(rows_exclude[st_fail.id]['default_action'], 'EXCLUDE')
+
+        # Case 4: Execute POST with EXCLUDE on failed student and PROMOTE on passed student
+        post_url = f"{reverse('student_promotion')}?from_session={s1.id}&from_class={c_src.id}&from_section={sec_src.id}&to_session={s2.id}&to_class={c_dst.id}&to_section={sec_dst.id}&failed_action=EXCLUDE"
+        post_data = {
+            f'action_{st_pass.id}': 'PROMOTE',
+            f'section_{st_pass.id}': sec_dst.id,
+            f'roll_{st_pass.id}': '1',
+            f'action_{st_fail.id}': 'EXCLUDE',
+            f'section_{st_fail.id}': sec_dst.id,
+            f'roll_{st_fail.id}': '2',
+        }
+        res_post = self.client.post(post_url, data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, "1 students excluded")
+
+        # Passed student has Grade 5 enrollment
+        self.assertTrue(StudentEnrollment.objects.filter(student=st_pass, session=s2, class_level=c_dst).exists())
+        # Failed student was excluded -> no enrollment in s2
+        self.assertFalse(StudentEnrollment.objects.filter(student=st_fail, session=s2).exists())
+
     def test_timetable_views_get_post_and_delete(self):
         session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
         sec = Section.objects.create(class_level=self.class_level, name="A")
