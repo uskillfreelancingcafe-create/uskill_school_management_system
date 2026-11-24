@@ -504,39 +504,68 @@ class AcademicsViewsTests(TestCase):
 
         # Junior classes (Grades 6 to 8)
         for cl in [cl6, cl7, cl8]:
-            ban2 = cl.offered_subjects.get(code='BAN102J')
+            ban2 = cl.offered_subjects.get(code='102J')
             self.assertEqual(ban2.name, 'BANGLA 2ND PAPER')
             self.assertEqual(float(ban2.full_marks), 50.00)
             self.assertEqual(float(ban2.pass_marks), 16.50)
             self.assertEqual(float(ban2.cq_full_marks), 35.00)
             self.assertEqual(float(ban2.mcq_full_marks), 15.00)
-            self.assertFalse(cl.offered_subjects.filter(code='BAN102').exists())
+            self.assertFalse(cl.offered_subjects.filter(code='102').exists())
 
-            eng2 = cl.offered_subjects.get(code='ENG102J')
+            eng2 = cl.offered_subjects.get(code='108J')
             self.assertEqual(eng2.name, 'ENGLISH 2ND PAPER')
             self.assertEqual(float(eng2.full_marks), 50.00)
             self.assertEqual(float(eng2.pass_marks), 16.50)
             self.assertEqual(float(eng2.cq_full_marks), 50.00)
             self.assertFalse(eng2.has_mcq)
-            self.assertFalse(cl.offered_subjects.filter(code='ENG102').exists())
+            self.assertFalse(cl.offered_subjects.filter(code='108').exists())
 
         # Senior classes (Grades 9 & 10)
         for cl in [cl9, cl10]:
-            ban2_sr = cl.offered_subjects.get(code='BAN102')
+            ban2_sr = cl.offered_subjects.get(code='102')
             self.assertEqual(ban2_sr.name, 'BANGLA 2ND PAPER')
             self.assertEqual(float(ban2_sr.full_marks), 100.00)
             self.assertEqual(float(ban2_sr.pass_marks), 33.00)
             self.assertEqual(float(ban2_sr.cq_full_marks), 70.00)
             self.assertEqual(float(ban2_sr.mcq_full_marks), 30.00)
-            self.assertFalse(cl.offered_subjects.filter(code='BAN102J').exists())
+            self.assertFalse(cl.offered_subjects.filter(code='102J').exists())
 
-            eng2_sr = cl.offered_subjects.get(code='ENG102')
+            eng2_sr = cl.offered_subjects.get(code='108')
             self.assertEqual(eng2_sr.name, 'ENGLISH 2ND PAPER')
             self.assertEqual(float(eng2_sr.full_marks), 100.00)
             self.assertEqual(float(eng2_sr.pass_marks), 33.00)
             self.assertEqual(float(eng2_sr.cq_full_marks), 100.00)
             self.assertFalse(eng2_sr.has_mcq)
-            self.assertFalse(cl.offered_subjects.filter(code='ENG102J').exists())
+            self.assertFalse(cl.offered_subjects.filter(code='108J').exists())
+
+    def test_nctb_official_subject_codes(self):
+        """
+        Verify that all official Bangladesh education board / NCTB SSC subject codes
+        are correctly configured by seed_nctb_subjects.
+        """
+        from django.core.management import call_command
+        call_command('seed_nctb_subjects')
+
+        expected_codes = {
+            '101': 'BANGLA 1ST PAPER',
+            '102': 'BANGLA 2ND PAPER',
+            '107': 'ENGLISH 1ST PAPER',
+            '108': 'ENGLISH 2ND PAPER',
+            '109': 'MATHEMATICS',
+            '150': 'BANGLADESH AND GLOBAL STUDIES',
+            '154': 'INFORMATION AND COMMUNICATION TECHNOLOGY (ICT)',
+            '111': 'ISLAM AND MORAL EDUCATION',
+            '112': 'HINDU RELIGION AND MORAL EDUCATION',
+            '126': 'HIGHER MATHEMATICS',
+            '136': 'PHYSICS',
+            '137': 'CHEMISTRY',
+            '138': 'BIOLOGY',
+        }
+
+        for code, expected_name in expected_codes.items():
+            sub = Subject.objects.filter(code=code).first()
+            self.assertIsNotNone(sub, f"Subject with code {code} must exist.")
+            self.assertEqual(sub.name, expected_name)
 
 
 

@@ -37,7 +37,7 @@ class Command(BaseCommand):
         subjects_data = [
             {
                 "name": "BANGLA 1ST PAPER",
-                "code": "BAN101",
+                "code": "101",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -48,7 +48,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "BANGLA 2ND PAPER",
-                "code": "BAN102",
+                "code": "102",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -59,7 +59,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "BANGLA 2ND PAPER",
-                "code": "BAN102J",
+                "code": "102J",
                 "classes": junior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('35.00'), "cq_pass_marks": Decimal('11.55'),
                 "has_mcq": True, "mcq_full_marks": Decimal('15.00'), "mcq_pass_marks": Decimal('4.95'),
@@ -70,7 +70,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "ENGLISH 1ST PAPER",
-                "code": "ENG101",
+                "code": "107",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('100.00'), "cq_pass_marks": Decimal('33.00'), # WRITTEN 100
                 "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
@@ -81,7 +81,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "ENGLISH 2ND PAPER",
-                "code": "ENG102",
+                "code": "108",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('100.00'), "cq_pass_marks": Decimal('33.00'), # WRITTEN 100
                 "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
@@ -92,7 +92,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "ENGLISH 2ND PAPER",
-                "code": "ENG102J",
+                "code": "108J",
                 "classes": junior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('16.50'), # WRITTEN 50
                 "has_mcq": False, "mcq_full_marks": Decimal('0.00'), "mcq_pass_marks": Decimal('0.00'),
@@ -103,7 +103,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "MATHEMATICS",
-                "code": "MATH101",
+                "code": "109",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -113,8 +113,8 @@ class Command(BaseCommand):
                 "is_optional": False,
             },
             {
-                "name": "ISLAM AND MORALITY EDUCATION",
-                "code": "ISL101",
+                "name": "ISLAM AND MORAL EDUCATION",
+                "code": "111",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -124,8 +124,8 @@ class Command(BaseCommand):
                 "is_optional": False,
             },
             {
-                "name": "HINDU AND MORALITY EDUCATION",
-                "code": "HIN101",
+                "name": "HINDU RELIGION AND MORAL EDUCATION",
+                "code": "112",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -135,8 +135,8 @@ class Command(BaseCommand):
                 "is_optional": False,
             },
             {
-                "name": "ICT",
-                "code": "ICT101",
+                "name": "INFORMATION AND COMMUNICATION TECHNOLOGY (ICT)",
+                "code": "154",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('25.00'), "cq_pass_marks": Decimal('8.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -147,7 +147,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "SCIENCE",
-                "code": "SCI101",
+                "code": "127",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -158,7 +158,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "BANGLADESH AND GLOBAL STUDIES",
-                "code": "BGS101",
+                "code": "150",
                 "classes": all_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -169,7 +169,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "PHYSICS",
-                "code": "PHY101",
+                "code": "136",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('17.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -180,7 +180,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "HISTORY OF BANGLADESH AND WORLD CIVILIZATION",
-                "code": "HIS101",
+                "code": "153",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -191,7 +191,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "ACCOUNTING",
-                "code": "ACC101",
+                "code": "146",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -202,7 +202,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "CHEMISTRY",
-                "code": "CHE101",
+                "code": "137",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('17.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -213,7 +213,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "GEOGRAPHY",
-                "code": "GEO101",
+                "code": "110",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -224,7 +224,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "FINANCE AND BANKING",
-                "code": "FIN101",
+                "code": "152",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -235,7 +235,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "BIOLOGY",
-                "code": "BIO101",
+                "code": "138",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('17.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -246,7 +246,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "CIVICS AND CITIZENSHIP",
-                "code": "CIV101",
+                "code": "140",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -257,7 +257,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "BUSINESS ENTREPRENEURSHIP",
-                "code": "BUE101",
+                "code": "143",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('70.00'), "cq_pass_marks": Decimal('23.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('30.00'), "mcq_pass_marks": Decimal('10.00'),
@@ -267,8 +267,8 @@ class Command(BaseCommand):
                 "is_optional": False,
             },
             {
-                "name": "HIGHER MATHS",
-                "code": "HMATH101",
+                "name": "HIGHER MATHEMATICS",
+                "code": "126",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('17.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -279,7 +279,7 @@ class Command(BaseCommand):
             },
             {
                 "name": "AGRICULTURE",
-                "code": "AGR101",
+                "code": "134",
                 "classes": senior_classes,
                 "has_cq": True, "cq_full_marks": Decimal('50.00'), "cq_pass_marks": Decimal('17.00'),
                 "has_mcq": True, "mcq_full_marks": Decimal('25.00'), "mcq_pass_marks": Decimal('8.00'),
@@ -305,10 +305,10 @@ class Command(BaseCommand):
         # 3. Synchronize any existing ExamSubjects for junior classes (Grades 6-8)
         try:
             from examinations.models import ExamSubject
-            junior_ban = Subject.objects.filter(code="BAN102J").first()
+            junior_ban = Subject.objects.filter(code__in=["102J", "BAN102J"]).first()
             if junior_ban:
                 ExamSubject.objects.filter(
-                    subject__code="BAN102",
+                    subject__code__in=["102", "BAN102"],
                     class_level__numeric_order__in=[6, 7, 8]
                 ).update(
                     subject=junior_ban,
@@ -325,10 +325,10 @@ class Command(BaseCommand):
                     pass_marks=junior_ban.pass_marks,
                 )
 
-            junior_eng = Subject.objects.filter(code="ENG102J").first()
+            junior_eng = Subject.objects.filter(code__in=["108J", "ENG102J"]).first()
             if junior_eng:
                 ExamSubject.objects.filter(
-                    subject__code="ENG102",
+                    subject__code__in=["108", "ENG102"],
                     class_level__numeric_order__in=[6, 7, 8]
                 ).update(
                     subject=junior_eng,

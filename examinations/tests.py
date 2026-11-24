@@ -460,6 +460,84 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("col-stat", html)
         self.assertIn("col-action", html)
 
+    def test_numeric_nctb_subject_codes_handling(self):
+        """
+        Verify that official 3-digit NCTB subject codes (101, 102, 107, 108, 109,
+        150, 154, 111, 112, 126, 136, 137, 138) are correctly handled across
+        combined subject detection, religion classification, ordering, and tabulation column grouping.
+        """
+        from examinations.models import (
+            get_combined_subject_type,
+            get_subject_religion_type,
+            get_subject_order_priority,
+            get_short_subject_name,
+            get_tabulation_subject_short_name,
+            get_tabulation_column_group,
+        )
+
+        # 1. Combined subject detection
+        self.assertEqual(get_combined_subject_type('101', 'BANGLA 1ST PAPER'), ('BANGLA', 1))
+        self.assertEqual(get_combined_subject_type('102', 'BANGLA 2ND PAPER'), ('BANGLA', 2))
+        self.assertEqual(get_combined_subject_type('102J', 'BANGLA 2ND PAPER'), ('BANGLA', 2))
+        self.assertEqual(get_combined_subject_type('107', 'ENGLISH 1ST PAPER'), ('ENGLISH', 1))
+        self.assertEqual(get_combined_subject_type('108', 'ENGLISH 2ND PAPER'), ('ENGLISH', 2))
+        self.assertEqual(get_combined_subject_type('108J', 'ENGLISH 2ND PAPER'), ('ENGLISH', 2))
+
+        # 2. Religion classification
+        class MockSub:
+            def __init__(self, name, code, group=""):
+                self.name = name
+                self.code = code
+                self.group = group
+
+        sub_isl = MockSub('ISLAM AND MORAL EDUCATION', '111', 'Islam only')
+        sub_hin = MockSub('HINDU RELIGION AND MORAL EDUCATION', '112', 'Hindu only')
+        self.assertEqual(get_subject_religion_type(sub_isl), 'islam')
+        self.assertEqual(get_subject_religion_type(sub_hin), 'hindu')
+
+        # 3. Subject order priority
+        sub_ban1 = MockSub('BANGLA 1ST PAPER', '101')
+        sub_eng1 = MockSub('ENGLISH 1ST PAPER', '107')
+        sub_math = MockSub('MATHEMATICS', '109')
+        sub_hmath = MockSub('HIGHER MATHEMATICS', '126')
+        sub_phy = MockSub('PHYSICS', '136')
+        sub_bgs = MockSub('BANGLADESH AND GLOBAL STUDIES', '150')
+        sub_ict = MockSub('INFORMATION AND COMMUNICATION TECHNOLOGY (ICT)', '154')
+
+        self.assertEqual(get_subject_order_priority(sub_ban1)[0], 1)
+        self.assertEqual(get_subject_order_priority(sub_eng1)[0], 2)
+        self.assertEqual(get_subject_order_priority(sub_math)[:2], (3, 1))
+        self.assertEqual(get_subject_order_priority(sub_hmath)[:2], (3, 2))
+        self.assertEqual(get_subject_order_priority(sub_isl)[0], 4)
+        self.assertEqual(get_subject_order_priority(sub_phy)[0], 5)
+        self.assertEqual(get_subject_order_priority(sub_bgs)[0], 6)
+        self.assertEqual(get_subject_order_priority(sub_ict)[0], 8)
+
+        # 4. Tabulation shortened names
+        self.assertEqual(get_tabulation_subject_short_name(sub_phy), 'Phy')
+        self.assertEqual(get_tabulation_subject_short_name(MockSub('CHEMISTRY', '137')), 'Chem')
+        self.assertEqual(get_tabulation_subject_short_name(MockSub('BIOLOGY', '138')), 'Bio')
+        self.assertEqual(get_tabulation_subject_short_name(sub_hmath), 'H.Math')
+        self.assertEqual(get_tabulation_subject_short_name(sub_bgs), 'BGDS')
+        self.assertEqual(get_tabulation_subject_short_name(sub_ict), 'ICT')
+        self.assertEqual(get_tabulation_subject_short_name(sub_isl), 'Islam')
+        self.assertEqual(get_tabulation_subject_short_name(sub_hin), 'Hindu')
+        self.assertEqual(get_tabulation_subject_short_name(sub_ban1), 'Ban 1st')
+        self.assertEqual(get_tabulation_subject_short_name(MockSub('BANGLA 2ND PAPER', '102')), 'Ban 2nd')
+        self.assertEqual(get_tabulation_subject_short_name(sub_eng1), 'Eng 1st')
+        self.assertEqual(get_tabulation_subject_short_name(MockSub('ENGLISH 2ND PAPER', '108')), 'Eng 2nd')
+        self.assertEqual(get_tabulation_subject_short_name(sub_math), 'Math')
+
+        # 5. Tabulation column grouping in senior classes
+        senior_cl = self.class_level
+        self.assertEqual(get_tabulation_column_group(sub_isl, senior_cl)[0], 'RELIGION')
+        self.assertEqual(get_tabulation_column_group(sub_hin, senior_cl)[0], 'RELIGION')
+        self.assertEqual(get_tabulation_column_group(sub_bgs, senior_cl)[0], 'SCI_BGDS')
+        self.assertEqual(get_tabulation_column_group(sub_phy, senior_cl)[0], 'PHY_HIS_ACC')
+        self.assertEqual(get_tabulation_column_group(MockSub('CHEMISTRY', '137'), senior_cl)[0], 'CHE_GEO_FIN')
+        self.assertEqual(get_tabulation_column_group(MockSub('BIOLOGY', '138'), senior_cl)[0], 'BIO_CIV_BUE')
+        self.assertEqual(get_tabulation_column_group(sub_hmath, senior_cl)[0], 'HMATH_AGR')
+
     def test_report_card_pdf_view(self):
         StudentMark.objects.create(
             exam_subject=self.exam_subject,

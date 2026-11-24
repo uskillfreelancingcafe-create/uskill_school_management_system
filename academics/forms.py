@@ -27,7 +27,7 @@ class SubjectForm(forms.ModelForm):
         fields = ['name', 'code', 'is_optional']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'e.g. Mathematics'}),
-            'code': forms.TextInput(attrs={'placeholder': 'e.g. MATH101'}),
+            'code': forms.TextInput(attrs={'placeholder': 'e.g. 101 or 109'}),
         }
 
 

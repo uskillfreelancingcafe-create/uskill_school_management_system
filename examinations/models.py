@@ -140,13 +140,13 @@ def get_combined_subject_type(subject_code, subject_name=""):
     code = (subject_code or '').strip().upper()
     name = (subject_name or '').strip().upper()
 
-    if code == 'BAN101' or 'BANGLA 1' in name or 'BANGLA 1ST' in name or 'BENGALI 1ST' in name:
+    if code in ('BAN101', '101') or 'BANGLA 1' in name or 'BANGLA 1ST' in name or 'BENGALI 1ST' in name:
         return ('BANGLA', 1)
-    if code in ('BAN102J', 'BAN102') or 'BANGLA 2' in name or 'BANGLA 2ND' in name or 'BENGALI 2ND' in name:
+    if code in ('BAN102J', 'BAN102', '102', '102J') or 'BANGLA 2' in name or 'BANGLA 2ND' in name or 'BENGALI 2ND' in name:
         return ('BANGLA', 2)
-    if code == 'ENG101' or 'ENGLISH 1' in name or 'ENGLISH 1ST' in name:
+    if code in ('ENG101', '107') or 'ENGLISH 1' in name or 'ENGLISH 1ST' in name:
         return ('ENGLISH', 1)
-    if code in ('ENG102J', 'ENG102') or 'ENGLISH 2' in name or 'ENGLISH 2ND' in name:
+    if code in ('ENG102J', 'ENG102', '108', '108J') or 'ENGLISH 2' in name or 'ENGLISH 2ND' in name:
         return ('ENGLISH', 2)
     return None
 
@@ -162,13 +162,13 @@ def get_subject_religion_type(subject):
     code = (getattr(subject, 'code', '') or '').strip().lower()
     group = (getattr(subject, 'group', '') or '').strip().lower()
 
-    if 'islam' in name or 'islam' in group or code.startswith('isl'):
+    if 'islam' in name or 'islam' in group or code.startswith('isl') or code == '111':
         return 'islam'
-    if 'hindu' in name or 'hindu' in group or code.startswith('hin'):
+    if 'hindu' in name or 'hindu' in group or code.startswith('hin') or code == '112':
         return 'hindu'
-    if 'christ' in name or 'christ' in group or code.startswith('chr'):
+    if 'christ' in name or 'christ' in group or code.startswith('chr') or code == '113':
         return 'christian'
-    if 'buddh' in name or 'buddh' in group or code.startswith('bud'):
+    if 'buddh' in name or 'buddh' in group or code.startswith('bud') or code == '114':
         return 'buddhist'
     return None
 
@@ -287,60 +287,61 @@ def get_subject_order_priority(subject):
     code = (getattr(subject, 'code', '') or '').strip().upper()
 
     # 1. Bangla (exclude Bangladesh and Global Studies)
-    if (('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN')) and 'BANGLADESH' not in name):
-        if '1' in name or '1ST' in name or code == 'BAN101':
+    if (('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN') or code in ('101', '102', '102J')) and 'BANGLADESH' not in name):
+        if '1' in name or '1ST' in name or code in ('BAN101', '101'):
             return (1, 1, name)
-        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J'):
+        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J', '102', '102J'):
             return (1, 2, name)
         return (1, 3, name)
 
     # 2. English
-    if 'ENGLISH' in name or code.startswith('ENG'):
-        if '1' in name or '1ST' in name or code == 'ENG101':
+    if 'ENGLISH' in name or code.startswith('ENG') or code in ('107', '108', '108J'):
+        if '1' in name or '1ST' in name or code in ('ENG101', '107'):
             return (2, 1, name)
-        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J'):
+        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J', '108', '108J'):
             return (2, 2, name)
         return (2, 3, name)
 
     # 3. Maths
-    if 'HIGHER MATH' in name or code.startswith('HMATH'):
+    if 'HIGHER MATH' in name or code.startswith('HMATH') or code in ('HMATH101', '126'):
         return (3, 2, name)
-    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH'):
+    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH') or code in ('MATH101', '109'):
         return (3, 1, name)
 
     # 4. Religion
-    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY']) or \
-       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']):
-        if 'ISLAM' in name or code.startswith('ISL'):
+    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY', 'MORAL']) or \
+       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']) or \
+       code in ('111', '112', '113', '114'):
+        if 'ISLAM' in name or code.startswith('ISL') or code == '111':
             return (4, 1, name)
-        if 'HINDU' in name or code.startswith('HIN'):
+        if 'HINDU' in name or code.startswith('HIN') or code == '112':
             return (4, 2, name)
-        if 'CHRIST' in name or code.startswith('CHR'):
+        if 'CHRIST' in name or code.startswith('CHR') or code == '113':
             return (4, 3, name)
-        if 'BUDDH' in name or code.startswith('BUD'):
+        if 'BUDDH' in name or code.startswith('BUD') or code == '114':
             return (4, 4, name)
         return (4, 5, name)
 
     # 5. Science
-    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101':
+    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code in ('SCI101', '127'):
         return (5, 1, name)
-    if 'PHYSIC' in name or code.startswith('PHY'):
+    if 'PHYSIC' in name or code.startswith('PHY') or code in ('PHY101', '136'):
         return (5, 2, name)
-    if 'CHEMIST' in name or code.startswith('CHE'):
+    if 'CHEMIST' in name or code.startswith('CHE') or code in ('CHE101', '137'):
         return (5, 3, name)
-    if 'BIOLOG' in name or code.startswith('BIO'):
+    if 'BIOLOG' in name or code.startswith('BIO') or code in ('BIO101', '138'):
         return (5, 4, name)
     if 'SCIENCE' in name:
         return (5, 5, name)
 
     # 6. Bangladesh and global studies (BGS)
-    if 'BANGLADESH' in name or 'BGS' in name or code.startswith('BGS'):
+    if 'BANGLADESH' in name or 'BGS' in name or code.startswith('BGS') or code in ('BGS101', '150'):
         return (6, 1, name)
-    if 'HISTOR' in name or code.startswith('HIS'):
+    if 'HISTOR' in name or code.startswith('HIS') or code in ('HIS101', '153'):
         return (6, 2, name)
-    if 'CIVIC' in name or code.startswith('CIV'):
+    if 'CIVIC' in name or code.startswith('CIV') or code in ('CIV101', '140'):
         return (6, 3, name)
-    if 'GEOGRAPH' in name or code.startswith('GEO'):
+    if 'GEOGRAPH' in name or code.startswith('GEO') or code in ('GEO101', '110'):
         return (6, 4, name)
 
     # 7. Arts and Crafts
@@ -348,19 +349,19 @@ def get_subject_order_priority(subject):
         return (7, 1, name)
 
     # 8. ICT
-    if 'ICT' in name or 'INFORMATION' in name or 'COMPUTER' in name or code.startswith('ICT'):
+    if 'ICT' in name or 'INFORMATION' in name or 'COMPUTER' in name or code.startswith('ICT') or code in ('ICT101', '154'):
         return (8, 1, name)
 
     # 9. Other subjects
     if 'PHYSICAL' in name or 'HEALTH' in name:
         return (9, 1, name)
-    if 'AGRICULTUR' in name or code.startswith('AGR'):
+    if 'AGRICULTUR' in name or code.startswith('AGR') or code in ('AGR101', '134'):
         return (9, 2, name)
-    if 'ACCOUNT' in name or code.startswith('ACC'):
+    if 'ACCOUNT' in name or code.startswith('ACC') or code in ('ACC101', '146'):
         return (9, 3, name)
-    if 'FINANCE' in name or code.startswith('FIN'):
+    if 'FINANCE' in name or code.startswith('FIN') or code in ('FIN101', '152'):
         return (9, 4, name)
-    if 'ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE'):
+    if 'ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE') or code in ('BUE101', '143'):
         return (9, 5, name)
 
     return (10, 1, name)
@@ -383,69 +384,69 @@ def get_short_subject_name(subject_or_name, code=""):
     code_upper = (code or '').strip().upper()
 
     # Bangla
-    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN')) and 'BANGLADESH' not in name_upper:
-        if '1' in name_upper or '1ST' in name_upper or code_upper == 'BAN101':
+    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN') or code_upper in ('101', '102', '102J')) and 'BANGLADESH' not in name_upper:
+        if '1' in name_upper or '1ST' in name_upper or code_upper in ('BAN101', '101'):
             return 'Bangla 1st'
-        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J'):
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J', '102', '102J'):
             return 'Bangla 2nd'
         return 'Bangla'
 
     # English
-    if 'ENGLISH' in name_upper or code_upper.startswith('ENG'):
-        if '1' in name_upper or '1ST' in name_upper or code_upper == 'ENG101':
+    if 'ENGLISH' in name_upper or code_upper.startswith('ENG') or code_upper in ('107', '108', '108J'):
+        if '1' in name_upper or '1ST' in name_upper or code_upper in ('ENG101', '107'):
             return 'English 1st'
-        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J'):
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J', '108', '108J'):
             return 'English 2nd'
         return 'English'
 
     # Mathematics
-    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH'):
+    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH') or code_upper in ('HMATH101', '126'):
         return 'Higher Maths'
-    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH'):
+    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH') or code_upper in ('MATH101', '109'):
         return 'Mathematics'
 
     # Religion
-    if 'ISLAM' in name_upper or code_upper.startswith('ISL'):
+    if 'ISLAM' in name_upper or code_upper.startswith('ISL') or code_upper in ('ISL101', '111'):
         return 'Islam'
-    if 'HINDU' in name_upper or code_upper.startswith('HIN'):
+    if 'HINDU' in name_upper or code_upper.startswith('HIN') or code_upper in ('HIN101', '112'):
         return 'Hinduism'
-    if 'CHRIST' in name_upper or code_upper.startswith('CHR'):
+    if 'CHRIST' in name_upper or code_upper.startswith('CHR') or code_upper in ('CHR101', '113'):
         return 'Christianity'
-    if 'BUDDH' in name_upper or code_upper.startswith('BUD'):
+    if 'BUDDH' in name_upper or code_upper.startswith('BUD') or code_upper in ('BUD101', '114'):
         return 'Buddhism'
 
     # ICT
-    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT'):
+    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT') or code_upper in ('ICT101', '154'):
         return 'ICT'
 
     # History
-    if 'HISTOR' in name_upper or code_upper.startswith('HIS'):
+    if 'HISTOR' in name_upper or code_upper.startswith('HIS') or code_upper in ('HIS101', '153'):
         return 'History'
 
     # Science / BGDS / Groups
-    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper == 'SCI101':
+    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper in ('SCI101', '127'):
         return 'Science'
-    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or (
+    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or code_upper in ('BGS101', '150') or (
         'BANGLADESH' in name_upper and 'HISTOR' not in name_upper
     ):
         return 'BGDS'
-    if 'PHYSIC' in name_upper or code_upper.startswith('PHY'):
+    if 'PHYSIC' in name_upper or code_upper.startswith('PHY') or code_upper in ('PHY101', '136'):
         return 'Physics'
-    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC'):
+    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC') or code_upper in ('ACC101', '146'):
         return 'Accounting'
-    if 'CHEMIST' in name_upper or code_upper.startswith('CHE'):
+    if 'CHEMIST' in name_upper or code_upper.startswith('CHE') or code_upper in ('CHE101', '137'):
         return 'Chemistry'
-    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO'):
+    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO') or code_upper in ('GEO101', '110'):
         return 'Geography'
-    if 'FINANCE' in name_upper or code_upper.startswith('FIN'):
+    if 'FINANCE' in name_upper or code_upper.startswith('FIN') or code_upper in ('FIN101', '152'):
         return 'Finance & Banking'
-    if 'BIOLOG' in name_upper or code_upper.startswith('BIO'):
+    if 'BIOLOG' in name_upper or code_upper.startswith('BIO') or code_upper in ('BIO101', '138'):
         return 'Biology'
-    if 'CIVIC' in name_upper or code_upper.startswith('CIV'):
+    if 'CIVIC' in name_upper or code_upper.startswith('CIV') or code_upper in ('CIV101', '140'):
         return 'Civics & Citizenship'
-    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE'):
+    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE') or code_upper in ('BUE101', '143'):
         return 'Business Entrepreneurship'
-    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR'):
+    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR') or code_upper in ('AGR101', '134'):
         return 'Agriculture'
     if 'PHYSICAL' in name_upper or 'HEALTH' in name_upper:
         return 'Physical Ed'
@@ -474,91 +475,91 @@ def get_tabulation_subject_short_name(subject_or_name, code=""):
     code_upper = (code or '').strip().upper()
 
     # Physics
-    if 'PHYSIC' in name_upper or code_upper.startswith('PHY'):
+    if 'PHYSIC' in name_upper or code_upper.startswith('PHY') or code_upper in ('PHY101', '136'):
         return 'Phy'
 
     # Chemistry
-    if 'CHEMIST' in name_upper or code_upper.startswith('CHE'):
+    if 'CHEMIST' in name_upper or code_upper.startswith('CHE') or code_upper in ('CHE101', '137'):
         return 'Chem'
 
     # Biology
-    if 'BIOLOG' in name_upper or code_upper.startswith('BIO'):
+    if 'BIOLOG' in name_upper or code_upper.startswith('BIO') or code_upper in ('BIO101', '138'):
         return 'Bio'
 
     # History
-    if 'HISTOR' in name_upper or code_upper.startswith('HIS'):
+    if 'HISTOR' in name_upper or code_upper.startswith('HIS') or code_upper in ('HIS101', '153'):
         return 'Hist'
 
     # Accounting
-    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC'):
+    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC') or code_upper in ('ACC101', '146'):
         return 'Acc'
 
     # Geography
-    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO'):
+    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO') or code_upper in ('GEO101', '110'):
         return 'Geo'
 
     # Finance & Banking
-    if 'FINANCE' in name_upper or code_upper.startswith('FIN'):
+    if 'FINANCE' in name_upper or code_upper.startswith('FIN') or code_upper in ('FIN101', '152'):
         return 'Fin'
 
     # Civics & Citizenship
-    if 'CIVIC' in name_upper or code_upper.startswith('CIV'):
+    if 'CIVIC' in name_upper or code_upper.startswith('CIV') or code_upper in ('CIV101', '140'):
         return 'Civ'
 
     # Business Entrepreneurship
-    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE'):
+    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE') or code_upper in ('BUE101', '143'):
         return 'B.Ent'
 
     # Higher Mathematics
-    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH'):
+    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH') or code_upper in ('HMATH101', '126'):
         return 'H.Math'
 
     # Agriculture
-    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR'):
+    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR') or code_upper in ('AGR101', '134'):
         return 'Agri'
 
     # Science
-    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper == 'SCI101':
+    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper in ('SCI101', '127'):
         return 'Sci'
 
     # Bangladesh and Global Studies
-    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or (
+    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or code_upper in ('BGS101', '150') or (
         'BANGLADESH' in name_upper and 'HISTOR' not in name_upper
     ):
         return 'BGDS'
 
     # Mathematics
-    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH'):
+    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH') or code_upper in ('MATH101', '109'):
         return 'Math'
 
     # Bangla
-    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN')) and 'BANGLADESH' not in name_upper:
-        if '1' in name_upper or '1ST' in name_upper or code_upper == 'BAN101':
+    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN') or code_upper in ('101', '102', '102J')) and 'BANGLADESH' not in name_upper:
+        if '1' in name_upper or '1ST' in name_upper or code_upper in ('BAN101', '101'):
             return 'Ban 1st'
-        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J'):
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J', '102', '102J'):
             return 'Ban 2nd'
         return 'Bangla'
 
     # English
-    if 'ENGLISH' in name_upper or code_upper.startswith('ENG'):
-        if '1' in name_upper or '1ST' in name_upper or code_upper == 'ENG101':
+    if 'ENGLISH' in name_upper or code_upper.startswith('ENG') or code_upper in ('107', '108', '108J'):
+        if '1' in name_upper or '1ST' in name_upper or code_upper in ('ENG101', '107'):
             return 'Eng 1st'
-        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J'):
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J', '108', '108J'):
             return 'Eng 2nd'
         return 'English'
 
     # Religion
-    if 'ISLAM' in name_upper or code_upper.startswith('ISL'):
+    if 'ISLAM' in name_upper or code_upper.startswith('ISL') or code_upper in ('ISL101', '111'):
         return 'Islam'
-    if 'HINDU' in name_upper or code_upper.startswith('HIN'):
+    if 'HINDU' in name_upper or code_upper.startswith('HIN') or code_upper in ('HIN101', '112'):
         return 'Hindu'
-    if 'CHRIST' in name_upper or code_upper.startswith('CHR'):
+    if 'CHRIST' in name_upper or code_upper.startswith('CHR') or code_upper in ('CHR101', '113'):
         return 'Christ'
-    if 'BUDDH' in name_upper or code_upper.startswith('BUD'):
+    if 'BUDDH' in name_upper or code_upper.startswith('BUD') or code_upper in ('BUD101', '114'):
         return 'Buddh'
 
     # ICT
-    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT'):
+    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT') or code_upper in ('ICT101', '154'):
         return 'ICT'
 
     # Physical Ed & Arts
@@ -605,8 +606,9 @@ def get_tabulation_column_group(subject, class_level=None):
     code = (getattr(subject, 'code', '') or '').strip().upper()
 
     # 1. Religion (All classes)
-    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY']) or \
-       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']):
+    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY', 'MORAL']) or \
+       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']) or \
+       code in ('111', '112', '113', '114'):
         return ('RELIGION', 'Religion', 60)
 
     # For groups 2-6, only combine in Senior classes (Grades 9 & 10 / has_groups)
@@ -615,31 +617,31 @@ def get_tabulation_column_group(subject, class_level=None):
         return None
 
     # 2. Science/BGDS (Senior only)
-    if (name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101') or \
-       ('GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or ('BANGLADESH' in name and 'HISTOR' not in name)):
+    if (name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code in ('SCI101', '127')) or \
+       ('GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or code in ('BGS101', '150') or ('BANGLADESH' in name and 'HISTOR' not in name)):
         return ('SCI_BGDS', 'Science/BGDS', 80)
 
     # 3. Physics / History / Accounting
-    if ('PHYSIC' in name or code.startswith('PHY')) or \
-       ('HISTOR' in name or code.startswith('HIS')) or \
-       ('ACCOUNT' in name or code.startswith('ACC')):
+    if ('PHYSIC' in name or code.startswith('PHY') or code in ('PHY101', '136')) or \
+       ('HISTOR' in name or code.startswith('HIS') or code in ('HIS101', '153')) or \
+       ('ACCOUNT' in name or code.startswith('ACC') or code in ('ACC101', '146')):
         return ('PHY_HIS_ACC', 'Physics/History/Accounting', 90)
 
     # 4. Chemistry / Geography / Finance & Banking
-    if ('CHEMIST' in name or code.startswith('CHE')) or \
-       ('GEOGRAPH' in name or code.startswith('GEO')) or \
-       ('FINANCE' in name or code.startswith('FIN')):
+    if ('CHEMIST' in name or code.startswith('CHE') or code in ('CHE101', '137')) or \
+       ('GEOGRAPH' in name or code.startswith('GEO') or code in ('GEO101', '110')) or \
+       ('FINANCE' in name or code.startswith('FIN') or code in ('FIN101', '152')):
         return ('CHE_GEO_FIN', 'Chemistry/Geography/Finance&Banking', 100)
 
     # 5. Biology / Civics & Citizenship / Business Entrepreneurship
-    if ('BIOLOG' in name or code.startswith('BIO')) or \
-       ('CIVIC' in name or code.startswith('CIV')) or \
-       ('ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE')):
+    if ('BIOLOG' in name or code.startswith('BIO') or code in ('BIO101', '138')) or \
+       ('CIVIC' in name or code.startswith('CIV') or code in ('CIV101', '140')) or \
+       ('ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE') or code in ('BUE101', '143')):
         return ('BIO_CIV_BUE', 'Biology/Civics&Citizenship/Business Entrepreneurship', 110)
 
     # 6. Higher Maths / Agriculture
-    if ('HIGHER MATH' in name or code.startswith('HMATH')) or \
-       ('AGRICULTUR' in name or code.startswith('AGR')):
+    if ('HIGHER MATH' in name or code.startswith('HMATH') or code in ('HMATH101', '126')) or \
+       ('AGRICULTUR' in name or code.startswith('AGR') or code in ('AGR101', '134')):
         return ('HMATH_AGR', 'Highermaths/Agriculture', 120)
 
     return None
@@ -652,33 +654,33 @@ def _get_standalone_column_priority(subject, class_level=None):
     name = (getattr(subject, 'name', '') or '').strip().upper()
     code = (getattr(subject, 'code', '') or '').strip().upper()
 
-    if ('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN')) and 'BANGLADESH' not in name:
-        if '1' in name or '1ST' in name or code == 'BAN101':
+    if ('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN') or code in ('101', '102', '102J')) and 'BANGLADESH' not in name:
+        if '1' in name or '1ST' in name or code in ('BAN101', '101'):
             return 10
-        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J'):
+        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J', '102', '102J'):
             return 20
         return 15
 
-    if 'ENGLISH' in name or code.startswith('ENG'):
-        if '1' in name or '1ST' in name or code == 'ENG101':
+    if 'ENGLISH' in name or code.startswith('ENG') or code in ('107', '108', '108J'):
+        if '1' in name or '1ST' in name or code in ('ENG101', '107'):
             return 30
-        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J'):
+        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J', '108', '108J'):
             return 40
         return 35
 
-    if 'HIGHER MATH' in name or code.startswith('HMATH'):
+    if 'HIGHER MATH' in name or code.startswith('HMATH') or code in ('HMATH101', '126'):
         return 120
 
-    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH'):
+    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH') or code in ('MATH101', '109'):
         return 50
 
-    if 'ICT' in name or 'INFORMATION' in name or code.startswith('ICT'):
+    if 'ICT' in name or 'INFORMATION' in name or code.startswith('ICT') or code in ('ICT101', '154'):
         return 70
 
-    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101':
+    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code in ('SCI101', '127'):
         return 75
 
-    if 'GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or ('BANGLADESH' in name and 'HISTOR' not in name):
+    if 'GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or code in ('BGS101', '150') or ('BANGLADESH' in name and 'HISTOR' not in name):
         return 78
 
     prio_tuple = get_subject_order_priority(subject)
