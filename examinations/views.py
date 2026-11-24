@@ -663,6 +663,16 @@ def report_card(request, student_id, exam_id):
     student = get_object_or_404(Student, id=student_id)
     exam = get_object_or_404(Exam, id=exam_id)
 
+    # Permission check: students can only access their own published report cards
+    is_user_student = getattr(request.user, 'is_student', False)
+    if is_user_student:
+        if not exam.is_published:
+            messages.error(request, "This examination result has not been published yet.")
+            return redirect('student_portal')
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == student):
+            messages.error(request, "You do not have permission to access this report card.")
+            return redirect('student_portal')
+
     enrollment = StudentEnrollment.objects.filter(
         student=student,
         session=exam.session
@@ -707,6 +717,13 @@ def report_card(request, student_id, exam_id):
     total_section_students = 0
     total_class_students = 0
 
+    # Student sequential navigation and search
+    nav_students = []
+    prev_student = None
+    next_student = None
+    current_student_index = None
+    total_nav_students = 0
+
     if enrollment and cl:
         class_enrollments = list(StudentEnrollment.objects.filter(
             session=exam.session,
@@ -716,6 +733,47 @@ def report_card(request, student_id, exam_id):
 
         section_enrollments = [e for e in class_enrollments if e.section_id == enrollment.section_id]
         total_section_students = len(section_enrollments)
+
+        # Build sequential navigation for staff/teachers
+        if not is_user_student:
+            nav_enrollments = list(section_enrollments if enrollment.section_id else class_enrollments)
+            nav_enrollments.sort(key=lambda e: (
+                e.roll_number if e.roll_number is not None else 999999,
+                e.student.admission_number or '',
+                e.student.full_name or ''
+            ))
+            total_nav_students = len(nav_enrollments)
+            cur_idx = next((i for i, e in enumerate(nav_enrollments) if e.student_id == student.id), -1)
+            if cur_idx != -1:
+                current_student_index = cur_idx + 1
+                if cur_idx > 0:
+                    p = nav_enrollments[cur_idx - 1]
+                    prev_student = {
+                        'id': p.student_id,
+                        'student_id': p.student_id,
+                        'full_name': p.student.full_name,
+                        'roll_number': p.roll_number,
+                        'admission_number': p.student.admission_number,
+                    }
+                if cur_idx < total_nav_students - 1:
+                    n = nav_enrollments[cur_idx + 1]
+                    next_student = {
+                        'id': n.student_id,
+                        'student_id': n.student_id,
+                        'full_name': n.student.full_name,
+                        'roll_number': n.roll_number,
+                        'admission_number': n.student.admission_number,
+                    }
+            for e in nav_enrollments:
+                nav_students.append({
+                    'id': e.student_id,
+                    'student_id': e.student_id,
+                    'full_name': e.student.full_name,
+                    'roll_number': e.roll_number,
+                    'admission_number': e.student.admission_number,
+                    'group': e.group or '',
+                    'is_current': e.student_id == student.id,
+                })
 
         exam_subjects = ensure_exam_subjects_for_class(exam, cl)
         class_marks = list(StudentMark.objects.filter(
@@ -796,6 +854,12 @@ def report_card(request, student_id, exam_id):
         'total_section_students': total_section_students,
         'total_class_students': total_class_students,
         'grade_scales': grade_scales,
+        'nav_students': nav_students,
+        'prev_student': prev_student,
+        'next_student': next_student,
+        'current_student_index': current_student_index,
+        'total_nav_students': total_nav_students,
+        'is_user_student': is_user_student,
     }
     return render(request, 'examinations/report_card.html', context)
 

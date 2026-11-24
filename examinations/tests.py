@@ -2943,6 +2943,287 @@ class TabulationColumnConsolidationTests(TestCase):
         self.assertEqual(len(hin_marks), 12)
 
 
+class MarksheetNavigationAndSearchTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(
+            username='admin_nav_test',
+            password='password',
+            role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=79.99, grade_point=3.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 9", numeric_order=9)
+        self.section = Section.objects.create(name="Section A", class_level=self.class_level)
+
+        self.subject = Subject.objects.create(
+            name="Bangla 1st Paper",
+            code="BAN101",
+            full_marks=100.00,
+            pass_marks=33.00,
+            group="General"
+        )
+        self.subject.classes.add(self.class_level)
+
+        self.exam = Exam.objects.create(
+            name="Annual Exam 2026",
+            session=self.session,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 20),
+            is_published=True
+        )
+
+        self.exam_subject = ExamSubject.objects.create(
+            exam=self.exam,
+            class_level=self.class_level,
+            subject=self.subject,
+            full_marks=100.00,
+            pass_marks=33.00,
+            has_cq=True,
+            cq_full_marks=70.00,
+            cq_pass_marks=23.00,
+            has_mcq=True,
+            mcq_full_marks=30.00,
+            mcq_pass_marks=10.00
+        )
+
+        # Create 3 enrolled students in Section A
+        self.std1 = Student.objects.create(
+            admission_number="ADM-001",
+            first_name="Alice",
+            last_name="Alom",
+            religion="Islam",
+            gender="F",
+            date_of_birth=date(2010, 1, 10)
+        )
+        self.enr1 = StudentEnrollment.objects.create(
+            student=self.std1,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1,
+            group="Science"
+        )
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.std1,
+            marks_obtained=85.00,
+            cq_marks=60.00,
+            mcq_marks=25.00
+        )
+
+        self.std2 = Student.objects.create(
+            admission_number="ADM-002",
+            first_name="Bob",
+            last_name="Barua",
+            religion="Islam",
+            gender="M",
+            date_of_birth=date(2010, 2, 15)
+        )
+        self.enr2 = StudentEnrollment.objects.create(
+            student=self.std2,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=2,
+            group="Science"
+        )
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.std2,
+            marks_obtained=75.00,
+            cq_marks=50.00,
+            mcq_marks=25.00
+        )
+
+        self.std3 = Student.objects.create(
+            admission_number="ADM-003",
+            first_name="Charlie",
+            last_name="Chowdhury",
+            religion="Islam",
+            gender="M",
+            date_of_birth=date(2010, 3, 20)
+        )
+        self.enr3 = StudentEnrollment.objects.create(
+            student=self.std3,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=3,
+            group="Science"
+        )
+        StudentMark.objects.create(
+            exam_subject=self.exam_subject,
+            student=self.std3,
+            marks_obtained=65.00,
+            cq_marks=45.00,
+            mcq_marks=20.00
+        )
+
+    def test_sequential_navigation_first_middle_last_students(self):
+        """
+        Verify prev_student, next_student, current_student_index, and total_nav_students
+        correctly reflect order by roll number for first, middle, and last students.
+        """
+        # First student (Roll 1)
+        res1 = self.client.get(reverse('report_card', args=[self.std1.id, self.exam.id]))
+        self.assertEqual(res1.status_code, 200)
+        self.assertIsNone(res1.context['prev_student'])
+        self.assertIsNotNone(res1.context['next_student'])
+        self.assertEqual(res1.context['next_student']['id'], self.std2.id)
+        self.assertEqual(res1.context['current_student_index'], 1)
+        self.assertEqual(res1.context['total_nav_students'], 3)
+
+        # Middle student (Roll 2)
+        res2 = self.client.get(reverse('report_card', args=[self.std2.id, self.exam.id]))
+        self.assertEqual(res2.status_code, 200)
+        self.assertIsNotNone(res2.context['prev_student'])
+        self.assertEqual(res2.context['prev_student']['id'], self.std1.id)
+        self.assertIsNotNone(res2.context['next_student'])
+        self.assertEqual(res2.context['next_student']['id'], self.std3.id)
+        self.assertEqual(res2.context['current_student_index'], 2)
+        self.assertEqual(res2.context['total_nav_students'], 3)
+
+        # Last student (Roll 3)
+        res3 = self.client.get(reverse('report_card', args=[self.std3.id, self.exam.id]))
+        self.assertEqual(res3.status_code, 200)
+        self.assertIsNotNone(res3.context['prev_student'])
+        self.assertEqual(res3.context['prev_student']['id'], self.std2.id)
+        self.assertIsNone(res3.context['next_student'])
+        self.assertEqual(res3.context['current_student_index'], 3)
+        self.assertEqual(res3.context['total_nav_students'], 3)
+
+    def test_navigation_html_elements_and_print_exclusion(self):
+        """
+        Verify that report_card.html renders navigation buttons, select list, search input,
+        and ensures no-print classes and styles are applied.
+        """
+        res1 = self.client.get(reverse('report_card', args=[self.std1.id, self.exam.id]))
+        self.assertEqual(res1.status_code, 200)
+
+        # Toolbar must carry no-print
+        self.assertContains(res1, 'student-nav-toolbar')
+        self.assertContains(res1, 'no-print student-nav-toolbar')
+
+        # First student: disabled Prev button, enabled Next button
+        self.assertContains(res1, '<button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnPrevStudent">')
+        next_url = reverse('report_card', args=[self.std2.id, self.exam.id])
+        self.assertContains(res1, f'href="{next_url}"')
+
+        # Search box with datalist and select dropdown
+        self.assertContains(res1, 'id="studentSearchInput"')
+        self.assertContains(res1, 'id="studentsSearchDatalist"')
+        self.assertContains(res1, 'id="studentSelectNav"')
+        self.assertContains(res1, 'Alice Alom')
+        self.assertContains(res1, 'Bob Barua')
+        self.assertContains(res1, 'Charlie Chowdhury')
+
+        # Position indicator
+        self.assertContains(res1, 'Roll #1')
+        self.assertContains(res1, '(1 of 3)')
+
+        # Third student: disabled Next button
+        res3 = self.client.get(reverse('report_card', args=[self.std3.id, self.exam.id]))
+        self.assertContains(res3, '<button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnNextStudent">')
+        prev_url = reverse('report_card', args=[self.std2.id, self.exam.id])
+        self.assertContains(res3, f'href="{prev_url}"')
+
+    def test_student_role_security_and_hidden_navigation(self):
+        """
+        Verify that when a student is logged in:
+        1. They can access their own published report card.
+        2. Navigation controls and search are hidden (cannot navigate to other students).
+        3. Access to another student's report card is blocked with a redirect.
+        4. If exam is not published, accessing report card is blocked.
+        """
+        student_user = User.objects.create_user(
+            username='student_alice',
+            password='password',
+            role=User.Role.STUDENT
+        )
+        self.std1.user = student_user
+        self.std1.save()
+
+        # Log in as Alice
+        self.client.force_login(student_user)
+
+        # 1. Alice views her own published report card -> Allowed, but NO navigation toolbar
+        res = self.client.get(reverse('report_card', args=[self.std1.id, self.exam.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['nav_students'], [])
+        self.assertIsNone(res.context['prev_student'])
+        self.assertIsNone(res.context['next_student'])
+        self.assertNotContains(res, 'student-nav-toolbar')
+        self.assertNotContains(res, 'id="studentSearchInput"')
+
+        # 2. Alice tries to view Bob's report card -> Redirected to student portal
+        res_bob = self.client.get(reverse('report_card', args=[self.std2.id, self.exam.id]))
+        self.assertEqual(res_bob.status_code, 302)
+        self.assertRedirects(res_bob, reverse('student_portal'))
+
+        # 3. Unpublished exam -> Redirected
+        self.exam.is_published = False
+        self.exam.save()
+        res_unpub = self.client.get(reverse('report_card', args=[self.std1.id, self.exam.id]))
+        self.assertEqual(res_unpub.status_code, 302)
+        self.assertRedirects(res_unpub, reverse('student_portal'))
+
+    def test_single_student_in_section(self):
+        """
+        When there is only one student in a section, navigation handles it gracefully:
+        Prev and Next are both None, and both buttons are disabled.
+        """
+        single_class = ClassLevel.objects.create(name="Class 8 Single", numeric_order=8)
+        single_sec = Section.objects.create(name="Section S", class_level=single_class)
+        solo_std = Student.objects.create(
+            admission_number="ADM-SOLO",
+            first_name="Solo",
+            last_name="Student",
+            religion="Islam",
+            gender="M",
+            date_of_birth=date(2011, 4, 1)
+        )
+        StudentEnrollment.objects.create(
+            student=solo_std,
+            session=self.session,
+            class_level=single_class,
+            section=single_sec,
+            roll_number=1
+        )
+        es_solo = ExamSubject.objects.create(
+            exam=self.exam,
+            class_level=single_class,
+            subject=self.subject,
+            full_marks=100.00,
+            pass_marks=33.00
+        )
+        StudentMark.objects.create(
+            exam_subject=es_solo,
+            student=solo_std,
+            marks_obtained=80.00
+        )
+
+        res = self.client.get(reverse('report_card', args=[solo_std.id, self.exam.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.context['prev_student'])
+        self.assertIsNone(res.context['next_student'])
+        self.assertEqual(res.context['current_student_index'], 1)
+        self.assertEqual(res.context['total_nav_students'], 1)
+        self.assertContains(res, '<button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnPrevStudent">')
+        self.assertContains(res, '<button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnNextStudent">')
+
+
+
 
 
 

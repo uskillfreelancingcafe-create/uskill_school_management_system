@@ -205,6 +205,92 @@
     </div>
 </div>
 
+{% if nav_students and not is_user_student %}
+<!-- Student Navigation & Search Toolbar (no-print) -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white no-print student-nav-toolbar">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-3">
+        <!-- Prev / Next / Position Navigation -->
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group shadow-sm" role="group" aria-label="Student Navigation">
+                {% if prev_student %}
+                <a href="{% url 'report_card' prev_student.id exam.id %}" 
+                   class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" 
+                   id="btnPrevStudent"
+                   title="Previous: Roll #{{ prev_student.roll_number|default:'-' }} - {{ prev_student.full_name }}"
+                   data-bs-toggle="tooltip">
+                    <i class="bi bi-chevron-left"></i>
+                    <span>Prev</span>
+                </a>
+                {% else %}
+                <button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnPrevStudent">
+                    <i class="bi bi-chevron-left"></i>
+                    <span>Prev</span>
+                </button>
+                {% endif %}
+
+                <span class="btn btn-light border fw-bold text-dark px-3 py-2 disabled d-inline-flex align-items-center" style="opacity: 1; cursor: default;">
+                    {% if enrollment and enrollment.section %}
+                    <span class="badge bg-primary-subtle text-primary border me-2">{{ enrollment.section.name }}</span>
+                    {% endif %}
+                    <span>Roll #{{ enrollment.roll_number|default:"-" }}</span>
+                    <span class="text-muted fw-normal ms-2 small">({{ current_student_index }} of {{ total_nav_students }})</span>
+                </span>
+
+                {% if next_student %}
+                <a href="{% url 'report_card' next_student.id exam.id %}" 
+                   class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" 
+                   id="btnNextStudent"
+                   title="Next: Roll #{{ next_student.roll_number|default:'-' }} - {{ next_student.full_name }}"
+                   data-bs-toggle="tooltip">
+                    <span>Next</span>
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+                {% else %}
+                <button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnNextStudent">
+                    <span>Next</span>
+                    <i class="bi bi-chevron-right"></i>
+                </button>
+                {% endif %}
+            </div>
+            
+            <small class="text-muted d-none d-xl-inline-flex align-items-center gap-1 ms-1">
+                <kbd class="bg-light text-muted border px-1 rounded">←</kbd>
+                <kbd class="bg-light text-muted border px-1 rounded">→</kbd>
+            </small>
+        </div>
+
+        <!-- Search & Select Dropdown -->
+        <div class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0" style="min-width: 320px; max-width: 520px;">
+            <div class="input-group shadow-sm">
+                <span class="input-group-text bg-white border-end-0 text-muted">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text" 
+                       id="studentSearchInput" 
+                       class="form-control border-start-0 border-end-0 ps-0" 
+                       placeholder="Search roll, name, admission..."
+                       list="studentsSearchDatalist"
+                       autocomplete="off"
+                       aria-label="Search student">
+                <datalist id="studentsSearchDatalist">
+                    {% for s in nav_students %}
+                    <option value="#{{ s.roll_number|default:'-' }} {{ s.full_name }} ({{ s.admission_number }})">
+                    {% endfor %}
+                </datalist>
+                <select id="studentSelectNav" class="form-select border-start bg-light" style="max-width: 210px;" aria-label="Select student">
+                    <option value="" disabled>Jump to student...</option>
+                    {% for s in nav_students %}
+                    <option value="{{ s.id }}" {% if s.is_current %}selected{% endif %}>
+                        #{{ s.roll_number|default:"-" }} - {{ s.full_name }}{% if s.group %} ({{ s.group }}){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <div class="card marksheet-card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white">
     <!-- Header -->
     <div class="marksheet-header text-center border-bottom pb-3 pb-md-4 mb-3 mb-md-4">
@@ -570,4 +656,156 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Bootstrap tooltips
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        tooltipTriggerList.forEach(function (el) {
+            new bootstrap.Tooltip(el);
+        });
+    }
+
+    {% if nav_students and not is_user_student %}
+    var allStudents = [
+        {% for s in nav_students %}
+        {
+            id: "{{ s.id }}",
+            name: "{{ s.full_name|escapejs }}",
+            roll: "{{ s.roll_number|default:''|escapejs }}",
+            admission: "{{ s.admission_number|escapejs }}",
+            group: "{{ s.group|default:''|escapejs }}",
+            isCurrent: {% if s.is_current %}true{% else %}false{% endif %}
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    var searchInput = document.getElementById('studentSearchInput');
+    var selectNav = document.getElementById('studentSelectNav');
+    var baseUrl = "{% url 'report_card' 0 exam.id %}";
+
+    function navigateTo(studentId) {
+        if (!studentId) return;
+        var targetUrl = baseUrl.replace('/0/', '/' + studentId + '/');
+        window.location.href = targetUrl;
+    }
+
+    if (selectNav) {
+        selectNav.addEventListener('change', function () {
+            navigateTo(this.value);
+        });
+    }
+
+    function renderSelectOptions(filterText) {
+        if (!selectNav) return;
+        var q = (filterText || '').trim().toLowerCase();
+        
+        selectNav.innerHTML = '<option value="" disabled' + (!q ? ' selected' : '') + '>Jump to student...</option>';
+
+        var matches = allStudents.filter(function (s) {
+            if (!q) return true;
+            return s.name.toLowerCase().includes(q) ||
+                   s.roll.toLowerCase().includes(q) ||
+                   s.admission.toLowerCase().includes(q) ||
+                   (s.group && s.group.toLowerCase().includes(q));
+        });
+
+        if (matches.length === 0) {
+            var opt = document.createElement('option');
+            opt.value = "";
+            opt.disabled = true;
+            opt.selected = true;
+            opt.textContent = "No matching students";
+            selectNav.appendChild(opt);
+        } else {
+            matches.forEach(function (s) {
+                var opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = '#' + (s.roll || '-') + ' - ' + s.name + (s.group ? ' (' + s.group + ')' : '');
+                if (s.isCurrent && !q) {
+                    opt.selected = true;
+                }
+                selectNav.appendChild(opt);
+            });
+        }
+    }
+
+    if (searchInput) {
+        // Live filter select options
+        searchInput.addEventListener('input', function () {
+            var val = this.value.trim();
+            // Check if input matches full datalist string
+            var exactDatalistMatch = allStudents.find(function (s) {
+                var entry = '#' + (s.roll || '-') + ' ' + s.name + ' (' + s.admission + ')';
+                return entry.toLowerCase() === val.toLowerCase();
+            });
+            if (exactDatalistMatch) {
+                navigateTo(exactDatalistMatch.id);
+                return;
+            }
+            renderSelectOptions(val);
+        });
+
+        // Quick jump on Enter key
+        searchInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                var q = this.value.trim().toLowerCase();
+                if (!q) return;
+
+                // Priority 1: Exact roll number match
+                var match = allStudents.find(function (s) { return s.roll.toLowerCase() === q; });
+                // Priority 2: Exact admission match
+                if (!match) {
+                    match = allStudents.find(function (s) { return s.admission.toLowerCase() === q; });
+                }
+                // Priority 3: Name match
+                if (!match) {
+                    match = allStudents.find(function (s) { return s.name.toLowerCase().includes(q); });
+                }
+                // Priority 4: First filtered result
+                if (!match) {
+                    var filtered = allStudents.filter(function (s) {
+                        return s.name.toLowerCase().includes(q) ||
+                               s.roll.toLowerCase().includes(q) ||
+                               s.admission.toLowerCase().includes(q);
+                    });
+                    if (filtered.length > 0) match = filtered[0];
+                }
+
+                if (match) {
+                    navigateTo(match.id);
+                }
+            } else if (e.key === 'Escape') {
+                this.value = '';
+                renderSelectOptions('');
+            }
+        });
+    }
+
+    // Keyboard navigation (ArrowLeft = Previous, ArrowRight = Next)
+    document.addEventListener('keydown', function (e) {
+        var activeTag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+        if (activeTag === 'input' || activeTag === 'select' || activeTag === 'textarea' || (document.activeElement && document.activeElement.isContentEditable)) {
+            return;
+        }
+
+        if (e.key === 'ArrowLeft') {
+            var prevBtn = document.getElementById('btnPrevStudent');
+            if (prevBtn && prevBtn.tagName === 'A' && prevBtn.href) {
+                window.location.href = prevBtn.href;
+            }
+        } else if (e.key === 'ArrowRight') {
+            var nextBtn = document.getElementById('btnNextStudent');
+            if (nextBtn && nextBtn.tagName === 'A' && nextBtn.href) {
+                window.location.href = nextBtn.href;
+            }
+        }
+    });
+    {% endif %}
+});
+</script>
 {% endblock %}
