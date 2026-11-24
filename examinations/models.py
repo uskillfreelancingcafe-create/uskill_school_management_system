@@ -4,7 +4,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
 from core.models import AcademicSession, AcademicTerm
 from academics.models import ClassLevel, Section, Subject
-from students.models import Student
+from students.models import Student, StudentEnrollment
 
 class GradeScale(models.Model):
     """
@@ -791,8 +791,11 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     p1_absent = p1_mark.is_absent if p1_mark else False
     p2_absent = p2_mark.is_absent if p2_mark else False
 
-    p1_score = Decimal('0.00') if p1_absent or not p1_mark else Decimal(str(p1_mark.marks_obtained or '0.00'))
-    p2_score = Decimal('0.00') if p2_absent or not p2_mark else Decimal(str(p2_mark.marks_obtained or '0.00'))
+    p1_unmarked = getattr(p1_mark, 'is_unmarked', False) if p1_mark else True
+    p2_unmarked = getattr(p2_mark, 'is_unmarked', False) if p2_mark else True
+
+    p1_score = Decimal('0.00') if p1_absent or p1_unmarked or not p1_mark else Decimal(str(p1_mark.marks_obtained or '0.00'))
+    p2_score = Decimal('0.00') if p2_absent or p2_unmarked or not p2_mark else Decimal(str(p2_mark.marks_obtained or '0.00'))
 
     combined_score = round(p1_score + p2_score, 2)
     p1_full_raw = p1_mark.exam_subject.full_marks if (p1_mark and hasattr(p1_mark, 'exam_subject')) else Decimal('100.00')
@@ -805,15 +808,18 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
     reasons = []
     is_incomplete = False
 
-    if not p1_mark or not p2_mark:
+    if not p1_mark or not p2_mark or p1_unmarked or p2_unmarked:
         is_incomplete = True
     elif not is_junior:
-        p1_unmarked = not p1_absent and ((p1_mark.exam_subject.has_cq and p1_mark.cq_marks is None) or (p1_mark.exam_subject.has_mcq and p1_mark.mcq_marks is None))
-        p2_unmarked = not p2_absent and ((p2_mark.exam_subject.has_cq and p2_mark.cq_marks is None) or (p2_mark.exam_subject.has_mcq and p2_mark.mcq_marks is None))
-        if p1_unmarked or p2_unmarked:
+        p1_comp_unmarked = not p1_absent and ((p1_mark.exam_subject.has_cq and p1_mark.cq_marks is None) or (p1_mark.exam_subject.has_mcq and p1_mark.mcq_marks is None))
+        p2_comp_unmarked = not p2_absent and ((p2_mark.exam_subject.has_cq and p2_mark.cq_marks is None) or (p2_mark.exam_subject.has_mcq and p2_mark.mcq_marks is None))
+        if p1_comp_unmarked or p2_comp_unmarked:
             is_incomplete = True
 
-    if is_junior:
+    if is_incomplete:
+        is_passed = False
+        reasons = []
+    elif is_junior:
         # Junior classes (Grades 6 to 8): pass if combined_score >= 49.50 and not absent in both papers
         is_passed = (combined_score >= combined_pass) and not (p1_absent and p2_absent)
         if not is_passed:
@@ -950,10 +956,10 @@ def prepare_marksheet_marks(marks_list, class_level=None, student=None):
     link_combined_marks(filtered_marks, cl)
 
     ordered_marks = []
-    seen_marks = set()
+    seen_mark_ids = set()
 
     for m in filtered_marks:
-        if m in seen_marks:
+        if id(m) in seen_mark_ids:
             continue
 
         comb = m.get_combined_context() if hasattr(m, 'get_combined_context') else None
@@ -971,16 +977,85 @@ def prepare_marksheet_marks(marks_list, class_level=None, student=None):
 
             ordered_marks.append(p1)
             ordered_marks.append(p2)
-            seen_marks.add(p1)
-            seen_marks.add(p2)
+            seen_mark_ids.add(id(p1))
+            seen_mark_ids.add(id(p2))
         else:
             m.is_combined_head = False
             m.is_combined_companion = False
             m.combined_rowspan = 1
             ordered_marks.append(m)
-            seen_marks.add(m)
+            seen_mark_ids.add(id(m))
 
     return ordered_marks
+
+
+def get_student_marksheet_marks(student, exam, class_level=None):
+    """
+    Returns the complete list of marksheet marks for a student in an exam:
+    - Automatically ensures ExamSubject records exist for all subjects in the class curriculum.
+    - Filters to subjects strictly applicable to this student (matching religion and academic group).
+    - Includes existing StudentMark records for entered subjects.
+    - Instantiates in-memory placeholder StudentMark instances with `is_unmarked = True` for
+      unentered applicable subjects so all curriculum subjects appear on the marksheet.
+    - Annotates `short_name = get_short_subject_name(subject)` on every mark object.
+    - Passes the resulting list through `prepare_marksheet_marks(marks, cl, student=student)`
+      which enforces canonical NCTB curriculum ordering and pairs combined companion papers.
+    """
+    if not (student and exam):
+        return []
+
+    cl = class_level
+    enrollment = None
+    if not cl or not hasattr(cl, 'offered_subjects'):
+        enrollment = StudentEnrollment.objects.filter(
+            student=student,
+            session=exam.session
+        ).select_related('class_level', 'section', 'session').first()
+        if enrollment:
+            cl = enrollment.class_level
+
+    # Ensure exam subjects exist for the class curriculum
+    exam_subjects = ensure_exam_subjects_for_class(exam, cl)
+    if not exam_subjects:
+        exam_subjects = list(ExamSubject.objects.filter(exam=exam).select_related('subject', 'class_level'))
+        if cl:
+            exam_subjects = [es for es in exam_subjects if es.class_level_id == cl.id]
+
+    target_enrollment = enrollment or student
+    applicable_es = [
+        es for es in exam_subjects
+        if is_student_applicable_for_subject(target_enrollment, es.subject, class_level=cl)
+    ]
+
+    existing_marks = {
+        m.exam_subject_id: m
+        for m in StudentMark.objects.filter(
+            student=student,
+            exam_subject__in=applicable_es
+        ).select_related('exam_subject__subject', 'exam_subject__class_level')
+    }
+
+    marks_list = []
+    for es in applicable_es:
+        if es.id in existing_marks:
+            m = existing_marks[es.id]
+            m.is_unmarked = False
+        else:
+            m = StudentMark(
+                student=student,
+                exam_subject=es,
+                marks_obtained=Decimal('0.00'),
+                is_absent=False,
+            )
+            m.is_unmarked = True
+            m.cq_marks = None
+            m.mcq_marks = None
+            m.practical_marks = None
+
+        m.short_name = get_short_subject_name(es.subject)
+        marks_list.append(m)
+
+    return prepare_marksheet_marks(marks_list, class_level=cl, student=student)
 
 
 def get_curriculum_subject_grade_points(marks, class_level=None):
@@ -1081,9 +1156,9 @@ def calculate_student_exam_result(student, marks, class_level=None):
             handled_families.add(fam)
             p1 = comb.get('paper1_mark')
             p2 = comb.get('paper2_mark')
-            if p1 and not p1.is_absent:
+            if p1 and not p1.is_absent and not getattr(p1, 'is_unmarked', False):
                 total_obtained += Decimal(str(p1.marks_obtained or '0.00'))
-            if p2 and not p2.is_absent:
+            if p2 and not p2.is_absent and not getattr(p2, 'is_unmarked', False):
                 total_obtained += Decimal(str(p2.marks_obtained or '0.00'))
             total_full_marks += comb['combined_full']
 
@@ -1094,11 +1169,12 @@ def calculate_student_exam_result(student, marks, class_level=None):
                 'is_incomplete': comb.get('is_incomplete', False),
                 'grade': comb['grade'],
                 'grade_point': Decimal(str(comb['grade_point'] or '0.00')),
-                'failure_reasons': comb['failure_reasons'],
+                'failure_reasons': comb['failure_reasons'] if not comb.get('is_incomplete', False) else [],
                 'marks': [p1, p2],
             })
         else:
-            if not m.is_absent:
+            is_unmk = getattr(m, 'is_unmarked', False)
+            if not m.is_absent and not is_unmk:
                 total_obtained += Decimal(str(m.marks_obtained or '0.00'))
             total_full_marks += Decimal(str(m.exam_subject.full_marks or '0.00'))
 
@@ -1106,11 +1182,11 @@ def calculate_student_exam_result(student, marks, class_level=None):
             units.append({
                 'name': m.exam_subject.subject.name,
                 'is_optional': is_opt,
-                'is_passed': m.is_passed,
-                'is_incomplete': False,
-                'grade': m.get_grade(),
-                'grade_point': Decimal(str(m.get_grade_point() or '0.00')),
-                'failure_reasons': m.failure_reasons,
+                'is_passed': m.is_passed if not is_unmk else False,
+                'is_incomplete': is_unmk,
+                'grade': '-' if is_unmk else m.get_grade(),
+                'grade_point': Decimal('0.00') if is_unmk else Decimal(str(m.get_grade_point() or '0.00')),
+                'failure_reasons': [] if is_unmk else m.failure_reasons,
                 'marks': [m],
             })
 
@@ -1118,10 +1194,10 @@ def calculate_student_exam_result(student, marks, class_level=None):
     optional_units = [u for u in units if u['is_optional']]
 
     # 4. Check for incomplete results
-    is_incomplete = any(u['is_incomplete'] for u in compulsory_units)
+    is_incomplete = any(u['is_incomplete'] for u in units)
 
     # 5. Check for failures in compulsory units
-    failed_compulsory = [u for u in compulsory_units if not u['is_passed']]
+    failed_compulsory = [u for u in compulsory_units if not u['is_passed'] and not u['is_incomplete']]
     failed_names = [u['name'] for u in failed_compulsory]
     all_passed = (len(failed_compulsory) == 0) and not is_incomplete
 
@@ -1345,7 +1421,7 @@ class StudentMark(models.Model):
 
     @property
     def percentage(self):
-        if self.is_absent:
+        if getattr(self, 'is_unmarked', False) or self.is_absent:
             return 0.00
         comb = self.get_combined_context()
         if comb and not comb.get('standalone_fallback'):
@@ -1362,7 +1438,7 @@ class StudentMark(models.Model):
         - For senior classes (Grades 9 & 10): Board rules strictly enforced (CQ, MCQ, Practical passed separately + overall pass mark).
         - For junior classes (Grades 6 to 8): CQ and MCQ passes are NOT mandatory.
         """
-        if self.is_absent:
+        if getattr(self, 'is_unmarked', False) or self.is_absent:
             return False
 
         comb = self.get_combined_context()
@@ -1404,6 +1480,8 @@ class StudentMark(models.Model):
     @property
     def failure_reasons(self):
         """Returns human-readable failure details if any"""
+        if getattr(self, 'is_unmarked', False):
+            return []
         if self.is_absent:
             return ["Absent"]
 
@@ -1438,6 +1516,8 @@ class StudentMark(models.Model):
 
     def get_grade(self):
         """Looks up the grade scale automatically based on score percentage"""
+        if getattr(self, 'is_unmarked', False):
+            return "-"
         if self.is_absent:
             return "Absent"
         if not self.is_passed:
@@ -1453,6 +1533,8 @@ class StudentMark(models.Model):
         return grade
 
     def get_grade_point(self):
+        if getattr(self, 'is_unmarked', False):
+            return Decimal('0.00')
         if self.is_absent or not self.is_passed:
             return Decimal('0.00')
         comb = self.get_combined_context()

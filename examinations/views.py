@@ -14,7 +14,7 @@ from .models import (
     resolve_overall_grade_and_remark, get_subject_religion_type,
     is_student_applicable_for_subject, get_subject_order_priority,
     get_short_subject_name, build_tabulation_columns,
-    ensure_exam_subjects_for_class
+    ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
 from core.models import AcademicTerm
@@ -668,22 +668,19 @@ def report_card(request, student_id, exam_id):
         session=exam.session
     ).select_related('class_level', 'section', 'session').first()
 
-    marks = list(StudentMark.objects.filter(
-        student=student,
-        exam_subject__exam=exam
-    ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
+    cl = enrollment.class_level if enrollment else None
+    marks = get_student_marksheet_marks(student, exam, class_level=cl)
+    if not cl and marks:
+        cl = marks[0].exam_subject.class_level
 
-    cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
-    marks = prepare_marksheet_marks(marks, cl, student=student)
-
-    total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
+    total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False))
     total_full = sum(m.exam_subject.full_marks for m in marks)
     total_pass = sum(m.exam_subject.pass_marks for m in marks)
 
     # Component totals
-    total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_cq)
-    total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_mcq)
-    total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_practical)
+    total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_cq)
+    total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_mcq)
+    total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_practical)
 
     total_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
     total_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
@@ -720,6 +717,7 @@ def report_card(request, student_id, exam_id):
         section_enrollments = [e for e in class_enrollments if e.section_id == enrollment.section_id]
         total_section_students = len(section_enrollments)
 
+        exam_subjects = ensure_exam_subjects_for_class(exam, cl)
         class_marks = list(StudentMark.objects.filter(
             exam_subject__exam=exam,
             exam_subject__class_level=cl
@@ -733,15 +731,17 @@ def report_card(request, student_id, exam_id):
         ranked_students = []
         for enr in class_enrollments:
             s_marks_raw = marks_by_student.get(enr.student_id, [])
+            app_es = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=cl)]
             s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=cl)]
             s_res = calculate_student_exam_result(enr.student, s_marks, cl)
+            is_inc = s_res['is_incomplete'] or (len(s_marks) < len(app_es))
             ranked_students.append({
                 'student_id': enr.student_id,
                 'section_id': enr.section_id,
                 'total_obtained': s_res['total_obtained'],
-                'is_passed': s_res['all_passed'],
-                'is_incomplete': s_res['is_incomplete'],
-                'gpa': float(s_res['gpa']) if s_res['gpa'] is not None else 0.00,
+                'is_passed': s_res['all_passed'] and not is_inc,
+                'is_incomplete': is_inc,
+                'gpa': float(s_res['gpa']) if (s_res['gpa'] is not None and not is_inc) else 0.00,
                 'roll_number': enr.roll_number,
             })
 

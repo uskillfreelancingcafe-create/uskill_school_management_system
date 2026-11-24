@@ -13,7 +13,7 @@ from examinations.models import (
     is_student_applicable_for_subject, is_student_applicable_for_subject_group,
     prepare_marksheet_marks, get_short_subject_name,
     get_tabulation_column_group, build_tabulation_columns,
-    ensure_exam_subjects_for_class
+    ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
 
 User = get_user_model()
@@ -975,6 +975,8 @@ class ExaminationViewsTests(TestCase):
         - Grand Total Obtained and Overall GPA
         - Overall Total Grade (A+, A, etc.)
         """
+        self.exam_subject.delete()
+        self.class_level.offered_subjects.clear()
         phy_sub = Subject.objects.create(
             name="PHYSICS", code="PHY_TEST",
             full_marks=100.00, pass_marks=33.00,
@@ -982,6 +984,7 @@ class ExaminationViewsTests(TestCase):
             has_mcq=True, mcq_full_marks=25.00, mcq_pass_marks=8.00,
             has_practical=True, practical_full_marks=25.00, practical_pass_marks=8.00
         )
+        phy_sub.classes.add(self.class_level)
         phy_es = ExamSubject.objects.create(
             exam=self.exam, class_level=self.class_level, subject=phy_sub,
             full_marks=100.00, pass_marks=33.00,
@@ -2797,6 +2800,148 @@ class TabulationColumnConsolidationTests(TestCase):
         self.assertIn("Physics/History/Accounting Subject", csv_content)
         self.assertIn("Chemistry/Geography/Finance&Banking Subject", csv_content)
         self.assertIn("Marie Curie", csv_content)
+
+    def test_marksheet_web_and_pdf_include_all_applicable_curriculum_subjects(self):
+        """
+        Tests that both web report card and PDF report card display all applicable
+        curriculum subjects (filtered by student religion and group), whether marks
+        are entered or not, with shortened names, '-' for unentered marks, and fitting on 1 A4 page.
+        """
+        exam = Exam.objects.create(
+            name="Final Examination 2026",
+            session=self.session,
+            start_date=date(2026, 11, 1),
+            end_date=date(2026, 11, 15),
+            is_published=True
+        )
+        cl9 = ClassLevel.objects.create(name="Class 9 Tests", numeric_order=9)
+        sec9 = Section.objects.create(class_level=cl9, name="Science-A")
+
+        subs_def = [
+            ("BAN101", "BANGLA 1ST PAPER", False, False, "General"),
+            ("BAN102", "BANGLA 2ND PAPER", False, False, "General"),
+            ("ENG101", "ENGLISH 1ST PAPER", False, False, "General"),
+            ("ENG102", "ENGLISH 2ND PAPER", False, False, "General"),
+            ("MATH101", "MATHEMATICS", False, False, "General"),
+            ("ISL101", "ISLAM AND MORALITY EDUCATION", False, False, "Islam only"),
+            ("HIN101", "HINDU AND MORALITY EDUCATION", False, False, "Hindu only"),
+            ("ICT101", "ICT", False, False, "General"),
+            ("BGS101", "BANGLADESH AND GLOBAL STUDIES", False, False, "Science only"),
+            ("PHY101", "PHYSICS", True, False, "Science only"),
+            ("CHE101", "CHEMISTRY", True, False, "Science only"),
+            ("BIO101", "BIOLOGY", True, False, "Science only"),
+            ("HMATH101", "HIGHER MATHS", True, True, "Science only"),
+            ("HIS101", "HISTORY OF BANGLADESH AND WORLD CIVILIZATION", False, False, "Humanities only"),
+        ]
+
+        created_subs = {}
+        for code, name, has_pr, is_opt, grp in subs_def:
+            s = Subject.objects.create(
+                name=name, code=code, group=grp,
+                full_marks=50.00 if code == 'ICT101' else 100.00,
+                pass_marks=16.50 if code == 'ICT101' else 33.00,
+                has_cq=not (code == 'ICT101'),
+                cq_full_marks=50.00 if has_pr else 70.00,
+                cq_pass_marks=17.00 if has_pr else 23.00,
+                has_mcq=True,
+                mcq_full_marks=25.00 if has_pr else 30.00,
+                mcq_pass_marks=8.00 if has_pr else 10.00,
+                has_practical=has_pr,
+                practical_full_marks=25.00 if has_pr else 0.00,
+                practical_pass_marks=8.00 if has_pr else 0.00,
+                is_optional=is_opt
+            )
+            s.classes.add(cl9)
+            created_subs[code] = s
+
+        # Student 1: Muslim Science student
+        std_sci = Student.objects.create(
+            admission_number="ADM-SCI-01",
+            first_name="Rahim",
+            last_name="Uddin",
+            religion="Islam",
+            gender="M",
+            date_of_birth=date(2010, 1, 1)
+        )
+        enr_sci = StudentEnrollment.objects.create(
+            student=std_sci, session=self.session, class_level=cl9,
+            section=sec9, roll_number=1, group="Science"
+        )
+
+        # Enter marks for ONLY Bangla 1st & 2nd
+        es_ban1 = ExamSubject.objects.create(
+            exam=exam, class_level=cl9, subject=created_subs['BAN101'],
+            full_marks=100.00, pass_marks=33.00, has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00
+        )
+        es_ban2 = ExamSubject.objects.create(
+            exam=exam, class_level=cl9, subject=created_subs['BAN102'],
+            full_marks=100.00, pass_marks=33.00, has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00
+        )
+        StudentMark.objects.create(
+            exam_subject=es_ban1, student=std_sci,
+            cq_marks=55.00, mcq_marks=25.00, marks_obtained=80.00
+        )
+        StudentMark.objects.create(
+            exam_subject=es_ban2, student=std_sci,
+            cq_marks=58.00, mcq_marks=26.00, marks_obtained=84.00
+        )
+
+        # 1. Test get_student_marksheet_marks
+        ms_marks = get_student_marksheet_marks(std_sci, exam, class_level=cl9)
+        self.assertEqual(len(ms_marks), 12)
+        short_names = [m.short_name for m in ms_marks]
+        self.assertIn("Bangla 1st", short_names)
+        self.assertIn("Bangla 2nd", short_names)
+        self.assertIn("English 1st", short_names)
+        self.assertIn("Mathematics", short_names)
+        self.assertIn("Islam", short_names)
+        self.assertNotIn("Hinduism", short_names)
+        self.assertNotIn("History", short_names)
+        self.assertIn("Physics", short_names)
+        self.assertIn("Higher Maths", short_names)
+
+        # 2. Test Web Report Card
+        url = reverse('report_card', args=[std_sci.id, exam.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.context['marks']), 12)
+        self.assertTrue(res.context['is_incomplete'])
+        self.assertEqual(res.context['overall_grade'], '-')
+        self.assertContains(res, "Bangla 1st")
+        self.assertContains(res, "Physics")
+        self.assertContains(res, "Higher Maths")
+        self.assertContains(res, "Pending")
+        self.assertContains(res, "INCOMPLETE")
+
+        # 3. Test PDF Report Card
+        pdf_url = reverse('report_card_pdf', args=[std_sci.id, exam.id])
+        pdf_res = self.client.get(pdf_url)
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        pages = re.findall(rb'/Type\s*/Page\b', pdf_res.content)
+        self.assertEqual(len(pages), 1)
+
+        # 4. Test Hindu student gets Hinduism and not Islam
+        std_hin = Student.objects.create(
+            admission_number="ADM-SCI-02",
+            first_name="Priya",
+            last_name="Devi",
+            religion="Hinduism",
+            gender="F",
+            date_of_birth=date(2010, 5, 5)
+        )
+        StudentEnrollment.objects.create(
+            student=std_hin, session=self.session, class_level=cl9,
+            section=sec9, roll_number=2, group="Science"
+        )
+        hin_marks = get_student_marksheet_marks(std_hin, exam, class_level=cl9)
+        hin_short_names = [m.short_name for m in hin_marks]
+        self.assertIn("Hinduism", hin_short_names)
+        self.assertNotIn("Islam", hin_short_names)
+        self.assertEqual(len(hin_marks), 12)
+
 
 
 

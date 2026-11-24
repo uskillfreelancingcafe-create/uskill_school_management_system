@@ -280,7 +280,7 @@
                 <tr class="text-center">
                     <td class="text-muted">{{ forloop.counter }}</td>
                     <td class="text-start ps-3 fw-semibold">
-                        {{ m.exam_subject.subject.name }}
+                        {{ m.short_name|default:m.exam_subject.subject.name }}
                         {% if m.exam_subject.subject.code %}
                         <small class="text-muted">({{ m.exam_subject.subject.code }})</small>
                         {% endif %}
@@ -290,7 +290,7 @@
                         </span>
                         {% elif m.get_combined_context and not m.get_combined_context.standalone_fallback %}
                         <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
-                            Combined {{ m.get_combined_context.family|title }} ({{ m.get_combined_context.combined_score|floatformat }}/{{ m.get_combined_context.combined_full|floatformat }})
+                            Combined {{ m.get_combined_context.family|title }} ({% if m.get_combined_context.is_incomplete %}-{% else %}{{ m.get_combined_context.combined_score|floatformat }}{% endif %}/{{ m.get_combined_context.combined_full|floatformat }})
                         </span>
                         {% endif %}
                     </td>
@@ -311,7 +311,9 @@
                     </td>
                     <!-- CQ Marks -->
                     <td>
-                        {% if m.is_absent %}
+                        {% if m.is_unmarked %}
+                        <span class="text-muted">-</span>
+                        {% elif m.is_absent %}
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_cq %}
                         <span class="{% if m.cq_marks is not None and not is_junior_class and m.cq_marks < m.exam_subject.cq_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
@@ -326,7 +328,9 @@
                     </td>
                     <!-- MCQ Marks -->
                     <td>
-                        {% if m.is_absent %}
+                        {% if m.is_unmarked %}
+                        <span class="text-muted">-</span>
+                        {% elif m.is_absent %}
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_mcq %}
                         <span class="{% if m.mcq_marks is not None and not is_junior_class and m.mcq_marks < m.exam_subject.mcq_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
@@ -341,7 +345,9 @@
                     </td>
                     <!-- Practical Marks -->
                     <td>
-                        {% if m.is_absent %}
+                        {% if m.is_unmarked %}
+                        <span class="text-muted">-</span>
+                        {% elif m.is_absent %}
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_practical %}
                         <span class="{% if m.practical_marks is not None and not is_junior_class and m.practical_marks < m.exam_subject.practical_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
@@ -356,7 +362,9 @@
                     </td>
                     <!-- Total Marks Obtained -->
                     <td>
-                        {% if m.is_absent %}
+                        {% if m.is_unmarked %}
+                        <span class="text-muted fw-bold">-</span>
+                        {% elif m.is_absent %}
                         <span class="badge bg-secondary">Absent</span>
                         {% else %}
                         <strong class="{% if m.is_passed %}text-dark{% else %}text-danger{% endif %} fs-6">
@@ -367,18 +375,30 @@
                     <!-- Merged Grades Columns: Letter Grade, Grade Point, Status -->
                     {% if m.is_combined_head %}
                     <td rowspan="2" class="align-middle bg-white text-center">
+                        {% if m.get_combined_context.is_incomplete %}
+                        <span class="badge bg-secondary px-2 py-1 fs-6">-</span>
+                        {% else %}
                         <span class="badge {% if m.is_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1 fs-6">
                             {{ m.get_grade }}
                         </span>
+                        {% endif %}
                         <div class="text-muted small" style="font-size: 0.65rem;">Combined</div>
                     </td>
                     <td rowspan="2" class="align-middle bg-white text-center">
+                        {% if m.get_combined_context.is_incomplete %}
+                        <span class="text-muted fw-bold">-</span>
+                        {% else %}
                         <strong class="{% if m.is_passed %}text-success{% else %}text-danger{% endif %} fs-6">
                             {{ m.get_grade_point|floatformat:2 }}
                         </strong>
+                        {% endif %}
                     </td>
                     <td rowspan="2" class="align-middle bg-white text-center">
-                        {% if m.is_absent %}
+                        {% if m.get_combined_context.is_incomplete %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
+                            Pending
+                        </span>
+                        {% elif m.is_absent %}
                         <span class="badge bg-secondary">Absent</span>
                         {% elif m.is_passed %}
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
@@ -392,17 +412,29 @@
                     </td>
                     {% elif not m.is_combined_companion %}
                     <td class="align-middle text-center">
+                        {% if m.is_unmarked %}
+                        <span class="badge bg-secondary px-2 py-1 fs-6">-</span>
+                        {% else %}
                         <span class="badge {% if m.is_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1 fs-6">
                             {{ m.get_grade }}
                         </span>
+                        {% endif %}
                     </td>
                     <td class="align-middle text-center">
+                        {% if m.is_unmarked %}
+                        <span class="text-muted fw-bold">-</span>
+                        {% else %}
                         <strong class="{% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
                             {{ m.get_grade_point|floatformat:2 }}
                         </strong>
+                        {% endif %}
                     </td>
                     <td class="align-middle text-center">
-                        {% if m.is_absent %}
+                        {% if m.is_unmarked %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
+                            Pending
+                        </span>
+                        {% elif m.is_absent %}
                         <span class="badge bg-secondary">Absent</span>
                         {% elif m.is_passed %}
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
@@ -431,8 +463,8 @@
                     <td>{{ total_mcq_obtained|floatformat:1 }}</td>
                     <td>{{ total_practical_obtained|floatformat:1 }}</td>
                     <td class="text-primary fs-6">{{ total_obtained }}</td>
-                    <td><span class="badge bg-success fs-6">{{ overall_grade }}</span></td>
-                    <td class="text-success fs-6">{{ gpa }}</td>
+                    <td><span class="badge {% if is_incomplete %}bg-secondary{% elif all_passed %}bg-success{% else %}bg-danger{% endif %} fs-6">{{ overall_grade }}</span></td>
+                    <td class="{% if is_incomplete %}text-muted{% elif all_passed %}text-success{% else %}text-danger{% endif %} fs-6">{% if is_incomplete %}-{% else %}{{ gpa|floatformat:2 }}{% endif %}</td>
                     <td>
                         {% if is_incomplete %}
                         <span class="badge bg-warning text-dark">INCOMPLETE</span>

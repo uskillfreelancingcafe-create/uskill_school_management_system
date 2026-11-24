@@ -14,7 +14,8 @@ from core.models import SchoolSetting
 from students.models import StudentEnrollment
 from examinations.models import (
     StudentMark, GradeScale, link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
-    calculate_student_exam_result, resolve_overall_grade_and_remark, is_student_applicable_for_subject
+    calculate_student_exam_result, resolve_overall_grade_and_remark, is_student_applicable_for_subject,
+    ensure_exam_subjects_for_class, get_student_marksheet_marks, get_short_subject_name
 )
 
 def generate_report_card_pdf(student, exam, school=None):
@@ -38,22 +39,19 @@ def generate_report_card_pdf(student, exam, school=None):
         session=exam.session
     ).select_related('class_level', 'section', 'session').first()
 
-    marks = list(StudentMark.objects.filter(
-        student=student,
-        exam_subject__exam=exam
-    ).select_related('exam_subject__subject', 'exam_subject__class_level').order_by('exam_subject__subject__name'))
+    cl = enrollment.class_level if enrollment else None
+    marks = get_student_marksheet_marks(student, exam, class_level=cl)
+    if not cl and marks:
+        cl = marks[0].exam_subject.class_level
 
-    cl = enrollment.class_level if enrollment else (marks[0].exam_subject.class_level if marks else None)
-    marks = prepare_marksheet_marks(marks, cl, student=student)
-
-    total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent)
+    total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False))
     total_full = sum(m.exam_subject.full_marks for m in marks)
     total_pass = sum(m.exam_subject.pass_marks for m in marks)
 
     # Component totals
-    total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_cq)
-    total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_mcq)
-    total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and m.exam_subject.has_practical)
+    total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_cq)
+    total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_mcq)
+    total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_practical)
 
     total_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
     total_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
@@ -76,6 +74,7 @@ def generate_report_card_pdf(student, exam, school=None):
             class_level=cl,
             section=enrollment.section
         ).select_related('student'))
+        exam_subjects = ensure_exam_subjects_for_class(exam, cl)
         sec_marks = list(StudentMark.objects.filter(
             exam_subject__exam=exam,
             exam_subject__class_level=cl,
@@ -90,14 +89,16 @@ def generate_report_card_pdf(student, exam, school=None):
         ranked = []
         for enr in sec_enrollments:
             sm_raw = sec_marks_map.get(enr.student_id, [])
+            app_es = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=cl)]
             sm = [m for m in sm_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=cl)]
             s_res = calculate_student_exam_result(enr.student, sm, cl)
+            is_inc = s_res['is_incomplete'] or (len(sm) < len(app_es))
             ranked.append({
                 'student_id': enr.student_id,
                 'tot': s_res['total_obtained'],
-                'passed': s_res['all_passed'],
-                'incomplete': s_res['is_incomplete'],
-                'gpa': float(s_res['gpa']) if s_res['gpa'] is not None else 0.00,
+                'passed': s_res['all_passed'] and not is_inc,
+                'incomplete': is_inc,
+                'gpa': float(s_res['gpa']) if (s_res['gpa'] is not None and not is_inc) else 0.00,
                 'roll': enr.roll_number,
             })
         passed_and_ranked = [r for r in ranked if r['passed'] and not r['incomplete']]
@@ -355,25 +356,49 @@ def generate_report_card_pdf(student, exam, school=None):
     span_tuples = []
     for idx, m in enumerate(marks):
         comb = m.get_combined_context()
-        subj_display = m.exam_subject.subject.name
+        short_name = getattr(m, 'short_name', None) or get_short_subject_name(m.exam_subject.subject)
+        subj_display = short_name
         if comb and not comb.get('standalone_fallback'):
-            subj_display = f"{m.exam_subject.subject.name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/{comb['combined_full']:g}</font>"
+            if comb.get('is_incomplete'):
+                subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: -/{comb['combined_full']:g}</font>"
+            else:
+                subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/{comb['combined_full']:g}</font>"
 
-        if m.is_absent:
+        is_unmk = getattr(m, 'is_unmarked', False)
+        if is_unmk:
+            cq_str = "-"
+            mcq_str = "-"
+            prac_str = "-"
+            obt_str = "-"
+            grade_str = "-"
+            gp_str = "-"
+            status_html = "<font color='#6B7280'><b>-</b></font>"
+        elif m.is_absent:
             cq_str = "-"
             mcq_str = "-"
             prac_str = "-"
             obt_str = "Absent"
+            grade_str = "Absent"
+            gp_str = "0.00"
             status_html = "<font color='#DC2626'><b>ABSENT</b></font>"
         else:
             cq_str = f"{m.cq_marks:g}" if m.exam_subject.has_cq and m.cq_marks is not None else "-"
             mcq_str = f"{m.mcq_marks:g}" if m.exam_subject.has_mcq and m.mcq_marks is not None else "-"
             prac_str = f"{m.practical_marks:g}" if m.exam_subject.has_practical and m.practical_marks is not None else "-"
             obt_str = f"<b>{m.marks_obtained:g}</b>"
+            grade_str = m.get_grade()
+            gp_str = f"{float(m.get_grade_point()):.2f}"
             status_html = "<font color='#16A34A'><b>PASS</b></font>" if m.is_passed else "<font color='#DC2626'><b>FAIL</b></font>"
 
-        grade_str = m.get_grade()
-        gp_str = f"{float(m.get_grade_point()):.2f}"
+        if comb and not comb.get('standalone_fallback') and getattr(m, 'is_combined_head', False):
+            if comb.get('is_incomplete'):
+                grade_str = "-"
+                gp_str = "-"
+                status_html = "<font color='#D97706'><b>PENDING</b></font>"
+            else:
+                grade_str = comb['grade']
+                gp_str = f"{float(comb['grade_point']):.2f}"
+                status_html = "<font color='#16A34A'><b>PASS</b></font>" if comb['is_passed'] else "<font color='#DC2626'><b>FAIL</b></font>"
 
         r_curr = len(marks_table_data)
 
@@ -418,7 +443,13 @@ def generate_report_card_pdf(student, exam, school=None):
             ])
 
     # Footer total row
-    result_badge = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
+    if is_incomplete:
+        result_badge = "<font color='#D97706'><b>INCOMPLETE</b></font>"
+        gpa_footer = "-"
+    else:
+        result_badge = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
+        gpa_footer = f"{gpa:.2f}"
+
     marks_table_data.append([
         Paragraph("<b>Grand Total</b>", style_cell_left),
         Paragraph(f"<b>{total_full:g}</b>", style_cell_body),
@@ -427,7 +458,7 @@ def generate_report_card_pdf(student, exam, school=None):
         Paragraph(f"<b>{total_practical_obtained:g}</b>", style_cell_body),
         Paragraph(f"<b>{total_obtained:g}</b>", style_cell_body),
         Paragraph(f"<b>{overall_grade}</b>", style_cell_body),
-        Paragraph(f"<b>{gpa:.2f}</b>", style_cell_body),
+        Paragraph(f"<b>{gpa_footer}</b>", style_cell_body),
         Paragraph(result_badge, style_cell_body),
     ])
 
@@ -463,14 +494,19 @@ def generate_report_card_pdf(student, exam, school=None):
     story.append(Spacer(1, spacer_gap))
 
     # 5. Performance Summary Card (Totals, Percentage, GPA, Total Grade, Result)
-    result_text = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
+    if is_incomplete:
+        result_text = "<font color='#D97706'><b>INCOMPLETE</b></font>"
+        gpa_summary = "- / 5.00"
+    else:
+        result_text = "<font color='#16A34A'><b>PASSED</b></font>" if all_passed else "<font color='#DC2626'><b>FAILED</b></font>"
+        gpa_summary = f"{gpa:.2f} / 5.00"
     rank_html = f"&bull; Rank: <b>#{section_rank}</b>" if section_rank else ""
 
     summary_data = [
         [
             Paragraph(f"<b>Total Score:</b> {total_obtained:g} / {total_full:g}", style_meta_value),
             Paragraph(f"<b>Percentage:</b> {overall_percentage:.2f}%", style_meta_value),
-            Paragraph(f"<b>GPA:</b> {gpa:.2f} / 5.00", style_meta_value),
+            Paragraph(f"<b>GPA:</b> {gpa_summary}", style_meta_value),
             Paragraph(f"<b>Total Grade:</b> <b>{overall_grade}</b> ({overall_remark})", style_meta_value),
             Paragraph(f"<b>Result:</b> {result_text} {rank_html}", style_meta_value),
         ]
