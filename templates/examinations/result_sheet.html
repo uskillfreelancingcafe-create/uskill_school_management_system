@@ -4,31 +4,212 @@
 {% block title %}Result Gazette / Sheet - EduManage{% endblock %}
 
 {% block content %}
+{% with n=student_rows|length %}
 <style>
+    @page {
+        size: A4 portrait;
+        margin: 4mm 5mm 4mm 5mm;
+    }
+
     @media print {
-        nav, .navbar, .sidebar, .btn, .no-print, footer, form, .btn-group {
+        /* Hide non-printable elements */
+        nav, .navbar, .sidebar, #sidebarNav, .offcanvas, .btn, .no-print, footer, #sidebar, .sidebar-wrapper, header, .alert, form, .btn-group, .pagination {
             display: none !important;
         }
-        body {
+
+        body, html {
             background-color: #fff !important;
             padding: 0 !important;
             margin: 0 !important;
+            font-size: {% if n <= 15 %}7.5pt{% elif n <= 25 %}7pt{% elif n <= 35 %}6.5pt{% elif n <= 45 %}6pt{% else %}5.5pt{% endif %} !important;
+            line-height: {% if n <= 20 %}1.15{% elif n <= 35 %}1.08{% else %}1.02{% endif %} !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            height: auto !important;
+            min-height: 0 !important;
+            width: 100% !important;
         }
-        .container, .container-fluid {
+
+        body > div.d-flex, .main-content, main, .content-wrapper, .container, .container-fluid {
+            display: block !important;
             width: 100% !important;
             max-width: 100% !important;
             padding: 0 !important;
+            margin: 0 !important;
         }
+
         .card {
             border: none !important;
             box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: transparent !important;
         }
+
+        .card-header {
+            padding: 0 0 1.5mm 0 !important;
+            margin: 0 !important;
+            background: transparent !important;
+            border: none !important;
+        }
+
+        .card-header h3 {
+            font-size: 11pt !important;
+            margin: 0 !important;
+            font-weight: 700 !important;
+            line-height: 1.1 !important;
+        }
+
+        .card-header h5 {
+            font-size: 9pt !important;
+            margin: 0.5mm 0 !important;
+            font-weight: 600 !important;
+            color: #1e3a8a !important;
+        }
+
+        .print-meta {
+            font-size: 7pt !important;
+            margin: 0 !important;
+            color: #475569 !important;
+        }
+
+        .print-stats-bar {
+            font-size: 6.5pt !important;
+            margin-top: 1mm !important;
+            padding-top: 0.8mm !important;
+            border-top: 0.5px solid #cbd5e1 !important;
+            color: #334155 !important;
+        }
+
+        .card-body {
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+
+        .table-responsive {
+            overflow: visible !important;
+            display: block !important;
+            width: 100% !important;
+        }
+
+        #resultTable {
+            width: 100% !important;
+            max-width: 100% !important;
+            table-layout: fixed !important;
+            border-collapse: collapse !important;
+            font-size: {% if n <= 15 %}7.2pt{% elif n <= 25 %}6.8pt{% elif n <= 35 %}6.2pt{% elif n <= 45 %}5.8pt{% else %}5.2pt{% endif %} !important;
+            line-height: {% if n <= 20 %}1.15{% elif n <= 35 %}1.08{% else %}1.02{% endif %} !important;
+            margin: 0 !important;
+        }
+
+        #resultTable th, 
+        #resultTable td {
+            padding: {% if n <= 15 %}3px 2px{% elif n <= 25 %}2.2px 1.5px{% elif n <= 35 %}1.6px 1px{% else %}1.2px 0.8px{% endif %} !important;
+            vertical-align: middle !important;
+            border: 0.5px solid #64748b !important;
+            min-width: 0 !important;
+            word-wrap: break-word !important;
+            word-break: break-word !important;
+            overflow: hidden !important;
+            box-sizing: border-box !important;
+        }
+
+        #resultTable thead th {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
+            font-size: {% if n <= 15 %}7pt{% elif n <= 25 %}6.6pt{% elif n <= 35 %}6pt{% elif n <= 45 %}5.6pt{% else %}5pt{% endif %} !important;
+            padding: 3px 1px !important;
+        }
+
+        /* Column widths in print - strictly sized to fit 100% of single A4 portrait page */
+        #resultTable .col-rank { width: 5% !important; }
+        #resultTable .col-roll { width: 5% !important; }
+        #resultTable th.col-name,
+        #resultTable td.col-name {
+            width: 18% !important;
+            text-align: left !important;
+            padding-left: 5px !important;
+            padding-right: 2px !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            line-height: 1.15 !important;
+        }
+        #resultTable .col-adm  { width: 9.5% !important; }
+        #resultTable .col-sec  { width: 6% !important; }
+        #resultTable .col-grp  { width: 8.5% !important; }
+        #resultTable .col-tot  { width: 8% !important; }
+        #resultTable .col-pct  { width: 6% !important; }
+        #resultTable .col-gpa  { width: 6.5% !important; }
+        #resultTable .col-grd  { width: 6.5% !important; }
+        #resultTable .col-stat { width: 8.5% !important; }
+        #resultTable .col-rem  { width: 12.5% !important; }
+        #resultTable .col-action { display: none !important; width: 0 !important; }
+
+        /* Badge and text styling inside table cells in print */
+        #resultTable .badge,
+        #resultTable .badge.fs-6 {
+            font-size: {% if n <= 25 %}6.2pt{% else %}5.5pt{% endif %} !important;
+            padding: 1px 3px !important;
+            line-height: 1 !important;
+            border: 0.5px solid #cbd5e1 !important;
+            border-radius: 2px !important;
+            font-weight: 600 !important;
+        }
+
+        #resultTable td.fs-6 {
+            font-size: inherit !important;
+        }
+
+        /* Prevent breaks inside rows */
+        tr {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+        }
+
+        thead {
+            display: table-header-group !important;
+        }
+
         .print-signature {
             display: flex !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            margin-top: {% if n <= 15 %}6mm{% elif n <= 25 %}4mm{% elif n <= 35 %}2.5mm{% else %}1.5mm{% endif %} !important;
+            padding-top: {% if n <= 15 %}2mm{% elif n <= 25 %}1.5mm{% else %}1mm{% endif %} !important;
+        }
+
+        .signature-line {
+            width: 130px !important;
+            font-size: 6.5pt !important;
+            border-top: 0.8px solid #475569 !important;
+            margin: 0 auto !important;
+            padding-top: 1.5mm !important;
+            color: #334155 !important;
         }
     }
+
     .print-signature {
         display: none;
+    }
+
+    /* Screen display: comfortable column widths and padding for table */
+    @media screen {
+        #resultTable .col-rank { width: 60px; }
+        #resultTable .col-roll { width: 60px; }
+        #resultTable th.col-name,
+        #resultTable td.col-name { min-width: 140px; }
+        #resultTable .col-adm { width: 110px; }
+        #resultTable .col-sec { width: 80px; }
+        #resultTable .col-grp { width: 95px; }
+        #resultTable .col-tot { width: 90px; }
+        #resultTable .col-pct { width: 70px; }
+        #resultTable .col-gpa { width: 70px; }
+        #resultTable .col-grd { width: 85px; }
+        #resultTable .col-stat { width: 85px; }
+        #resultTable .col-rem { width: 110px; }
+        #resultTable .col-action { width: 100px; }
     }
 </style>
 
@@ -86,8 +267,8 @@
 </div>
 
 {% if exam and class_level %}
-<!-- Summary Statistics KPI Cards -->
-<div class="row g-3 mb-4">
+<!-- Summary Statistics KPI Cards (Screen only) -->
+<div class="row g-3 mb-4 no-print">
     <div class="col-6 col-md-2">
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
             <small class="text-muted text-uppercase fw-bold" style="font-size: 0.72rem;">Students Appeared</small>
@@ -126,9 +307,9 @@
     </div>
 </div>
 
-<!-- Grade Distribution Badges -->
+<!-- Grade Distribution Badges (Screen only) -->
 {% if stats.grade_distribution %}
-<div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-4">
+<div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-4 no-print">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
         <span class="small fw-bold text-muted text-uppercase"><i class="bi bi-bar-chart-fill me-1"></i> Grade Distribution:</span>
         <div class="d-flex gap-2 flex-wrap">
@@ -147,41 +328,52 @@
     <div class="card-header bg-white border-0 pt-4 px-4 pb-2">
         <div class="text-center pb-2">
             <h3 class="fw-bold text-dark m-0">{{ school.school_name|default:"EduManage School System" }}</h3>
-            <h5 class="text-primary fw-semibold mt-1">{{ exam.name }} &bull; Official Result Gazette</h5>
-            <p class="text-muted small m-0">
+            <h5 class="text-primary fw-semibold mt-1 mb-1">{{ exam.name }} &bull; Official Result Gazette</h5>
+            <p class="text-muted small m-0 print-meta">
                 Class: <strong>{{ class_level.name }}</strong>
                 {% if section %} | Section: <strong>{{ section.name }}</strong>{% endif %}
                 {% if group %} | Group: <strong>{{ group }}</strong>{% endif %}
                 | Session: <strong>{{ exam.session.name }}</strong>
                 {% if exam.term %} | Term: <strong>{{ exam.term.name }}</strong>{% endif %}
             </p>
+            {% if stats %}
+            <!-- Compact 1-line stats bar for printout -->
+            <div class="d-none d-print-block print-stats-bar mt-1 pt-1 border-top">
+                <span class="me-2">Total Students: <strong>{{ stats.total_students }}</strong></span> &bull;
+                <span class="mx-2 text-success">Passed: <strong>{{ stats.passed_count }}</strong></span> &bull;
+                <span class="mx-2 text-danger">Failed: <strong>{{ stats.failed_count }}</strong></span> &bull;
+                <span class="mx-2 text-primary">Pass Rate: <strong>{{ stats.pass_rate }}%</strong></span> &bull;
+                <span class="mx-2 text-info">Avg GPA: <strong>{{ stats.avg_gpa }}</strong></span> &bull;
+                <span class="ms-2 text-success">Highest: <strong>{{ stats.highest_score|floatformat:1 }}</strong></span>
+            </div>
+            {% endif %}
         </div>
     </div>
 
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle mb-0 text-center">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center" id="resultTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 70px;">Rank</th>
-                        <th style="width: 70px;">Roll</th>
-                        <th class="text-start ps-3" style="min-width: 180px;">Student Name</th>
-                        <th style="width: 120px;">Admission No</th>
-                        <th style="width: 90px;">Section</th>
-                        <th style="width: 110px;">Group</th>
-                        <th style="width: 100px;">Total Marks</th>
-                        <th style="width: 75px;">%</th>
-                        <th style="width: 75px;">GPA</th>
-                        <th style="width: 95px;">Total Grade</th>
-                        <th style="width: 95px;">Status</th>
-                        <th style="width: 120px;" class="text-center">Remarks / Failed In</th>
-                        <th class="no-print" style="width: 110px;">Action</th>
+                        <th class="col-rank">Rank</th>
+                        <th class="col-roll">Roll</th>
+                        <th class="col-name text-start ps-3">Student Name</th>
+                        <th class="col-adm">Admission No</th>
+                        <th class="col-sec">Section</th>
+                        <th class="col-grp">Group</th>
+                        <th class="col-tot">Total Marks</th>
+                        <th class="col-pct">%</th>
+                        <th class="col-gpa">GPA</th>
+                        <th class="col-grd">Total Grade</th>
+                        <th class="col-stat">Status</th>
+                        <th class="col-rem text-center">Remarks / Failed In</th>
+                        <th class="col-action no-print">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in student_rows %}
                     <tr>
-                        <td>
+                        <td class="col-rank">
                             {% if row.rank != '-' %}
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 px-2 py-1">
                                 #{{ row.rank }}
@@ -190,33 +382,33 @@
                             <span class="text-muted">-</span>
                             {% endif %}
                         </td>
-                        <td><span class="badge bg-secondary fs-6">{{ row.enrollment.roll_number }}</span></td>
-                        <td class="text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
-                        <td><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
-                        <td>{{ row.section_name }}</td>
-                        <td>
+                        <td class="col-roll"><span class="badge bg-secondary fs-6">{{ row.enrollment.roll_number }}</span></td>
+                        <td class="col-name text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
+                        <td class="col-adm"><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
+                        <td class="col-sec">{{ row.section_name }}</td>
+                        <td class="col-grp">
                             {% if row.group != '-' %}
                             <span class="badge bg-light text-dark border">{{ row.group }}</span>
                             {% else %}
                             <span class="text-muted">-</span>
                             {% endif %}
                         </td>
-                        <td class="fw-bold text-primary">{{ row.total_obtained|floatformat:1 }}</td>
-                        <td>{{ row.percentage }}%</td>
-                        <td class="fw-semibold text-success fs-6">{{ row.gpa|floatformat:2 }}</td>
-                        <td>
+                        <td class="col-tot fw-bold text-primary">{{ row.total_obtained|floatformat:1 }}</td>
+                        <td class="col-pct">{{ row.percentage }}%</td>
+                        <td class="col-gpa fw-semibold text-success fs-6">{{ row.gpa|floatformat:2 }}</td>
+                        <td class="col-grd">
                             <span class="badge {% if row.is_passed %}bg-success{% else %}bg-danger{% endif %} fs-6 px-2 py-1">
                                 {{ row.overall_grade }}
                             </span>
                         </td>
-                        <td>
+                        <td class="col-stat">
                             {% if row.is_passed %}
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">PASSED</span>
                             {% else %}
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">FAILED</span>
                             {% endif %}
                         </td>
-                        <td class="text-center">
+                        <td class="col-rem text-center">
                             {% if not row.is_passed and row.failed_subjects %}
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold fs-6" title="{{ row.failed_subjects|join:'; ' }}">
                                 F{{ row.failed_subjects|length }}
@@ -227,7 +419,7 @@
                             <span class="text-muted">-</span>
                             {% endif %}
                         </td>
-                        <td class="no-print">
+                        <td class="col-action no-print">
                             <a href="{% url 'report_card' row.student.id exam.id %}"
                                 class="btn btn-sm btn-outline-primary"
                                 target="_blank" title="View Official Report Card">
@@ -249,22 +441,23 @@
 </div>
 
 <!-- Print Signature Block -->
-<div class="row pt-5 mt-5 text-center print-signature justify-content-between">
+<div class="row text-center print-signature justify-content-between">
     <div class="col-3">
-        <div class="border-top pt-2">
-            <small class="text-muted fw-semibold">Class Teacher</small>
+        <div class="signature-line">
+            <span class="fw-semibold">Class Teacher</span>
         </div>
     </div>
     <div class="col-3">
-        <div class="border-top pt-2">
-            <small class="text-muted fw-semibold">Exam Controller</small>
+        <div class="signature-line">
+            <span class="fw-semibold">Exam Controller</span>
         </div>
     </div>
     <div class="col-3">
-        <div class="border-top pt-2">
-            <small class="text-muted fw-semibold">Principal / Headmaster</small>
+        <div class="signature-line">
+            <span class="fw-semibold">Principal / Headmaster</span>
         </div>
     </div>
 </div>
 {% endif %}
+{% endwith %}
 {% endblock %}
