@@ -13,7 +13,7 @@ from .models import (
     calculate_student_exam_result,
     resolve_overall_grade_and_remark, get_subject_religion_type,
     is_student_applicable_for_subject, get_subject_order_priority,
-    get_short_subject_name, build_tabulation_columns,
+    get_short_subject_name, get_tabulation_subject_short_name, build_tabulation_columns,
     ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
@@ -977,11 +977,13 @@ def tabulation_sheet(request):
                         'is_absent': False,
                         'not_applicable': True,
                         'subject_short': '',
+                        'subject_name': '',
                     })
                     continue
 
                 mark_obj = marks_map.get((student.id, matching_es.id))
-                subject_short = get_short_subject_name(matching_es.subject) if col['is_combined'] else ''
+                subject_short = get_tabulation_subject_short_name(matching_es.subject) if col['is_combined'] else ''
+                subject_name = matching_es.subject.name
                 if mark_obj:
                     student_mark_objs.append(mark_obj)
                     if mark_obj.is_absent:
@@ -999,6 +1001,7 @@ def tabulation_sheet(request):
                             'is_absent': True,
                             'not_applicable': False,
                             'subject_short': subject_short,
+                            'subject_name': subject_name,
                         })
                         is_student_passed = False
                     else:
@@ -1027,6 +1030,7 @@ def tabulation_sheet(request):
                             'is_absent': False,
                             'not_applicable': False,
                             'subject_short': subject_short,
+                            'subject_name': subject_name,
                         })
                 else:
                     sub_marks.append({
@@ -1043,6 +1047,7 @@ def tabulation_sheet(request):
                         'is_absent': False,
                         'not_applicable': False,
                         'subject_short': subject_short,
+                        'subject_name': subject_name,
                     })
                     is_student_passed = False
 

@@ -162,8 +162,8 @@
                         <th class="text-start ps-3" style="min-width: 170px;">Student Name</th>
                         <th style="width: 110px;">Admission No</th>
                         {% for col in tabulation_columns %}
-                        <th style="min-width: 130px;">
-                            <span class="d-block fw-bold">{{ col.name }}</span>
+                        <th style="min-width: 90px;" title="{{ col.name }}">
+                            <span class="d-block fw-bold">{{ col.short_name|default:col.name }}</span>
                             <small class="text-muted" style="font-size: 0.72rem;">
                                 Full: {{ col.full_marks|floatformat:0 }}
                                 {% if col.marks_breakdown_display %}
@@ -207,11 +207,11 @@
                                 {% elif sm.is_absent %}
                                 <span class="badge bg-secondary">Absent</span>
                                 {% if sm.subject_short %}
-                                <small class="text-muted d-block mt-1" style="font-size: 0.65rem;">{{ sm.subject_short }}</small>
+                                <small class="text-muted d-block mt-1" style="font-size: 0.65rem;" title="{{ sm.subject_name|default:sm.subject_short }}">{{ sm.subject_short }}</small>
                                 {% endif %}
                                 {% elif sm.score != '-' %}
                                 {% if sm.subject_short %}
-                                <div class="badge bg-light text-secondary border mb-1" style="font-size: 0.65rem; padding: 1px 5px;">{{ sm.subject_short }}</div>
+                                <div class="badge bg-light text-secondary border mb-1" style="font-size: 0.65rem; padding: 1px 5px;" title="{{ sm.subject_name|default:sm.subject_short }}">{{ sm.subject_short }}</div>
                                 {% endif %}
                                 <div class="d-flex justify-content-center gap-1 text-muted" style="font-size: 0.7rem;">
                                     {% if sm.has_cq %}<span>CQ:{{ sm.cq }}</span>{% endif %}
@@ -227,7 +227,7 @@
                                 {% else %}
                                 <span class="text-muted">-</span>
                                 {% if sm.subject_short %}
-                                <small class="text-muted d-block mt-1" style="font-size: 0.65rem;">{{ sm.subject_short }}</small>
+                                <small class="text-muted d-block mt-1" style="font-size: 0.65rem;" title="{{ sm.subject_name|default:sm.subject_short }}">{{ sm.subject_short }}</small>
                                 {% endif %}
                                 {% endif %}
                             </div>
@@ -237,7 +237,7 @@
                                 <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">N/A</span>
                                 {% else %}
                                 {% if sm.subject_short %}
-                                <small class="text-muted d-block mb-1" style="font-size: 0.65rem;">{{ sm.subject_short }}</small>
+                                <small class="text-muted d-block mb-1" style="font-size: 0.65rem;" title="{{ sm.subject_name|default:sm.subject_short }}">{{ sm.subject_short }}</small>
                                 {% endif %}
                                 <strong>{{ sm.score }}</strong>
                                 {% if sm.grade != '-' and sm.grade != 'Abs' %}

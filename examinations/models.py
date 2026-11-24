@@ -455,6 +455,137 @@ def get_short_subject_name(subject_or_name, code=""):
     return name.title() if len(name) > 20 else name
 
 
+def get_tabulation_subject_short_name(subject_or_name, code=""):
+    """
+    Returns an ultra-short subject name / abbreviation for tight display on Tabulation Sheets.
+    e.g. Physics -> 'Phy', Chemistry -> 'Chem', Biology -> 'Bio',
+    History -> 'Hist', Accounting -> 'Acc', Geography -> 'Geo',
+    Finance & Banking -> 'Fin', Civics & Citizenship -> 'Civ',
+    Business Entrepreneurship -> 'B.Ent', Higher Maths -> 'H.Math',
+    Agriculture -> 'Agri', Science -> 'Sci', Mathematics -> 'Math', etc.
+    """
+    if hasattr(subject_or_name, 'name'):
+        name = getattr(subject_or_name, 'name', '') or ''
+        code = getattr(subject_or_name, 'code', '') or code
+    else:
+        name = str(subject_or_name or '')
+
+    name_upper = name.strip().upper()
+    code_upper = (code or '').strip().upper()
+
+    # Physics
+    if 'PHYSIC' in name_upper or code_upper.startswith('PHY'):
+        return 'Phy'
+
+    # Chemistry
+    if 'CHEMIST' in name_upper or code_upper.startswith('CHE'):
+        return 'Chem'
+
+    # Biology
+    if 'BIOLOG' in name_upper or code_upper.startswith('BIO'):
+        return 'Bio'
+
+    # History
+    if 'HISTOR' in name_upper or code_upper.startswith('HIS'):
+        return 'Hist'
+
+    # Accounting
+    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC'):
+        return 'Acc'
+
+    # Geography
+    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO'):
+        return 'Geo'
+
+    # Finance & Banking
+    if 'FINANCE' in name_upper or code_upper.startswith('FIN'):
+        return 'Fin'
+
+    # Civics & Citizenship
+    if 'CIVIC' in name_upper or code_upper.startswith('CIV'):
+        return 'Civ'
+
+    # Business Entrepreneurship
+    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE'):
+        return 'B.Ent'
+
+    # Higher Mathematics
+    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH'):
+        return 'H.Math'
+
+    # Agriculture
+    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR'):
+        return 'Agri'
+
+    # Science
+    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper == 'SCI101':
+        return 'Sci'
+
+    # Bangladesh and Global Studies
+    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or (
+        'BANGLADESH' in name_upper and 'HISTOR' not in name_upper
+    ):
+        return 'BGDS'
+
+    # Mathematics
+    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH'):
+        return 'Math'
+
+    # Bangla
+    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN')) and 'BANGLADESH' not in name_upper:
+        if '1' in name_upper or '1ST' in name_upper or code_upper == 'BAN101':
+            return 'Ban 1st'
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J'):
+            return 'Ban 2nd'
+        return 'Bangla'
+
+    # English
+    if 'ENGLISH' in name_upper or code_upper.startswith('ENG'):
+        if '1' in name_upper or '1ST' in name_upper or code_upper == 'ENG101':
+            return 'Eng 1st'
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J'):
+            return 'Eng 2nd'
+        return 'English'
+
+    # Religion
+    if 'ISLAM' in name_upper or code_upper.startswith('ISL'):
+        return 'Islam'
+    if 'HINDU' in name_upper or code_upper.startswith('HIN'):
+        return 'Hindu'
+    if 'CHRIST' in name_upper or code_upper.startswith('CHR'):
+        return 'Christ'
+    if 'BUDDH' in name_upper or code_upper.startswith('BUD'):
+        return 'Buddh'
+
+    # ICT
+    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT'):
+        return 'ICT'
+
+    # Physical Ed & Arts
+    if 'PHYSICAL' in name_upper or 'HEALTH' in name_upper:
+        return 'Phy.Ed'
+    if any(k in name_upper for k in ['ART', 'CRAFT', 'CHARUKALA']) or code_upper.startswith('ART'):
+        return 'Arts'
+
+    # Economics & Statistics
+    if 'ECONOM' in name_upper or code_upper.startswith('ECO'):
+        return 'Econ'
+    if 'STATISTIC' in name_upper or code_upper.startswith('STAT'):
+        return 'Stat'
+
+    return get_short_subject_name(subject_or_name, code=code)
+
+
+COMBINED_COLUMN_SHORT_NAMES = {
+    'RELIGION': 'Religion',
+    'SCI_BGDS': 'Sci/BGDS',
+    'PHY_HIS_ACC': 'Phy/Hist/Acc',
+    'CHE_GEO_FIN': 'Chem/Geo/Fin',
+    'BIO_CIV_BUE': 'Bio/Civ/B.Ent',
+    'HMATH_AGR': 'H.Math/Agri',
+}
+
+
 def get_tabulation_column_group(subject, class_level=None):
     """
     Returns (group_key, group_display_name, order_priority) if the subject belongs to a
@@ -617,6 +748,7 @@ def build_tabulation_columns(exam_subjects, class_level=None):
         columns.append({
             'key': grp['key'],
             'name': grp['name'],
+            'short_name': COMBINED_COLUMN_SHORT_NAMES.get(grp['key'], grp['name']),
             'priority': grp['priority'],
             'is_combined': True,
             'exam_subjects': es_list,
@@ -641,6 +773,7 @@ def build_tabulation_columns(exam_subjects, class_level=None):
         columns.append({
             'key': f"ES_{es.id}",
             'name': short_name,
+            'short_name': get_tabulation_subject_short_name(es.subject),
             'priority': prio,
             'is_combined': False,
             'exam_subjects': [es],

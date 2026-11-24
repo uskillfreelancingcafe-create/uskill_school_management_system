@@ -11,7 +11,7 @@ from examinations.models import (
     GradeScale, Exam, ExamSubject, StudentMark,
     get_subject_order_priority, get_subject_religion_type,
     is_student_applicable_for_subject, is_student_applicable_for_subject_group,
-    prepare_marksheet_marks, get_short_subject_name,
+    prepare_marksheet_marks, get_short_subject_name, get_tabulation_subject_short_name,
     get_tabulation_column_group, build_tabulation_columns,
     ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
@@ -1712,11 +1712,11 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         self.assertEqual(row_h['total_obtained'], Decimal('165.00'))
         self.assertEqual(row_h['percentage'], 82.5)
 
-        # Religion column for Hindu student displays Hinduism
+        # Religion column for Hindu student displays Hindu
         rel_in_h = row_h['sub_marks'][1] # Religion column is 2nd column
         self.assertFalse(rel_in_h.get('not_applicable'))
         self.assertEqual(rel_in_h['score'], Decimal('90.00'))
-        self.assertEqual(rel_in_h['subject_short'], 'Hinduism')
+        self.assertEqual(rel_in_h['subject_short'], 'Hindu')
 
         # Christian student has N/A in combined Religion column (since neither Islam nor Hinduism applies)
         row_c = next(r for r in rows if r['student'].id == christian_student.id)
@@ -1728,7 +1728,7 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         html = res.content.decode('utf-8')
         self.assertIn("N/A", html)
         self.assertIn("Islam", html)
-        self.assertIn("Hinduism", html)
+        self.assertIn("Hindu", html)
 
         # 2. Tabulation CSV Export
         csv_url = reverse('export_tabulation_csv')
@@ -2418,6 +2418,35 @@ class TabulationColumnConsolidationTests(TestCase):
             sub = Subject(name=name, code=code)
             self.assertEqual(get_short_subject_name(sub), expected, f"Failed for {name} ({code})")
 
+    def test_get_tabulation_subject_short_name(self):
+        """Verify get_tabulation_subject_short_name returns compact abbreviations for tabulation."""
+        test_cases = [
+            ("BANGLA 1ST PAPER", "BAN101", "Ban 1st"),
+            ("BANGLA 2ND PAPER", "BAN102", "Ban 2nd"),
+            ("ENGLISH 1ST PAPER", "ENG101", "Eng 1st"),
+            ("ENGLISH 2ND PAPER", "ENG102", "Eng 2nd"),
+            ("MATHEMATICS", "MATH101", "Math"),
+            ("HIGHER MATHS", "HMATH101", "H.Math"),
+            ("ISLAM AND MORALITY EDUCATION", "ISL101", "Islam"),
+            ("HINDU AND MORALITY EDUCATION", "HIN101", "Hindu"),
+            ("ICT", "ICT101", "ICT"),
+            ("SCIENCE", "SCI101", "Sci"),
+            ("BANGLADESH AND GLOBAL STUDIES", "BGS101", "BGDS"),
+            ("PHYSICS", "PHY101", "Phy"),
+            ("HISTORY OF BANGLADESH AND WORLD CIVILIZATION", "HIS101", "Hist"),
+            ("ACCOUNTING", "ACC101", "Acc"),
+            ("CHEMISTRY", "CHE101", "Chem"),
+            ("GEOGRAPHY", "GEO101", "Geo"),
+            ("FINANCE AND BANKING", "FIN101", "Fin"),
+            ("BIOLOGY", "BIO101", "Bio"),
+            ("CIVICS AND CITIZENSHIP", "CIV101", "Civ"),
+            ("BUSINESS ENTREPRENEURSHIP", "BUE101", "B.Ent"),
+            ("AGRICULTURE", "AGR101", "Agri"),
+        ]
+        for name, code, expected in test_cases:
+            sub = Subject(name=name, code=code)
+            self.assertEqual(get_tabulation_subject_short_name(sub), expected, f"Failed for {name} ({code})")
+
     def test_get_tabulation_column_group_senior_vs_junior(self):
         """Verify subject grouping differentiates senior and junior classes."""
         # 1. Senior (Class 10)
@@ -2513,6 +2542,22 @@ class TabulationColumnConsolidationTests(TestCase):
             'Highermaths/Agriculture'
         ]
         self.assertEqual(col_names, expected_names)
+
+        expected_short_names = [
+            'Ban 1st',
+            'Ban 2nd',
+            'Eng 1st',
+            'Eng 2nd',
+            'Math',
+            'Religion',
+            'ICT',
+            'Sci/BGDS',
+            'Phy/Hist/Acc',
+            'Chem/Geo/Fin',
+            'Bio/Civ/B.Ent',
+            'H.Math/Agri'
+        ]
+        self.assertEqual([c['short_name'] for c in cols], expected_short_names)
 
     def test_tabulation_sheet_and_csv_export_multi_group_students(self):
         """
@@ -2633,35 +2678,49 @@ class TabulationColumnConsolidationTests(TestCase):
         self.assertEqual(row_sci['sub_marks'][idx_rel]['score'], 85)
         self.assertEqual(row_sci['sub_marks'][idx_sci_bgs]['subject_short'], 'BGDS')
         self.assertEqual(row_sci['sub_marks'][idx_sci_bgs]['score'], 75)
-        self.assertEqual(row_sci['sub_marks'][idx_phy_his_acc]['subject_short'], 'Physics')
+        self.assertEqual(row_sci['sub_marks'][idx_phy_his_acc]['subject_short'], 'Phy')
         self.assertEqual(row_sci['sub_marks'][idx_phy_his_acc]['score'], 88)
-        self.assertEqual(row_sci['sub_marks'][idx_hmath_agr]['subject_short'], 'Higher Maths')
+        self.assertEqual(row_sci['sub_marks'][idx_hmath_agr]['subject_short'], 'H.Math')
         self.assertEqual(row_sci['sub_marks'][idx_hmath_agr]['score'], 92)
 
         # Check Humanities student's subjects in combined columns
-        self.assertEqual(row_hum['sub_marks'][idx_rel]['subject_short'], 'Hinduism')
+        self.assertEqual(row_hum['sub_marks'][idx_rel]['subject_short'], 'Hindu')
         self.assertEqual(row_hum['sub_marks'][idx_rel]['score'], 88)
-        self.assertEqual(row_hum['sub_marks'][idx_sci_bgs]['subject_short'], 'Science')
+        self.assertEqual(row_hum['sub_marks'][idx_sci_bgs]['subject_short'], 'Sci')
         self.assertEqual(row_hum['sub_marks'][idx_sci_bgs]['score'], 70)
-        self.assertEqual(row_hum['sub_marks'][idx_phy_his_acc]['subject_short'], 'History')
+        self.assertEqual(row_hum['sub_marks'][idx_phy_his_acc]['subject_short'], 'Hist')
         self.assertEqual(row_hum['sub_marks'][idx_phy_his_acc]['score'], 82)
-        self.assertEqual(row_hum['sub_marks'][idx_hmath_agr]['subject_short'], 'Agriculture')
+        self.assertEqual(row_hum['sub_marks'][idx_hmath_agr]['subject_short'], 'Agri')
         self.assertEqual(row_hum['sub_marks'][idx_hmath_agr]['score'], 80)
 
         # Check Business Studies student's subjects in combined columns
         self.assertEqual(row_bus['sub_marks'][idx_rel]['subject_short'], 'Islam')
         self.assertEqual(row_bus['sub_marks'][idx_rel]['score'], 80)
-        self.assertEqual(row_bus['sub_marks'][idx_sci_bgs]['subject_short'], 'Science')
+        self.assertEqual(row_bus['sub_marks'][idx_sci_bgs]['subject_short'], 'Sci')
         self.assertEqual(row_bus['sub_marks'][idx_sci_bgs]['score'], 68)
-        self.assertEqual(row_bus['sub_marks'][idx_phy_his_acc]['subject_short'], 'Accounting')
+        self.assertEqual(row_bus['sub_marks'][idx_phy_his_acc]['subject_short'], 'Acc')
         self.assertEqual(row_bus['sub_marks'][idx_phy_his_acc]['score'], 94)
-        self.assertEqual(row_bus['sub_marks'][idx_hmath_agr]['subject_short'], 'Agriculture')
+        self.assertEqual(row_bus['sub_marks'][idx_hmath_agr]['subject_short'], 'Agri')
         self.assertEqual(row_bus['sub_marks'][idx_hmath_agr]['score'], 78)
 
         # None of the enrolled students should have N/A for their group subjects
         for r in [row_sci, row_hum, row_bus]:
             for sm in r['sub_marks']:
                 self.assertNotEqual(sm['score'], 'N/A')
+
+        # Check HTML renders shortened names for headers and cell badges
+        html = res.content.decode('utf-8')
+        self.assertIn("Phy/Hist/Acc", html)
+        self.assertIn("H.Math/Agri", html)
+        self.assertIn("Sci/BGDS", html)
+        self.assertIn("Phy", html)
+        self.assertIn("Hist", html)
+        self.assertIn("Acc", html)
+        self.assertIn("H.Math", html)
+        self.assertIn("Agri", html)
+        self.assertIn("Sci", html)
+        self.assertIn("Hindu", html)
+        self.assertIn("Islam", html)
 
         # Check CSV Export
         csv_res = self.client.get(reverse('export_tabulation_csv'), params)
@@ -2779,19 +2838,32 @@ class TabulationColumnConsolidationTests(TestCase):
         # Uninserted subjects have '-' as score, but identify her track subject (Physics, Chemistry, etc.)
         idx_phy = col_names.index("Physics/History/Accounting")
         self.assertEqual(marie_sub_marks[idx_phy]['score'], '-')
-        self.assertEqual(marie_sub_marks[idx_phy]['subject_short'], 'Physics')
+        self.assertEqual(marie_sub_marks[idx_phy]['subject_short'], 'Phy')
 
         idx_che = col_names.index("Chemistry/Geography/Finance&Banking")
         self.assertEqual(marie_sub_marks[idx_che]['score'], '-')
-        self.assertEqual(marie_sub_marks[idx_che]['subject_short'], 'Chemistry')
+        self.assertEqual(marie_sub_marks[idx_che]['subject_short'], 'Chem')
 
         idx_bio = col_names.index("Biology/Civics&Citizenship/Business Entrepreneurship")
         self.assertEqual(marie_sub_marks[idx_bio]['score'], '-')
-        self.assertEqual(marie_sub_marks[idx_bio]['subject_short'], 'Biology')
+        self.assertEqual(marie_sub_marks[idx_bio]['subject_short'], 'Bio')
 
         idx_hmath = col_names.index("Highermaths/Agriculture")
         self.assertEqual(marie_sub_marks[idx_hmath]['score'], '-')
-        self.assertEqual(marie_sub_marks[idx_hmath]['subject_short'], 'Higher Maths')
+        self.assertEqual(marie_sub_marks[idx_hmath]['subject_short'], 'H.Math')
+
+        # Tabulation page HTML renders shortened headers
+        tab_html = res.content.decode('utf-8')
+        self.assertIn("Phy/Hist/Acc", tab_html)
+        self.assertIn("Chem/Geo/Fin", tab_html)
+        self.assertIn("Bio/Civ/B.Ent", tab_html)
+        self.assertIn("H.Math/Agri", tab_html)
+        self.assertIn("Sci/BGDS", tab_html)
+        self.assertIn("Math", tab_html)
+        self.assertIn("Phy", tab_html)
+        self.assertIn("Chem", tab_html)
+        self.assertIn("Bio", tab_html)
+        self.assertIn("H.Math", tab_html)
 
         # CSV export also outputs all 12 consolidated columns
         csv_res = self.client.get(reverse('export_tabulation_csv'), params)
