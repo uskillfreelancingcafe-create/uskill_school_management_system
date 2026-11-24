@@ -134,6 +134,11 @@
             <i class="bi bi-file-earmark-text me-1"></i> Single Marksheet
         </a>
         {% endif %}
+        {% if not is_user_student and class_level and exam1 and exam2 %}
+        <a href="{% url 'batch_dual_report_cards' exam1.id exam2.id class_level.id %}{% if enrollment.section %}?section={{ enrollment.section.id }}{% endif %}" class="btn btn-outline-primary fw-semibold shadow-sm" target="_blank" title="Print side-by-side comparative marksheets for all students in this class/section">
+            <i class="bi bi-collection me-1"></i> Batch Dual (All Students)
+        </a>
+        {% endif %}
         {% if is_user_student %}
         <a href="{% url 'student_portal' %}" class="btn btn-light border fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Back to Portal
@@ -307,6 +312,9 @@
                                     <td class="sub-name">
                                         {{ m.exam_subject.subject.name }}
                                         {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                        {% if m.class_highest is not None %}
+                                        <small class="text-muted d-none d-md-inline" style="font-size: 0.62rem;" title="Class Highest: {{ m.class_highest|floatformat:0 }} | Avg: {{ m.class_avg|floatformat:1 }}">(Top:{{ m.class_highest|floatformat:0 }})</small>
+                                        {% endif %}
                                     </td>
                                     <td>{{ m.exam_subject.full_marks|floatformat:0 }}</td>
                                     <td>{{ m.exam_subject.pass_marks|floatformat:0 }}</td>
@@ -319,8 +327,23 @@
                                     {% if marksheet1.has_any_practical %}
                                     <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
                                     {% endif %}
-                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
+                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %} text-nowrap">
                                         {% if m.is_absent %}Abs{% else %}{{ m.marks_obtained|floatformat:0 }}{% endif %}
+                                        {% if m.subject_marks_diff is not None %}
+                                            {% if m.subject_marks_diff > 0 %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: +{{ m.subject_marks_diff|floatformat:0 }}">
+                                                +{{ m.subject_marks_diff|floatformat:0 }}
+                                            </span>
+                                            {% elif m.subject_marks_diff < 0 %}
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: {{ m.subject_marks_diff|floatformat:0 }}">
+                                                {{ m.subject_marks_diff|floatformat:0 }}
+                                            </span>
+                                            {% else %}
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: No change">
+                                                ±0
+                                            </span>
+                                            {% endif %}
+                                        {% endif %}
                                     </td>
                                     <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
                                         {{ m.get_grade }}
@@ -426,6 +449,9 @@
                                     <td class="sub-name">
                                         {{ m.exam_subject.subject.name }}
                                         {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                        {% if m.class_highest is not None %}
+                                        <small class="text-muted d-none d-md-inline" style="font-size: 0.62rem;" title="Class Highest: {{ m.class_highest|floatformat:0 }} | Avg: {{ m.class_avg|floatformat:1 }}">(Top:{{ m.class_highest|floatformat:0 }})</small>
+                                        {% endif %}
                                     </td>
                                     <td>{{ m.exam_subject.full_marks|floatformat:0 }}</td>
                                     <td>{{ m.exam_subject.pass_marks|floatformat:0 }}</td>
@@ -438,8 +464,23 @@
                                     {% if marksheet2.has_any_practical %}
                                     <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
                                     {% endif %}
-                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
+                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %} text-nowrap">
                                         {% if m.is_absent %}Abs{% else %}{{ m.marks_obtained|floatformat:0 }}{% endif %}
+                                        {% if m.subject_marks_diff is not None %}
+                                            {% if m.subject_marks_diff > 0 %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: +{{ m.subject_marks_diff|floatformat:0 }}">
+                                                +{{ m.subject_marks_diff|floatformat:0 }}
+                                            </span>
+                                            {% elif m.subject_marks_diff < 0 %}
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: {{ m.subject_marks_diff|floatformat:0 }}">
+                                                {{ m.subject_marks_diff|floatformat:0 }}
+                                            </span>
+                                            {% else %}
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle p-0 px-1 ms-1" style="font-size: 0.62rem;" title="Exam 2 vs Exam 1: No change">
+                                                ±0
+                                            </span>
+                                            {% endif %}
+                                        {% endif %}
                                     </td>
                                     <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
                                         {{ m.get_grade }}

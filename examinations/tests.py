@@ -3649,6 +3649,124 @@ class DualReportCardViewTests(TestCase):
         self.assertEqual(other_res.status_code, 302)
         self.assertRedirects(other_res, reverse('student_portal'))
 
+    def test_subject_level_delta_and_class_highest_in_dual_marksheet(self):
+        url = reverse('dual_report_card', args=[self.student1.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        ms2 = res.context['marksheet2']
+        # Exam 2 vs Exam 1 for student1:
+        # Bangla: 90 vs 85 -> diff = +5.0
+        # English: 85 vs 75 -> diff = +10.0
+        m2_bangla = next(m for m in ms2['marks'] if m.exam_subject.subject.code == '101')
+        m2_english = next(m for m in ms2['marks'] if m.exam_subject.subject.code == '107')
+        self.assertEqual(m2_bangla.subject_marks_diff, 5.0)
+        self.assertEqual(m2_english.subject_marks_diff, 10.0)
+
+        # Class highest check
+        self.assertEqual(m2_bangla.class_highest, Decimal('90.00'))
+        self.assertEqual(m2_english.class_highest, Decimal('85.00'))
+
+    def test_batch_dual_report_cards_view(self):
+        url = reverse('batch_dual_report_cards', args=[self.exam1.id, self.exam2.id, self.class_level.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/batch_dual_report_cards.html')
+        self.assertEqual(res.context['total_students'], 2)
+        self.assertEqual(len(res.context['student_cards']), 2)
+        self.assertContains(res, 'Batch Dual Marksheets (Landscape)')
+        self.assertContains(res, 'Amina Rahman')
+        self.assertContains(res, 'Tanvir Ahmed')
+
+        # Student cannot access batch report cards
+        student_user = User.objects.create_user('st_batch_usr', 'stb@test.com', 'pass123')
+        student_user.role = User.Role.STUDENT
+        student_user.save()
+        self.client.login(username='st_batch_usr', password='pass123')
+        st_res = self.client.get(url)
+        self.assertEqual(st_res.status_code, 302)
+        self.assertRedirects(st_res, reverse('student_portal'))
+
+
+class AnnualPromotionSheetTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser('admin_promo', 'admin_promo@test.com', 'password123')
+        self.client.login(username='admin_promo', password='password123')
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=69.99, grade_point=3.00, remark='Good')
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00, remark='Fail')
+
+        self.session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        self.class_level = ClassLevel.objects.create(name="Grade 7", numeric_order=7)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+
+        self.sub_bangla = Subject.objects.create(name="Bangla", code="101", full_marks=100.00, pass_marks=33.00)
+        self.sub_math = Subject.objects.create(name="Math", code="109", full_marks=100.00, pass_marks=33.00)
+        self.class_level.offered_subjects.add(self.sub_bangla, self.sub_math)
+
+        self.exam1 = Exam.objects.create(name="Half Yearly Exam", session=self.session, start_date=date(2026, 6, 15), end_date=date(2026, 6, 30), is_published=True)
+        self.exam2 = Exam.objects.create(name="Annual Exam", session=self.session, start_date=date(2026, 11, 15), end_date=date(2026, 11, 30), is_published=True)
+
+        self.es1_b = ExamSubject.objects.create(exam=self.exam1, class_level=self.class_level, subject=self.sub_bangla, full_marks=100.00, pass_marks=33.00)
+        self.es1_m = ExamSubject.objects.create(exam=self.exam1, class_level=self.class_level, subject=self.sub_math, full_marks=100.00, pass_marks=33.00)
+
+        self.es2_b = ExamSubject.objects.create(exam=self.exam2, class_level=self.class_level, subject=self.sub_bangla, full_marks=100.00, pass_marks=33.00)
+        self.es2_m = ExamSubject.objects.create(exam=self.exam2, class_level=self.class_level, subject=self.sub_math, full_marks=100.00, pass_marks=33.00)
+
+        # Student 1: passes both (Amina)
+        self.st1 = Student.objects.create(admission_number="ADM-P01", first_name="Amina", last_name="Pass", religion="Islam", gender="F")
+        StudentEnrollment.objects.create(student=self.st1, session=self.session, class_level=self.class_level, section=self.section, roll_number=1)
+        StudentMark.objects.create(exam_subject=self.es1_b, student=self.st1, cq_marks=80.00)
+        StudentMark.objects.create(exam_subject=self.es1_m, student=self.st1, cq_marks=85.00)
+        StudentMark.objects.create(exam_subject=self.es2_b, student=self.st1, cq_marks=85.00)
+        StudentMark.objects.create(exam_subject=self.es2_m, student=self.st1, cq_marks=90.00)
+
+        # Student 2: fails in math (Fahim)
+        self.st2 = Student.objects.create(admission_number="ADM-P02", first_name="Fahim", last_name="Fail", religion="Islam", gender="M")
+        StudentEnrollment.objects.create(student=self.st2, session=self.session, class_level=self.class_level, section=self.section, roll_number=2)
+        StudentMark.objects.create(exam_subject=self.es1_b, student=self.st2, cq_marks=70.00)
+        StudentMark.objects.create(exam_subject=self.es1_m, student=self.st2, cq_marks=20.00)
+        StudentMark.objects.create(exam_subject=self.es2_b, student=self.st2, cq_marks=75.00)
+        StudentMark.objects.create(exam_subject=self.es2_m, student=self.st2, cq_marks=25.00)
+
+    def test_annual_promotion_sheet_view(self):
+        url = reverse('annual_promotion_sheet') + f"?class_level={self.class_level.id}&exam1={self.exam1.id}&exam2={self.exam2.id}&weight_ratio=50-50"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/annual_promotion_sheet.html')
+
+        records = res.context['records']
+        self.assertEqual(len(records), 2)
+
+        # Student 1 is PROMOTED
+        r1 = next(r for r in records if r['student'].id == self.st1.id)
+        self.assertEqual(r1['status'], 'PROMOTED')
+        self.assertEqual(r1['final_grade'], 'A+')
+        self.assertEqual(r1['merit_rank'], 1)
+
+        # Student 2 has 1 failure -> CONDITIONAL
+        r2 = next(r for r in records if r['student'].id == self.st2.id)
+        self.assertEqual(r2['status'], 'CONDITIONAL')
+        self.assertEqual(r2['failed_count'], 1)
+
+        self.assertContains(res, 'Annual Promotion &amp; Final Evaluation Gazette')
+        self.assertContains(res, 'Amina Pass')
+        self.assertContains(res, 'Fahim Fail')
+
+    def test_export_promotion_sheet_csv(self):
+        url = reverse('export_promotion_sheet_csv') + f"?class_level={self.class_level.id}&exam1={self.exam1.id}&exam2={self.exam2.id}&weight_ratio=50-50"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'text/csv; charset=utf-8')
+        content = res.content.decode('utf-8-sig')
+        self.assertIn("Merit Rank,Roll No,Student Name", content)
+        self.assertIn("Amina Pass", content)
+        self.assertIn("Promoted", content)
+
+
 
 
 

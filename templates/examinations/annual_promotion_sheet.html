@@ -1,0 +1,343 @@
+{% extends 'base.html' %}
+
+{% block title %}Annual Promotion & Cumulative Result Sheet - {{ selected_class.name }}{% if selected_section %} (Section {{ selected_section.name }}){% endif %} | {{ school.school_name|default:"School System" }}{% endblock %}
+
+{% block content %}
+<style>
+    @media print {
+        nav, .navbar, .sidebar, #sidebarNav, .offcanvas, .btn, .no-print, footer, #sidebar, .sidebar-wrapper, header, .alert, .dropdown, .filter-card {
+            display: none !important;
+        }
+        body, html {
+            background-color: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            font-size: 8pt !important;
+            line-height: 1.15 !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        body > div.d-flex, .main-content, main, .content-wrapper, .container, .container-fluid {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: none !important;
+        }
+        .promotion-table th, .promotion-table td {
+            padding: 3.5px 4.5px !important;
+            font-size: 7.5pt !important;
+        }
+        .signature-line {
+            border-top: 1px solid #475569 !important;
+            padding-top: 2px !important;
+            font-size: 7.5pt !important;
+            font-weight: 600 !important;
+        }
+    }
+
+    .promotion-table thead th {
+        background-color: #f8fafc;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.3px;
+        text-align: center;
+        vertical-align: middle;
+    }
+    .promotion-table tbody td {
+        vertical-align: middle;
+        text-align: center;
+    }
+    .promotion-table tbody td.col-student {
+        text-align: left;
+    }
+</style>
+
+<!-- Top Header Toolbar (no-print) -->
+<div class="d-flex justify-content-between align-items-center mb-3 no-print flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold m-0 text-dark">
+            <i class="bi bi-mortarboard-fill text-primary me-2"></i>Annual Promotion &amp; Cumulative Result Sheet
+        </h4>
+        <p class="text-muted small m-0">
+            Weighted assessment of Term examinations &bull; Class: <strong>{{ selected_class.name|default:"-" }}</strong>
+            {% if selected_section %} - Section <strong>{{ selected_section.name }}</strong>{% endif %}
+            &bull; Ratio: <strong>{{ weight_ratio }}</strong>
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'export_promotion_sheet_csv' %}?class_level={{ selected_class.id }}&exam1={{ selected_exam1.id }}&exam2={{ selected_exam2.id }}&weight_ratio={{ weight_ratio }}{% if selected_section %}&section={{ selected_section.id }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}"
+           class="btn btn-outline-success fw-semibold shadow-sm">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+        </a>
+        <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
+            <i class="bi bi-printer me-1"></i> Print Promotion Gazette
+        </button>
+        {% if selected_exam1 and selected_exam2 and selected_class %}
+        <a href="{% url 'batch_dual_report_cards' selected_exam1.id selected_exam2.id selected_class.id %}{% if selected_section %}?section={{ selected_section.id }}{% endif %}"
+           class="btn btn-outline-primary fw-semibold shadow-sm" target="_blank">
+            <i class="bi bi-collection me-1"></i> Batch Dual Cards
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Filter Selection Form (no-print) -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white no-print filter-card">
+    <form method="get" id="promotionFilterForm" class="row g-2 align-items-end">
+        <!-- Class Level -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Class Level</label>
+            <select name="class_level" id="classSelect" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                {% for cl in classes %}
+                <option value="{{ cl.id }}" {% if selected_class and selected_class.id == cl.id %}selected{% endif %}>
+                    {{ cl.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Section -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Section</label>
+            <select name="section" id="sectionSelect" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                <option value="">All Sections</option>
+                {% for sec in sections %}
+                <option value="{{ sec.id }}" {% if selected_section and selected_section.id == sec.id %}selected{% endif %}>
+                    Section {{ sec.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Exam 1 (Term 1) -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Term 1 (Exam 1)</label>
+            <select name="exam1" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                {% for ex in available_exams %}
+                <option value="{{ ex.id }}" {% if selected_exam1 and selected_exam1.id == ex.id %}selected{% endif %}>
+                    {{ ex.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Exam 2 (Term 2) -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Term 2 (Exam 2)</label>
+            <select name="exam2" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                {% for ex in available_exams %}
+                <option value="{{ ex.id }}" {% if selected_exam2 and selected_exam2.id == ex.id %}selected{% endif %}>
+                    {{ ex.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- Weighting Ratio -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Weighting Ratio</label>
+            <select name="weight_ratio" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                <option value="50-50" {% if weight_ratio == '50-50' %}selected{% endif %}>50% - 50% (Equal)</option>
+                <option value="40-60" {% if weight_ratio == '40-60' %}selected{% endif %}>40% Term 1 - 60% Term 2</option>
+                <option value="30-70" {% if weight_ratio == '30-70' %}selected{% endif %}>30% Term 1 - 70% Term 2</option>
+            </select>
+        </div>
+
+        <!-- Status Filter -->
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Promotion Status</label>
+            <select name="status" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                <option value="">All Decisions</option>
+                <option value="PROMOTED" {% if status_filter == 'PROMOTED' %}selected{% endif %}>Promoted Only</option>
+                <option value="CONDITIONAL" {% if status_filter == 'CONDITIONAL' %}selected{% endif %}>Conditional Only</option>
+                <option value="RETAINED" {% if status_filter == 'RETAINED' %}selected{% endif %}>Retained Only</option>
+            </select>
+        </div>
+    </form>
+</div>
+
+<!-- KPI Summary Metrics (no-print) -->
+<div class="row g-3 mb-4 no-print">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small text-uppercase fw-bold">Total Evaluated</span>
+                    <h3 class="fw-bold text-dark m-0">{{ total_evaluated }}</h3>
+                </div>
+                <div class="rounded-circle bg-primary-subtle text-primary p-3">
+                    <i class="bi bi-people fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small text-uppercase fw-bold">Promoted Count</span>
+                    <h3 class="fw-bold text-success m-0">{{ promoted_count }} <small class="fs-6 text-muted">({{ promoted_pct }}%)</small></h3>
+                </div>
+                <div class="rounded-circle bg-success-subtle text-success p-3">
+                    <i class="bi bi-check-circle-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small text-uppercase fw-bold">Conditional</span>
+                    <h3 class="fw-bold text-warning-emphasis m-0">{{ conditional_count }}</h3>
+                </div>
+                <div class="rounded-circle bg-warning-subtle text-warning-emphasis p-3">
+                    <i class="bi bi-exclamation-triangle-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small text-uppercase fw-bold">Retained / Failed</span>
+                    <h3 class="fw-bold text-danger m-0">{{ retained_count }}</h3>
+                </div>
+                <div class="rounded-circle bg-danger-subtle text-danger p-3">
+                    <i class="bi bi-x-octagon-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================== -->
+<!-- MAIN PROMOTION GAZETTE SHEET (PRINT-OPTIMIZED) -->
+<!-- ============================================== -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4">
+    <!-- Institutional Header -->
+    <div class="text-center pb-2 mb-3 border-bottom">
+        <h3 class="fw-bold text-dark m-0">{{ school.school_name|default:"EduManage International School" }}</h3>
+        <p class="text-muted small m-0 fst-italic">{{ school.school_motto|default:"Excellence in Education & Character Building" }}</p>
+        <p class="text-muted small m-0">{{ school.address|default:"Dhaka, Bangladesh" }}</p>
+        <div class="badge bg-primary text-white text-uppercase px-3 py-1 mt-2 fw-bold" style="font-size: 0.82rem; letter-spacing: 0.5px;">
+            Annual Promotion &amp; Final Evaluation Gazette &bull; Class: {{ selected_class.name }}{% if selected_section %} - Section {{ selected_section.name }}{% endif %}
+        </div>
+        <div class="text-muted small mt-1">
+            Term 1: <strong>{{ selected_exam1.name }}</strong> &bull; Term 2: <strong>{{ selected_exam2.name }}</strong> &bull; Weighting: <strong>{{ weight_ratio }}</strong>
+        </div>
+    </div>
+
+    <!-- Gazette Table -->
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover promotion-table mb-2">
+            <thead>
+                <tr>
+                    <th style="width: 4%;">Rank</th>
+                    <th style="width: 5%;">Roll</th>
+                    <th class="col-student text-start ps-3" style="width: 22%;">Student Name &amp; ID</th>
+                    <th style="width: 7%;">Section</th>
+                    {% if selected_class.has_groups %}<th style="width: 9%;">Group</th>{% endif %}
+                    <th style="width: 7%;">Term 1 GPA</th>
+                    <th style="width: 7%;">Term 2 GPA</th>
+                    <th style="width: 9%;">Weighted Total</th>
+                    <th style="width: 7%;">Final GPA</th>
+                    <th style="width: 6%;">Grade</th>
+                    <th style="width: 15%;">Promotion Decision</th>
+                    <th class="no-print" style="width: 7%;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td class="fw-bold text-muted">
+                        {% if r.merit_rank != '-' %}
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">{{ r.merit_rank }}</span>
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                    <td class="fw-bold">{{ r.roll }}</td>
+                    <td class="col-student text-start ps-3">
+                        <strong class="text-dark d-block">{{ r.student.full_name }}</strong>
+                        <span class="text-muted font-monospace small" style="font-size: 11px;">{{ r.student.admission_number }}</span>
+                    </td>
+                    <td>{{ r.section_name }}</td>
+                    {% if selected_class.has_groups %}
+                    <td><span class="badge bg-light text-dark border">{{ r.group }}</span></td>
+                    {% endif %}
+                    <td class="text-muted font-monospace">
+                        {% if r.term1_gpa is not None %}{{ r.term1_gpa|floatformat:2 }}{% else %}-{% endif %}
+                    </td>
+                    <td class="text-muted font-monospace">
+                        {% if r.term2_gpa is not None %}{{ r.term2_gpa|floatformat:2 }}{% else %}-{% endif %}
+                    </td>
+                    <td>
+                        <strong class="text-primary">{{ r.cumulative_total|floatformat:1 }}</strong>
+                        <div class="text-muted small" style="font-size: 10px;">{{ r.cumulative_percentage }}%</div>
+                    </td>
+                    <td>
+                        <strong class="{% if r.cumulative_gpa >= 1.0 %}text-success{% else %}text-danger{% endif %} font-monospace fs-6">
+                            {{ r.cumulative_gpa|floatformat:2 }}
+                        </strong>
+                    </td>
+                    <td>
+                        <span class="badge {% if r.final_grade == 'F' %}bg-danger{% else %}bg-primary{% endif %} px-2">
+                            {{ r.final_grade }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge {{ r.badge_class }} px-2 py-1">
+                            {{ r.status_label }}
+                        </span>
+                        {% if r.failed_subjects %}
+                        <div class="text-danger small mt-1" style="font-size: 10px;" title="{{ r.failed_subjects|join:', ' }}">
+                            Failed: {{ r.failed_subjects|slice:":2"|join:", " }}{% if r.failed_subjects|length > 2 %}...{% endif %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td class="no-print">
+                        <div class="d-flex gap-1 justify-content-center">
+                            <a href="{% url 'dual_report_card' r.student.id %}?exam1={{ selected_exam1.id }}&exam2={{ selected_exam2.id }}"
+                               class="btn btn-sm btn-outline-success p-1" target="_blank" title="Dual Marksheet (Landscape)">
+                                <i class="bi bi-layout-split"></i>
+                            </a>
+                            <a href="{% url 'student_detail' r.student.id %}"
+                               class="btn btn-sm btn-outline-secondary p-1" target="_blank" title="Student Profile">
+                                <i class="bi bi-person"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="12" class="text-center py-5 text-muted">
+                        <i class="bi bi-mortarboard fs-1 d-block mb-2 text-secondary"></i>
+                        No student evaluation records found for this selection.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Official Signatures Strip -->
+    <div class="row pt-5 mt-4 text-center" style="font-size: 0.8rem;">
+        <div class="col-4">
+            <div class="signature-line mx-4">Convener, Exam Committee</div>
+        </div>
+        <div class="col-4">
+            <div class="signature-line mx-4">Controller of Examinations</div>
+        </div>
+        <div class="col-4">
+            <div class="signature-line mx-4">Principal / Headmaster</div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

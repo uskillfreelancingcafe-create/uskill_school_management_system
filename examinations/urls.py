@@ -14,8 +14,11 @@ urlpatterns = [
     path('report-card/<int:student_id>/dual/', views.dual_report_card, name='dual_report_card'),
     path('report-card/<int:student_id>/dual/<int:exam1_id>/<int:exam2_id>/', views.dual_report_card, name='dual_report_card_exams'),
     path('batch-report-cards/<int:exam_id>/<int:class_level_id>/', views.batch_report_cards, name='batch_report_cards'),
+    path('batch-dual-report-cards/<int:exam1_id>/<int:exam2_id>/<int:class_level_id>/', views.batch_dual_report_cards, name='batch_dual_report_cards'),
     path('tabulation/', views.tabulation_sheet, name='tabulation_sheet'),
     path('tabulation/export/', views.export_tabulation_csv, name='export_tabulation_csv'),
     path('result-sheet/', views.result_sheet, name='result_sheet'),
     path('result-sheet/export/', views.export_result_sheet_csv, name='export_result_sheet_csv'),
+    path('promotion-sheet/', views.annual_promotion_sheet, name='annual_promotion_sheet'),
+    path('promotion-sheet/export/', views.export_promotion_sheet_csv, name='export_promotion_sheet_csv'),
 ]

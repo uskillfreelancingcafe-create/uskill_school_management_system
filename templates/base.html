@@ -255,6 +255,9 @@
                 <a href="{% url 'result_sheet' %}" class="nav-link">
                     <i class="bi bi-award"></i> Result Gazette / Sheet
                 </a>
+                <a href="{% url 'annual_promotion_sheet' %}" class="nav-link">
+                    <i class="bi bi-mortarboard-fill"></i> Annual Promotion Sheet
+                </a>
                 {% endif %}
 
                 {% if user.is_school_admin or user.is_accountant %}

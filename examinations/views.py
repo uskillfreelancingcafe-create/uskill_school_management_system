@@ -822,6 +822,29 @@ def report_card(request, student_id, exam_id):
                 break
             sec_rank += 1
 
+    # Class Highest and Average stats per subject
+    if cl and exam:
+        from django.db.models import Max, Avg
+        stats_qs = StudentMark.objects.filter(
+            exam_subject__exam=exam,
+            exam_subject__class_level=cl,
+            is_absent=False
+        ).values('exam_subject__subject_id').annotate(
+            highest=Max('marks_obtained'),
+            avg=Avg('marks_obtained')
+        )
+        stats_map = {
+            item['exam_subject__subject_id']: {
+                'highest': item['highest'],
+                'avg': round(item['avg'], 1) if item['avg'] is not None else None
+            }
+            for item in stats_qs
+        }
+        for m in marks:
+            st = stats_map.get(m.exam_subject.subject_id)
+            m.class_highest = st['highest'] if st else None
+            m.class_avg = st['avg'] if st else None
+
     grade_scales = GradeScale.objects.all().order_by('-min_score')
 
     context = {
@@ -995,6 +1018,29 @@ def dual_report_card(request, student_id, exam1_id=None, exam2_id=None):
                     section_rank = r_idx + 1 if item['is_passed'] else '-'
                     break
 
+        # Compute Class Highest & Average for this exam and class
+        if cl and exam_obj:
+            from django.db.models import Max, Avg
+            stats_qs = StudentMark.objects.filter(
+                exam_subject__exam=exam_obj,
+                exam_subject__class_level=cl,
+                is_absent=False
+            ).values('exam_subject__subject_id').annotate(
+                highest=Max('marks_obtained'),
+                avg=Avg('marks_obtained')
+            )
+            stats_map = {
+                item['exam_subject__subject_id']: {
+                    'highest': item['highest'],
+                    'avg': round(item['avg'], 1) if item['avg'] is not None else None
+                }
+                for item in stats_qs
+            }
+            for m in marks:
+                st = stats_map.get(m.exam_subject.subject_id)
+                m.class_highest = st['highest'] if st else None
+                m.class_avg = st['avg'] if st else None
+
         return {
             'exam': exam_obj,
             'marks': marks,
@@ -1024,6 +1070,16 @@ def dual_report_card(request, student_id, exam1_id=None, exam2_id=None):
 
     marksheet1 = build_exam_marksheet(exam1)
     marksheet2 = build_exam_marksheet(exam2)
+
+    # Subject-by-subject delta between Exam 1 and Exam 2
+    if marksheet1 and marksheet2:
+        m1_by_sub = {m.exam_subject.subject_id: m for m in marksheet1['marks']}
+        for m2 in marksheet2['marks']:
+            m1 = m1_by_sub.get(m2.exam_subject.subject_id)
+            if m1 and not m1.is_absent and not m2.is_absent and not getattr(m1, 'is_unmarked', False) and not getattr(m2, 'is_unmarked', False):
+                m2.subject_marks_diff = round(m2.marks_obtained - m1.marks_obtained, 1)
+            else:
+                m2.subject_marks_diff = None
 
     # Student navigation
     nav_students = []
@@ -2128,6 +2184,549 @@ def export_result_sheet_csv(request):
         ])
 
     return response
+
+
+@login_required
+def batch_dual_report_cards(request, exam1_id, exam2_id, class_level_id):
+    """
+    Batch Dual Marksheets View:
+    Renders all student dual-examination comparison marksheets for a class/section sequentially
+    on single-page A4 landscape cards with page breaks, allowing one-click browser batch printing.
+    """
+    if getattr(request.user, 'is_student', False):
+        messages.error(request, "Students cannot access batch report cards.")
+        return redirect('student_portal')
+
+    exam1 = get_object_or_404(Exam, id=exam1_id)
+    exam2 = get_object_or_404(Exam, id=exam2_id)
+    class_level = get_object_or_404(ClassLevel, id=class_level_id)
+
+    section_id = request.GET.get('section')
+    section = None
+    if section_id:
+        section = get_object_or_404(Section, id=section_id)
+
+    target_session = exam1.session or exam2.session or AcademicSession.objects.filter(is_current=True).first()
+
+    filter_kwargs = {
+        'session': target_session,
+        'class_level': class_level,
+    }
+    if section:
+        filter_kwargs['section'] = section
+
+    enrollments = list(StudentEnrollment.objects.filter(
+        **filter_kwargs
+    ).select_related('student', 'section', 'session', 'class_level').order_by('roll_number'))
+
+    from django.db.models import Max, Avg
+    def get_exam_stats(exam_obj):
+        stats_qs = StudentMark.objects.filter(
+            exam_subject__exam=exam_obj,
+            exam_subject__class_level=class_level,
+            is_absent=False
+        ).values('exam_subject__subject_id').annotate(
+            highest=Max('marks_obtained'),
+            avg=Avg('marks_obtained')
+        )
+        return {
+            item['exam_subject__subject_id']: {
+                'highest': item['highest'],
+                'avg': round(item['avg'], 1) if item['avg'] is not None else None
+            }
+            for item in stats_qs
+        }
+
+    stats1 = get_exam_stats(exam1)
+    stats2 = get_exam_stats(exam2)
+
+    def precompute_rankings(exam_obj):
+        all_enr = list(StudentEnrollment.objects.filter(session=exam_obj.session, class_level=class_level).select_related('student'))
+        all_marks = list(StudentMark.objects.filter(exam_subject__exam=exam_obj, student__in=[e.student for e in all_enr]).select_related('exam_subject__subject', 'exam_subject__class_level'))
+        link_combined_marks(all_marks, class_level)
+        m_by_st = {}
+        for m in all_marks:
+            m_by_st.setdefault(m.student_id, []).append(m)
+
+        rank_list = []
+        for e in all_enr:
+            st_m = m_by_st.get(e.student_id, [])
+            r = calculate_student_exam_result(e.student, st_m, class_level)
+            tot = sum(m.marks_obtained for m in st_m if not m.is_absent and not getattr(m, 'is_unmarked', False))
+            rank_list.append({
+                'student_id': e.student_id,
+                'section_id': e.section_id,
+                'is_passed': r['all_passed'] and not r['is_incomplete'],
+                'gpa': float(r['gpa'] or 0.00),
+                'total': float(tot),
+            })
+        rank_list.sort(key=lambda x: (not x['is_passed'], -x['gpa'], -x['total']))
+        c_ranks = {}
+        s_ranks = {}
+        for idx, item in enumerate(rank_list):
+            if item['is_passed']:
+                c_ranks[item['student_id']] = idx + 1
+        for s_id in set(x['section_id'] for x in rank_list):
+            sec_items = [x for x in rank_list if x['section_id'] == s_id]
+            for idx, item in enumerate(sec_items):
+                if item['is_passed']:
+                    s_ranks[item['student_id']] = idx + 1
+        return c_ranks, s_ranks
+
+    c_ranks1, s_ranks1 = precompute_rankings(exam1)
+    c_ranks2, s_ranks2 = precompute_rankings(exam2)
+
+    student_cards = []
+    for enr in enrollments:
+        st = enr.student
+
+        def build_card_sheet(exam_obj, stats_map, c_ranks, s_ranks):
+            marks = get_student_marksheet_marks(st, exam_obj, class_level=class_level)
+            for m in marks:
+                s_stat = stats_map.get(m.exam_subject.subject_id)
+                m.class_highest = s_stat['highest'] if s_stat else None
+                m.class_avg = s_stat['avg'] if s_stat else None
+
+            tot_obt = sum(m.marks_obtained for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False))
+            tot_full = sum(m.exam_subject.full_marks for m in marks)
+            tot_pass = sum(m.exam_subject.pass_marks for m in marks)
+
+            tot_cq_obt = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_cq)
+            tot_mcq_obt = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_mcq)
+            tot_prac_obt = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_practical)
+
+            tot_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
+            tot_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
+            tot_prac_full = sum(m.exam_subject.practical_full_marks for m in marks if m.exam_subject.has_practical)
+
+            overall_pct = round((float(tot_obt) / float(tot_full) * 100), 2) if tot_full > 0 else 0.00
+            res = calculate_student_exam_result(st, marks, class_level)
+
+            return {
+                'exam': exam_obj,
+                'marks': marks,
+                'total_obtained': tot_obt,
+                'total_full': tot_full,
+                'total_pass': tot_pass,
+                'total_cq_obtained': tot_cq_obt,
+                'total_mcq_obtained': tot_mcq_obt,
+                'total_practical_obtained': tot_prac_obt,
+                'total_cq_full': tot_cq_full,
+                'total_mcq_full': tot_mcq_full,
+                'total_practical_full': tot_prac_full,
+                'has_any_cq': any(m.exam_subject.has_cq for m in marks),
+                'has_any_mcq': any(m.exam_subject.has_mcq for m in marks),
+                'has_any_practical': any(m.exam_subject.has_practical for m in marks),
+                'overall_percentage': overall_pct,
+                'all_passed': res['all_passed'],
+                'is_incomplete': res['is_incomplete'],
+                'failed_subjects': res['failed_subjects'],
+                'optional_bonus': res['optional_bonus'],
+                'gpa': float(res['gpa']) if res['gpa'] is not None else None,
+                'overall_grade': res['overall_grade'],
+                'overall_remark': res['overall_remark'],
+                'section_rank': s_ranks.get(st.id, '-'),
+                'class_rank': c_ranks.get(st.id, '-'),
+            }
+
+        ms1 = build_card_sheet(exam1, stats1, c_ranks1, s_ranks1)
+        ms2 = build_card_sheet(exam2, stats2, c_ranks2, s_ranks2)
+
+        m1_by_sub = {m.exam_subject.subject_id: m for m in ms1['marks']}
+        for m2 in ms2['marks']:
+            m1 = m1_by_sub.get(m2.exam_subject.subject_id)
+            if m1 and not m1.is_absent and not m2.is_absent and not getattr(m1, 'is_unmarked', False) and not getattr(m2, 'is_unmarked', False):
+                m2.subject_marks_diff = round(m2.marks_obtained - m1.marks_obtained, 1)
+            else:
+                m2.subject_marks_diff = None
+
+        gpa_diff = None
+        marks_diff = None
+        if ms1['gpa'] is not None and ms2['gpa'] is not None:
+            gpa_diff = round(ms2['gpa'] - ms1['gpa'], 2)
+            marks_diff = round(ms2['total_obtained'] - ms1['total_obtained'], 2)
+
+        student_cards.append({
+            'student': st,
+            'enrollment': enr,
+            'marksheet1': ms1,
+            'marksheet2': ms2,
+            'gpa_diff': gpa_diff,
+            'marks_diff': marks_diff,
+        })
+
+    school = SchoolSetting.objects.first()
+    all_sections = Section.objects.filter(class_level=class_level).order_by('name')
+
+    context = {
+        'exam1': exam1,
+        'exam2': exam2,
+        'class_level': class_level,
+        'section': section,
+        'all_sections': all_sections,
+        'student_cards': student_cards,
+        'school': school,
+        'total_students': len(student_cards),
+    }
+    return render(request, 'examinations/batch_dual_report_cards.html', context)
+
+
+def compute_promotion_evaluation(exam1, exam2, class_level, section=None, w1=Decimal('50'), w2=Decimal('50')):
+    """
+    Evaluates students across two examinations with weights w1 and w2 to compute:
+    Cumulative Weighted Marks, Cumulative GPA, Final Letter Grade, and Promotion Decision (PROMOTED / CONDITIONAL / RETAINED).
+    """
+    total_w = w1 + w2
+    if total_w <= 0:
+        w1, w2, total_w = Decimal('50'), Decimal('50'), Decimal('100')
+
+    target_session = exam1.session or exam2.session or AcademicSession.objects.filter(is_current=True).first()
+    filter_kwargs = {
+        'session': target_session,
+        'class_level': class_level,
+    }
+    if section:
+        filter_kwargs['section'] = section
+
+    enrollments = list(StudentEnrollment.objects.filter(
+        **filter_kwargs
+    ).select_related('student', 'section', 'session', 'class_level').order_by('roll_number'))
+
+    all_m1 = list(StudentMark.objects.filter(exam_subject__exam=exam1, exam_subject__class_level=class_level).select_related('exam_subject__subject'))
+    all_m2 = list(StudentMark.objects.filter(exam_subject__exam=exam2, exam_subject__class_level=class_level).select_related('exam_subject__subject'))
+
+    m1_map = {}
+    for m in all_m1:
+        m1_map.setdefault(m.student_id, {})[m.exam_subject.subject_id] = m
+
+    m2_map = {}
+    for m in all_m2:
+        m2_map.setdefault(m.student_id, {})[m.exam_subject.subject_id] = m
+
+    grade_scales = list(GradeScale.objects.all().order_by('-min_score'))
+    def get_subject_grade_point(percentage):
+        for s in grade_scales:
+            if percentage >= float(s.min_score):
+                return float(s.grade_point), s.grade_name
+        return 0.0, 'F'
+
+    student_records = []
+    for enr in enrollments:
+        st = enr.student
+        st_m1 = m1_map.get(st.id, {})
+        st_m2 = m2_map.get(st.id, {})
+
+        r1 = calculate_student_exam_result(st, list(st_m1.values()), class_level)
+        r2 = calculate_student_exam_result(st, list(st_m2.values()), class_level)
+        term1_gpa = float(r1['gpa']) if r1['gpa'] is not None else None
+        term2_gpa = float(r2['gpa']) if r2['gpa'] is not None else None
+
+        offered = class_level.offered_subjects.all().order_by('name')
+        if not offered.exists():
+            offered = Subject.objects.all().order_by('name')
+
+        subject_results = []
+        cum_total = Decimal('0.00')
+        cum_full = Decimal('0.00')
+        failed_count = 0
+        failed_subject_names = []
+
+        is_junior = is_junior_class(class_level)
+
+        for subj in offered:
+            if not is_student_applicable_for_subject(enr, subj, class_level=class_level):
+                continue
+
+            sub_m1 = st_m1.get(subj.id)
+            sub_m2 = st_m2.get(subj.id)
+
+            m1_score = sub_m1.marks_obtained if sub_m1 and not sub_m1.is_absent else Decimal('0.00')
+            m2_score = sub_m2.marks_obtained if sub_m2 and not sub_m2.is_absent else Decimal('0.00')
+            full_m = subj.full_marks or Decimal('100.00')
+            pass_m = subj.pass_marks or Decimal('33.00')
+
+            weighted_score = round((m1_score * w1 + m2_score * w2) / total_w, 1)
+            pct = round((float(weighted_score) / float(full_m) * 100), 2) if full_m > 0 else 0.00
+            gp, l_grade = get_subject_grade_point(pct)
+
+            is_sub_passed = (weighted_score >= pass_m) and (l_grade != 'F')
+            if not is_sub_passed:
+                failed_count += 1
+                failed_subject_names.append(subj.name)
+
+            cum_total += weighted_score
+            cum_full += full_m
+
+            subject_results.append({
+                'subject': subj,
+                'm1_score': m1_score,
+                'm2_score': m2_score,
+                'weighted_score': weighted_score,
+                'full_marks': full_m,
+                'grade': l_grade,
+                'grade_point': gp,
+                'is_passed': is_sub_passed,
+                'is_optional': subj.is_optional and not is_junior,
+            })
+
+        compulsory_gps = []
+        optional_gp = None
+        for sr in subject_results:
+            if sr['is_optional']:
+                optional_gp = sr['grade_point']
+            else:
+                compulsory_gps.append(sr['grade_point'])
+
+        if compulsory_gps:
+            base_gp_sum = sum(compulsory_gps)
+            optional_bonus = max(0.0, optional_gp - 2.0) if (optional_gp is not None and not is_junior) else 0.0
+            cum_gpa = round(min(5.00, (base_gp_sum + optional_bonus) / len(compulsory_gps)), 2)
+        else:
+            cum_gpa = 0.00
+
+        if cum_gpa >= 5.00:
+            final_grade = 'A+'
+        elif cum_gpa >= 4.00:
+            final_grade = 'A'
+        elif cum_gpa >= 3.50:
+            final_grade = 'A-'
+        elif cum_gpa >= 3.00:
+            final_grade = 'B'
+        elif cum_gpa >= 2.00:
+            final_grade = 'C'
+        elif cum_gpa >= 1.00:
+            final_grade = 'D'
+        else:
+            final_grade = 'F'
+
+        if failed_count > 0:
+            final_grade = 'F'
+
+        if failed_count == 0 and cum_gpa >= 1.00:
+            promotion_status = 'PROMOTED'
+            status_label = 'Promoted'
+            badge_class = 'bg-success'
+        elif failed_count in [1, 2]:
+            promotion_status = 'CONDITIONAL'
+            status_label = f'Promoted (Conditional: {failed_count} Subj)'
+            badge_class = 'bg-warning text-dark'
+        else:
+            promotion_status = 'RETAINED'
+            status_label = f'Retained ({failed_count} Failed)'
+            badge_class = 'bg-danger'
+
+        student_records.append({
+            'student': st,
+            'enrollment': enr,
+            'roll': enr.roll_number,
+            'section_id': enr.section_id,
+            'section_name': enr.section.name if enr.section else '-',
+            'group': enr.group or '-',
+            'term1_gpa': term1_gpa,
+            'term2_gpa': term2_gpa,
+            'cumulative_total': float(cum_total),
+            'cumulative_full': float(cum_full),
+            'cumulative_percentage': round(float(cum_total) / float(cum_full) * 100, 1) if cum_full > 0 else 0.0,
+            'cumulative_gpa': cum_gpa if failed_count == 0 else 0.00,
+            'actual_gpa': cum_gpa,
+            'final_grade': final_grade,
+            'failed_count': failed_count,
+            'failed_subjects': failed_subject_names,
+            'status': promotion_status,
+            'status_label': status_label,
+            'badge_class': badge_class,
+        })
+
+    status_priority = {'PROMOTED': 1, 'CONDITIONAL': 2, 'RETAINED': 3}
+    student_records.sort(key=lambda x: (
+        status_priority.get(x['status'], 99),
+        -x['cumulative_gpa'],
+        -x['cumulative_total'],
+        x['roll']
+    ))
+
+    for idx, r in enumerate(student_records):
+        r['merit_rank'] = idx + 1 if r['status'] == 'PROMOTED' else '-'
+
+    return student_records
+
+
+@login_required
+def annual_promotion_sheet(request):
+    """
+    Annual Promotion & Cumulative Result Sheet:
+    Combines two examination assessments (e.g. Term 1 & Term 2) with customizable weights
+    to calculate Cumulative GPA, final NCTB grades, and end-of-year promotion decisions.
+    """
+    if getattr(request.user, 'is_student', False):
+        messages.error(request, "Students cannot access promotion sheets.")
+        return redirect('student_portal')
+
+    classes = ClassLevel.objects.all().order_by('numeric_order')
+    active_session = AcademicSession.objects.filter(is_current=True).first()
+    exams = Exam.objects.all().order_by('-start_date')
+    if active_session:
+        session_exams = Exam.objects.filter(session=active_session).order_by('start_date')
+    else:
+        session_exams = exams
+
+    class_id = request.GET.get('class_level')
+    section_id = request.GET.get('section')
+    exam1_id = request.GET.get('exam1')
+    exam2_id = request.GET.get('exam2')
+    weight_ratio = request.GET.get('weight_ratio', '50-50')
+    status_filter = request.GET.get('status', '').strip().upper()
+
+    selected_class = None
+    if class_id:
+        selected_class = ClassLevel.objects.filter(id=class_id).first()
+    if not selected_class and classes.exists():
+        selected_class = classes.first()
+
+    selected_section = None
+    if section_id and selected_class:
+        selected_section = Section.objects.filter(id=section_id, class_level=selected_class).first()
+
+    selected_exam1 = None
+    selected_exam2 = None
+    if exam1_id:
+        selected_exam1 = Exam.objects.filter(id=exam1_id).first()
+    if exam2_id:
+        selected_exam2 = Exam.objects.filter(id=exam2_id).first()
+
+    available_exams = list(session_exams) if session_exams.exists() else list(exams)
+    if not selected_exam1 and available_exams:
+        selected_exam1 = available_exams[0]
+    if not selected_exam2 and len(available_exams) > 1:
+        selected_exam2 = available_exams[1]
+    elif not selected_exam2 and available_exams:
+        selected_exam2 = available_exams[0]
+
+    if weight_ratio == '40-60':
+        w1, w2 = Decimal('40'), Decimal('60')
+    elif weight_ratio == '30-70':
+        w1, w2 = Decimal('30'), Decimal('70')
+    else:
+        weight_ratio = '50-50'
+        w1, w2 = Decimal('50'), Decimal('50')
+
+    records = []
+    promoted_count = 0
+    conditional_count = 0
+    retained_count = 0
+    promoted_pct = 0.0
+
+    if selected_class and selected_exam1 and selected_exam2:
+        all_records = compute_promotion_evaluation(
+            selected_exam1, selected_exam2, selected_class,
+            section=selected_section, w1=w1, w2=w2
+        )
+        promoted_count = sum(1 for r in all_records if r['status'] == 'PROMOTED')
+        conditional_count = sum(1 for r in all_records if r['status'] == 'CONDITIONAL')
+        retained_count = sum(1 for r in all_records if r['status'] == 'RETAINED')
+        total_eval = len(all_records)
+        promoted_pct = round((promoted_count / total_eval * 100), 1) if total_eval > 0 else 0.0
+
+        if status_filter in ['PROMOTED', 'CONDITIONAL', 'RETAINED']:
+            records = [r for r in all_records if r['status'] == status_filter]
+        else:
+            records = all_records
+
+    sections = Section.objects.filter(class_level=selected_class).order_by('name') if selected_class else []
+    school = SchoolSetting.objects.first()
+
+    context = {
+        'classes': classes,
+        'sections': sections,
+        'exams': exams,
+        'available_exams': available_exams,
+        'selected_class': selected_class,
+        'selected_section': selected_section,
+        'selected_exam1': selected_exam1,
+        'selected_exam2': selected_exam2,
+        'weight_ratio': weight_ratio,
+        'status_filter': status_filter,
+        'records': records,
+        'total_evaluated': len(records),
+        'promoted_count': promoted_count,
+        'conditional_count': conditional_count,
+        'retained_count': retained_count,
+        'promoted_pct': promoted_pct,
+        'school': school,
+    }
+    return render(request, 'examinations/annual_promotion_sheet.html', context)
+
+
+@login_required
+def export_promotion_sheet_csv(request):
+    """
+    Export Annual Cumulative Promotion Sheet as CSV.
+    """
+    if getattr(request.user, 'is_student', False):
+        return HttpResponseForbidden("Access Denied")
+
+    class_id = request.GET.get('class_level')
+    section_id = request.GET.get('section')
+    exam1_id = request.GET.get('exam1')
+    exam2_id = request.GET.get('exam2')
+    weight_ratio = request.GET.get('weight_ratio', '50-50')
+    status_filter = request.GET.get('status', '').strip().upper()
+
+    exam1 = get_object_or_404(Exam, id=exam1_id)
+    exam2 = get_object_or_404(Exam, id=exam2_id)
+    class_level = get_object_or_404(ClassLevel, id=class_id)
+    section = Section.objects.filter(id=section_id, class_level=class_level).first() if section_id else None
+
+    if weight_ratio == '40-60':
+        w1, w2 = Decimal('40'), Decimal('60')
+    elif weight_ratio == '30-70':
+        w1, w2 = Decimal('30'), Decimal('70')
+    else:
+        weight_ratio = '50-50'
+        w1, w2 = Decimal('50'), Decimal('50')
+
+    all_records = compute_promotion_evaluation(
+        exam1, exam2, class_level,
+        section=section, w1=w1, w2=w2
+    )
+
+    if status_filter in ['PROMOTED', 'CONDITIONAL', 'RETAINED']:
+        records = [r for r in all_records if r['status'] == status_filter]
+    else:
+        records = all_records
+
+    safe_title = f"Promotion_Sheet_{class_level.name}_{exam1.name}_vs_{exam2.name}".replace(' ', '_')
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{safe_title}.csv"'
+    response.write('\ufeff')
+
+    writer = csv.writer(response)
+    writer.writerow([
+        "Merit Rank", "Roll No", "Student Name", "Admission No", "Class", "Section", "Group",
+        f"Term 1 GPA ({exam1.name})", f"Term 2 GPA ({exam2.name})",
+        "Weighted Total Marks", "Cumulative GPA", "Final Grade", "Promotion Decision", "Failed Subjects"
+    ])
+
+    for r in records:
+        writer.writerow([
+            r['merit_rank'],
+            r['roll'],
+            r['student'].full_name,
+            r['student'].admission_number,
+            class_level.name,
+            r['section_name'],
+            r['group'],
+            f"{r['term1_gpa']:.2f}" if r['term1_gpa'] is not None else "-",
+            f"{r['term2_gpa']:.2f}" if r['term2_gpa'] is not None else "-",
+            f"{r['cumulative_total']:g}",
+            f"{r['cumulative_gpa']:.2f}",
+            r['final_grade'],
+            r['status_label'],
+            ", ".join(r['failed_subjects']) if r['failed_subjects'] else "None",
+        ])
+
+    return response
+
 
 
 

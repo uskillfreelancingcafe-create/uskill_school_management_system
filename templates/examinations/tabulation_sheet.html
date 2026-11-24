@@ -566,11 +566,18 @@
                             {% endif %}
                         </td>
                         <td class="no-print col-action">
-                            <a href="{% url 'report_card' row.student.id exam.id %}"
-                                class="btn btn-sm btn-outline-primary"
-                                target="_blank" title="View Student Marksheet">
-                                <i class="bi bi-file-earmark-text"></i> Marksheet
-                            </a>
+                            <div class="d-flex gap-1 justify-content-center">
+                                <a href="{% url 'report_card' row.student.id exam.id %}"
+                                    class="btn btn-sm btn-outline-primary"
+                                    target="_blank" title="View Single Marksheet">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </a>
+                                <a href="{% url 'dual_report_card' row.student.id %}?exam1={{ exam.id }}"
+                                    class="btn btn-sm btn-outline-success"
+                                    target="_blank" title="Dual Marksheet (Landscape Comparison)">
+                                    <i class="bi bi-layout-split"></i>
+                                </a>
+                            </div>
                         </td>
                     </tr>
                     {% empty %}
