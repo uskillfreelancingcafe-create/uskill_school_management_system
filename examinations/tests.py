@@ -3503,6 +3503,154 @@ class MarksheetNavigationAndSearchTests(TestCase):
         self.assertContains(res, '<button class="btn btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" disabled id="btnNextStudent">')
 
 
+class DualReportCardViewTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser('admin_dual', 'admin_dual@test.com', 'password123')
+        self.client.login(username='admin_dual', password='password123')
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=69.99, grade_point=3.00, remark='Good')
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00, remark='Fail')
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Grade 6", numeric_order=6)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+
+        self.sub_bangla = Subject.objects.create(name="Bangla", code="101", full_marks=100.00, pass_marks=33.00)
+        self.sub_english = Subject.objects.create(name="English", code="107", full_marks=100.00, pass_marks=33.00)
+        self.class_level.offered_subjects.add(self.sub_bangla, self.sub_english)
+
+        self.exam1 = Exam.objects.create(
+            name="Half Yearly Exam",
+            session=self.session,
+            start_date=date(2026, 6, 15),
+            end_date=date(2026, 6, 30),
+            is_published=True
+        )
+        self.exam2 = Exam.objects.create(
+            name="Annual Exam",
+            session=self.session,
+            start_date=date(2026, 11, 15),
+            end_date=date(2026, 11, 30),
+            is_published=True
+        )
+
+        # Exam 1 subjects
+        self.es1_bangla = ExamSubject.objects.create(
+            exam=self.exam1, class_level=self.class_level, subject=self.sub_bangla, full_marks=100.00, pass_marks=33.00
+        )
+        self.es1_english = ExamSubject.objects.create(
+            exam=self.exam1, class_level=self.class_level, subject=self.sub_english, full_marks=100.00, pass_marks=33.00
+        )
+
+        # Exam 2 subjects
+        self.es2_bangla = ExamSubject.objects.create(
+            exam=self.exam2, class_level=self.class_level, subject=self.sub_bangla, full_marks=100.00, pass_marks=33.00
+        )
+        self.es2_english = ExamSubject.objects.create(
+            exam=self.exam2, class_level=self.class_level, subject=self.sub_english, full_marks=100.00, pass_marks=33.00
+        )
+
+        # Students 1 & 2
+        self.student1 = Student.objects.create(
+            admission_number="ADM-D01", first_name="Amina", last_name="Rahman",
+            religion="Islam", gender="F", date_of_birth=date(2013, 2, 10)
+        )
+        self.enr1 = StudentEnrollment.objects.create(
+            student=self.student1, session=self.session, class_level=self.class_level, section=self.section, roll_number=1
+        )
+
+        self.student2 = Student.objects.create(
+            admission_number="ADM-D02", first_name="Tanvir", last_name="Ahmed",
+            religion="Islam", gender="M", date_of_birth=date(2013, 5, 14)
+        )
+        self.enr2 = StudentEnrollment.objects.create(
+            student=self.student2, session=self.session, class_level=self.class_level, section=self.section, roll_number=2
+        )
+
+        # Marks for Student 1 in Exam 1 (85, 75 -> GPA 4.5)
+        StudentMark.objects.create(exam_subject=self.es1_bangla, student=self.student1, cq_marks=85.00)
+        StudentMark.objects.create(exam_subject=self.es1_english, student=self.student1, cq_marks=75.00)
+
+        # Marks for Student 1 in Exam 2 (90, 85 -> GPA 5.0)
+        StudentMark.objects.create(exam_subject=self.es2_bangla, student=self.student1, cq_marks=90.00)
+        StudentMark.objects.create(exam_subject=self.es2_english, student=self.student1, cq_marks=85.00)
+
+    def test_dual_report_card_view_default_exams(self):
+        url = reverse('dual_report_card', args=[self.student1.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'examinations/dual_report_card.html')
+
+        # Check context
+        self.assertEqual(res.context['student'], self.student1)
+        self.assertEqual(res.context['exam1'], self.exam1)
+        self.assertEqual(res.context['exam2'], self.exam2)
+
+        # Check marksheets
+        ms1 = res.context['marksheet1']
+        ms2 = res.context['marksheet2']
+        self.assertIsNotNone(ms1)
+        self.assertIsNotNone(ms2)
+        self.assertEqual(ms1['total_obtained'], Decimal('160.00'))
+        self.assertEqual(ms2['total_obtained'], Decimal('175.00'))
+        self.assertEqual(ms1['gpa'], 4.5)
+        self.assertEqual(ms2['gpa'], 5.0)
+
+        # Progression diff
+        self.assertEqual(res.context['gpa_diff'], 0.5)
+        self.assertEqual(res.context['marks_diff'], 15.0)
+
+        # Navigation
+        self.assertEqual(res.context['current_student_index'], 1)
+        self.assertEqual(res.context['total_nav_students'], 2)
+        self.assertIsNone(res.context['prev_student'])
+        self.assertEqual(res.context['next_student']['id'], self.student2.id)
+
+        # Check rendered content contains key landscape elements
+        self.assertContains(res, 'Dual Exam Marksheet (Landscape)')
+        self.assertContains(res, 'size: A4 landscape')
+        self.assertContains(res, 'Amina Rahman')
+        self.assertContains(res, 'Half Yearly Exam')
+        self.assertContains(res, 'Annual Exam')
+
+    def test_dual_report_card_view_explicit_exam_ids(self):
+        url = reverse('dual_report_card_exams', args=[self.student1.id, self.exam2.id, self.exam1.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['exam1'], self.exam2)
+        self.assertEqual(res.context['exam2'], self.exam1)
+        # Reversed progression diff
+        self.assertEqual(res.context['gpa_diff'], -0.5)
+
+    def test_dual_report_card_student_role_security(self):
+        # Create student user linked to student1
+        student_user = User.objects.create_user('student_user', 'st@test.com', 'pass123')
+        student_user.role = User.Role.STUDENT
+        student_user.save()
+        self.student1.user = student_user
+        self.student1.save()
+
+        self.client.login(username='student_user', password='pass123')
+
+        # Accessing own dual report card -> 200 OK
+        own_res = self.client.get(reverse('dual_report_card', args=[self.student1.id]))
+        self.assertEqual(own_res.status_code, 200)
+
+        # Accessing another student's dual report card -> redirect with error message
+        other_res = self.client.get(reverse('dual_report_card', args=[self.student2.id]))
+        self.assertEqual(other_res.status_code, 302)
+        self.assertRedirects(other_res, reverse('student_portal'))
+
+
+
 
 
 

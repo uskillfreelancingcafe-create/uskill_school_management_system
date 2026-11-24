@@ -776,93 +776,99 @@ class Command(BaseCommand):
                     }
                 )
 
-        # 4. Generate StudentMark entries for Half Yearly Exam
-        self.stdout.write("Populating Student Marks for Half Yearly Exam...")
-        exam_subjects = ExamSubject.objects.filter(exam=exam_half).select_related('class_level', 'subject')
-        es_by_class = {}
-        for es in exam_subjects:
-            es_by_class.setdefault(es.class_level.numeric_order, []).append(es)
+        # 4. Generate StudentMark entries for Half Yearly and Annual Exams
+        for target_exam, exam_title, bonus_factor in [
+            (exam_half, "Half Yearly Exam", Decimal('0.00')),
+            (exam_annual, "Annual Exam", Decimal('0.03')),
+        ]:
+            self.stdout.write(f"Populating Student Marks for {exam_title}...")
+            exam_subjects = ExamSubject.objects.filter(exam=target_exam).select_related('class_level', 'subject')
+            es_by_class = {}
+            for es in exam_subjects:
+                es_by_class.setdefault(es.class_level.numeric_order, []).append(es)
 
-        for order, cl in classes_map.items():
-            students = students_by_class[order]
-            class_exam_subjects = es_by_class.get(order, [])
+            for order, cl in classes_map.items():
+                students = students_by_class[order]
+                class_exam_subjects = es_by_class.get(order, [])
 
-            for s_idx, student in enumerate(students):
-                enrollment = StudentEnrollment.objects.filter(student=student, session=session).first()
-                st_group = enrollment.group if enrollment else None
+                for s_idx, student in enumerate(students):
+                    enrollment = StudentEnrollment.objects.filter(student=student, session=session).first()
+                    st_group = enrollment.group if enrollment else None
 
-                # Determine overall ability factor for student (0.35 to 0.95)
-                # Roll 1, 2, 3 are top students (0.85 to 0.95)
-                # Roll 4-10 are strong (0.75 to 0.85)
-                # Rest average/pass, with 1-2 having failing subjects
-                roll = enrollment.roll_number if enrollment else (s_idx + 1)
-                if roll in [1, 2, 3]:
-                    base_factor = Decimal(str(0.86 + (3 - roll) * 0.04))
-                elif roll <= 10:
-                    base_factor = Decimal(str(0.72 + (10 - roll) * 0.015))
-                elif roll == 13 or roll == 17:
-                    # Intentionally low mark / failed subject for testing F badges
-                    base_factor = Decimal('0.30')
-                else:
-                    base_factor = Decimal(str(0.50 + ((roll % 7) * 0.04)))
+                    # Determine overall ability factor for student (0.35 to 0.95)
+                    # Roll 1, 2, 3 are top students (0.85 to 0.95)
+                    # Roll 4-10 are strong (0.75 to 0.85)
+                    # Rest average/pass, with 1-2 having failing subjects
+                    roll = enrollment.roll_number if enrollment else (s_idx + 1)
+                    if roll in [1, 2, 3]:
+                        base_factor = Decimal(str(0.86 + (3 - roll) * 0.04))
+                    elif roll <= 10:
+                        base_factor = Decimal(str(0.72 + (10 - roll) * 0.015))
+                    elif roll == 13 or roll == 17:
+                        # Intentionally low mark / failed subject for testing F badges
+                        base_factor = Decimal('0.30')
+                    else:
+                        base_factor = Decimal(str(0.50 + ((roll % 7) * 0.04)))
 
-                for es in class_exam_subjects:
-                    subj = es.subject
+                    base_factor = min(Decimal('0.96'), base_factor + bonus_factor)
 
-                    # Subject relevance filter:
-                    # 1. Religion check
-                    if "ISLAM" in subj.name and student.religion == 'Hinduism':
-                        continue
-                    if "HINDU" in subj.name and student.religion != 'Hinduism':
-                        continue
+                    for es in class_exam_subjects:
+                        subj = es.subject
 
-                    # 2. Senior class group checks (Grades 9 & 10)
-                    if not is_junior_class(cl):
-                        g = subj.group or ""
-                        if "Science only" in g and st_group != 'Science':
+                        # Subject relevance filter:
+                        # 1. Religion check
+                        if "ISLAM" in subj.name and student.religion == 'Hinduism':
                             continue
-                        if "Business Studies only" in g and st_group != 'Business Studies':
-                            continue
-                        if "Humanities only" in g and st_group != 'Humanities':
-                            continue
-                        if "Humanities and Business Studies only" in g and st_group == 'Science':
+                        if "HINDU" in subj.name and student.religion != 'Hinduism':
                             continue
 
-                    # Check if mark already exists
-                    if StudentMark.objects.filter(exam_subject=es, student=student).exists():
-                        continue
+                        # 2. Senior class group checks (Grades 9 & 10)
+                        if not is_junior_class(cl):
+                            g = subj.group or ""
+                            if "Science only" in g and st_group != 'Science':
+                                continue
+                            if "Business Studies only" in g and st_group != 'Business Studies':
+                                continue
+                            if "Humanities only" in g and st_group != 'Humanities':
+                                continue
+                            if "Humanities and Business Studies only" in g and st_group == 'Science':
+                                continue
 
-                    # Factor jitter per subject
-                    jitter = Decimal(str(((roll * 7 + subj.id * 11) % 15 - 7) / 100.0))
-                    factor = min(Decimal('0.98'), max(Decimal('0.22'), base_factor + jitter))
+                        # Check if mark already exists
+                        if StudentMark.objects.filter(exam_subject=es, student=student).exists():
+                            continue
 
-                    cq_val = Decimal('0.00')
-                    mcq_val = Decimal('0.00')
-                    prac_val = Decimal('0.00')
+                        # Factor jitter per subject
+                        jitter = Decimal(str(((roll * 7 + subj.id * 11 + (1 if bonus_factor else 0)) % 15 - 7) / 100.0))
+                        factor = min(Decimal('0.98'), max(Decimal('0.22'), base_factor + jitter))
 
-                    if es.has_cq:
-                        cq_val = round(es.cq_full_marks * factor, 1)
-                    if es.has_mcq:
-                        mcq_val = round(es.mcq_full_marks * factor, 1)
-                    if es.has_practical:
-                        prac_val = round(es.practical_full_marks * factor, 1)
+                        cq_val = Decimal('0.00')
+                        mcq_val = Decimal('0.00')
+                        prac_val = Decimal('0.00')
 
-                    # Ensure failing students genuinely fall below pass marks in their weak subject
-                    if base_factor <= Decimal('0.32') and subj.code in ['109', '136', '146']:
                         if es.has_cq:
-                            cq_val = round(es.cq_pass_marks - Decimal('5.00'), 1)
+                            cq_val = round(es.cq_full_marks * factor, 1)
                         if es.has_mcq:
-                            mcq_val = round(es.mcq_pass_marks - Decimal('3.00'), 1)
+                            mcq_val = round(es.mcq_full_marks * factor, 1)
+                        if es.has_practical:
+                            prac_val = round(es.practical_full_marks * factor, 1)
 
-                    mark = StudentMark(
-                        exam_subject=es,
-                        student=student,
-                        cq_marks=cq_val if es.has_cq else None,
-                        mcq_marks=mcq_val if es.has_mcq else None,
-                        practical_marks=prac_val if es.has_practical else None,
-                        is_absent=False
-                    )
-                    mark.save()
+                        # Ensure failing students genuinely fall below pass marks in their weak subject
+                        if base_factor <= Decimal('0.32') and subj.code in ['109', '136', '146']:
+                            if es.has_cq:
+                                cq_val = round(es.cq_pass_marks - Decimal('5.00'), 1)
+                            if es.has_mcq:
+                                mcq_val = round(es.mcq_pass_marks - Decimal('3.00'), 1)
+
+                        mark = StudentMark(
+                            exam_subject=es,
+                            student=student,
+                            cq_marks=cq_val if es.has_cq else None,
+                            mcq_marks=mcq_val if es.has_mcq else None,
+                            practical_marks=prac_val if es.has_practical else None,
+                            is_absent=False
+                        )
+                        mark.save()
 
     def seed_attendance(self, session, classes_map, sections_map, students_by_class, admin_user):
         self.stdout.write("Seeding sample Student & Staff Attendance records...")

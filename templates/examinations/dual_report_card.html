@@ -1,0 +1,563 @@
+{% extends 'base.html' %}
+
+{% block title %}Dual Exam Marksheet - {{ student.full_name }} | {{ school.school_name|default:"School System" }}{% endblock %}
+
+{% block content %}
+<style>
+    @page {
+        size: A4 landscape;
+        margin: 5mm 6mm 5mm 6mm;
+    }
+
+    @media print {
+        nav, .navbar, .sidebar, #sidebarNav, .offcanvas, .btn, .no-print, footer, #sidebar, .sidebar-wrapper, header, .alert, .dropdown, .student-nav-toolbar {
+            display: none !important;
+        }
+        body, html {
+            background-color: #fff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            font-size: 7.2pt !important;
+            line-height: 1.15 !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            height: auto !important;
+            min-height: 0 !important;
+        }
+        body > div.d-flex, .main-content, main, .content-wrapper, .container, .container-fluid {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            height: auto !important;
+            min-height: 0 !important;
+            border: none !important;
+        }
+        .dual-card {
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            page-break-after: avoid !important;
+            break-after: avoid !important;
+            background: transparent !important;
+        }
+        .screen-only {
+            display: none !important;
+        }
+        .print-only {
+            display: block !important;
+        }
+        .dual-table th, .dual-table td {
+            padding: 2.2px 3.5px !important;
+            font-size: 6.8pt !important;
+            line-height: 1.1 !important;
+        }
+        .dual-exam-box {
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 4px !important;
+            padding: 4px 6px !important;
+        }
+        .dual-divider {
+            border-right: 1.5px dashed #cbd5e1 !important;
+        }
+        .signature-line {
+            border-top: 1px solid #475569 !important;
+            padding-top: 2px !important;
+            font-size: 7pt !important;
+            font-weight: 600 !important;
+        }
+    }
+
+    @media screen {
+        .print-only {
+            display: none !important;
+        }
+        .dual-exam-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px;
+            background: #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .dual-divider {
+            border-right: 2px dashed #e2e8f0;
+        }
+        .dual-table th, .dual-table td {
+            padding: 5px 6px;
+            font-size: 0.82rem;
+            vertical-align: middle;
+        }
+    }
+
+    .dual-table thead th {
+        background-color: #f1f5f9;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.72rem;
+        letter-spacing: 0.3px;
+        text-align: center;
+    }
+    .dual-table tbody td {
+        text-align: center;
+    }
+    .dual-table tbody td.sub-name {
+        text-align: left;
+        font-weight: 600;
+    }
+    .summary-badge-card {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 5px 8px;
+    }
+</style>
+
+<!-- Top Action Toolbar (no-print) -->
+<div class="d-flex justify-content-between align-items-center mb-3 no-print flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold m-0 text-dark">
+            <i class="bi bi-layout-split text-primary me-2"></i>Dual Exam Marksheet (Landscape)
+        </h4>
+        <p class="text-muted small m-0">Single-page side-by-side comparative academic report for <strong>{{ student.full_name }}</strong></p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button onclick="window.print()" class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-printer me-1"></i> Print Dual Marksheet
+        </button>
+        {% if exam1 %}
+        <a href="{% url 'report_card' student.id exam1.id %}" class="btn btn-outline-secondary fw-semibold shadow-sm">
+            <i class="bi bi-file-earmark-text me-1"></i> Single Marksheet
+        </a>
+        {% endif %}
+        {% if is_user_student %}
+        <a href="{% url 'student_portal' %}" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Portal
+        </a>
+        {% else %}
+        <a href="{% url 'student_detail' student.id %}" class="btn btn-outline-secondary fw-semibold shadow-sm">
+            <i class="bi bi-person me-1"></i> Student Profile
+        </a>
+        <a href="{% url 'tabulation_sheet' %}?exam={{ exam1.id|default:exam2.id }}{% if class_level %}&class_level={{ class_level.id }}{% endif %}{% if enrollment.section %}&section={{ enrollment.section.id }}{% endif %}" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Tabulation Sheet
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Exam Selector Form & Student Navigation Bar (no-print) -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white no-print">
+    <div class="row g-2 align-items-center">
+        <!-- Exam Switchers -->
+        <div class="col-12 col-lg-8">
+            <form method="get" class="row g-2 align-items-center">
+                <div class="col-auto">
+                    <span class="small fw-bold text-muted text-uppercase">Compare Exams:</span>
+                </div>
+                <div class="col-auto">
+                    <select name="exam1" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                        {% for ex in available_exams %}
+                        <option value="{{ ex.id }}" {% if exam1 and exam1.id == ex.id %}selected{% endif %}>
+                            Exam 1: {{ ex.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-auto text-muted fw-bold">&amp;</div>
+                <div class="col-auto">
+                    <select name="exam2" class="form-select form-select-sm fw-semibold" onchange="this.form.submit()">
+                        {% for ex in available_exams %}
+                        <option value="{{ ex.id }}" {% if exam2 and exam2.id == ex.id %}selected{% endif %}>
+                            Exam 2: {{ ex.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
+                        <i class="bi bi-arrow-repeat me-1"></i> Update
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Student Prev/Next Cycle Navigation -->
+        {% if nav_students and not is_user_student %}
+        <div class="col-12 col-lg-4 d-flex justify-content-lg-end align-items-center gap-2">
+            <div class="btn-group btn-group-sm shadow-sm" role="group">
+                {% if prev_student %}
+                <a href="{% url 'dual_report_card' prev_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" 
+                   class="btn btn-outline-primary fw-semibold" title="Roll #{{ prev_student.roll_number }} - {{ prev_student.full_name }}">
+                    <i class="bi bi-chevron-left"></i> Prev
+                </a>
+                {% else %}
+                <button class="btn btn-outline-secondary disabled" disabled><i class="bi bi-chevron-left"></i> Prev</button>
+                {% endif %}
+
+                <span class="btn btn-light border fw-bold text-dark px-2 disabled" style="opacity: 1;">
+                    {{ current_student_index }} / {{ total_nav_students }}
+                </span>
+
+                {% if next_student %}
+                <a href="{% url 'dual_report_card' next_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" 
+                   class="btn btn-outline-primary fw-semibold" title="Roll #{{ next_student.roll_number }} - {{ next_student.full_name }}">
+                    Next <i class="bi bi-chevron-right"></i>
+                </a>
+                {% else %}
+                <button class="btn btn-outline-secondary disabled" disabled>Next <i class="bi bi-chevron-right"></i></button>
+                {% endif %}
+            </div>
+
+            <!-- Student Quick Dropdown -->
+            <select class="form-select form-select-sm w-auto" onchange="if(this.value) window.location.href=this.value;">
+                {% for st in nav_students %}
+                <option value="{% url 'dual_report_card' st.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" {% if st.id == student.id %}selected{% endif %}>
+                    Roll {{ st.roll_number|default:'-' }}: {{ st.full_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MAIN DUAL MARKSHEET (A4 LANDSCAPE PAGE)    -->
+<!-- ========================================== -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-3 dual-card">
+
+    <!-- Unified Master Institutional Header -->
+    <div class="text-center pb-2 mb-2 border-bottom">
+        <h4 class="fw-bold text-dark m-0 letter-spacing-1">{{ school.school_name|default:"EduManage International School" }}</h4>
+        <div class="small text-muted school-motto fst-italic">{{ school.school_motto|default:"Excellence in Education & Character Building" }}</div>
+        <div class="small text-muted fw-semibold">
+            {{ school.address|default:"Dhaka, Bangladesh" }} {% if school.phone %}&bull; Tel: {{ school.phone }}{% endif %}
+        </div>
+        <div class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 mt-1 text-uppercase fw-bold" style="font-size: 0.76rem; letter-spacing: 0.5px;">
+            Dual Examination Academic Progress Marksheet &bull; Academic Session: {{ enrollment.session.name|default:"2026-2027" }}
+        </div>
+    </div>
+
+    <!-- Unified Student Bio Profile Banner -->
+    <div class="p-2 mb-2 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2 text-dark" style="font-size: 0.78rem;">
+        <div>
+            <span class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Student Name:</span>
+            <strong class="text-primary ms-1 fs-6">{{ student.full_name }}</strong>
+        </div>
+        <div>
+            <span class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Roll No:</span>
+            <strong class="ms-1">{{ enrollment.roll_number|default:"-" }}</strong>
+        </div>
+        <div>
+            <span class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Admission ID:</span>
+            <strong class="ms-1">{{ student.admission_number }}</strong>
+        </div>
+        <div>
+            <span class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Class &amp; Section:</span>
+            <strong class="ms-1">{{ class_level.name|default:"-" }} - Section {{ enrollment.section.name|default:"A" }}</strong>
+        </div>
+        {% if enrollment.group %}
+        <div>
+            <span class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Group:</span>
+            <strong class="ms-1 text-success">{{ enrollment.group }}</strong>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Side-by-Side Dual Marksheets Grid -->
+    <div class="row g-2">
+        <!-- ==================================== -->
+        <!-- LEFT PANEL: EXAM 1 MARKSHEET        -->
+        <!-- ==================================== -->
+        <div class="col-6 dual-divider">
+            <div class="dual-exam-box h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <!-- Exam 1 Header -->
+                    <div class="d-flex justify-content-between align-items-center pb-1 mb-1 border-bottom">
+                        <div>
+                            <span class="badge bg-primary text-white text-uppercase px-2 py-1" style="font-size: 0.72rem;">Term 1 Assessment</span>
+                            <strong class="text-dark ms-1" style="font-size: 0.85rem;">{{ exam1.name }}</strong>
+                        </div>
+                        <span class="text-muted small" style="font-size: 0.7rem;">{{ exam1.start_date|date:"M Y" }}</span>
+                    </div>
+
+                    <!-- Exam 1 Table -->
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered dual-table mb-1">
+                            <thead>
+                                <tr>
+                                    <th class="sub-name" style="width: 32%;">Subject</th>
+                                    <th style="width: 9%;">Full</th>
+                                    <th style="width: 9%;">Pass</th>
+                                    {% if marksheet1.has_any_cq %}<th style="width: 9%;">CQ</th>{% endif %}
+                                    {% if marksheet1.has_any_mcq %}<th style="width: 9%;">MCQ</th>{% endif %}
+                                    {% if marksheet1.has_any_practical %}<th style="width: 8%;">Prac</th>{% endif %}
+                                    <th style="width: 10%;">Total</th>
+                                    <th style="width: 8%;">Grd</th>
+                                    <th style="width: 8%;">GP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in marksheet1.marks %}
+                                <tr>
+                                    <td class="sub-name">
+                                        {{ m.exam_subject.subject.name }}
+                                        {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                    </td>
+                                    <td>{{ m.exam_subject.full_marks|floatformat:0 }}</td>
+                                    <td>{{ m.exam_subject.pass_marks|floatformat:0 }}</td>
+                                    {% if marksheet1.has_any_cq %}
+                                    <td>{% if m.exam_subject.has_cq %}{{ m.cq_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    {% if marksheet1.has_any_mcq %}
+                                    <td>{% if m.exam_subject.has_mcq %}{{ m.mcq_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    {% if marksheet1.has_any_practical %}
+                                    <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
+                                        {% if m.is_absent %}Abs{% else %}{{ m.marks_obtained|floatformat:0 }}{% endif %}
+                                    </td>
+                                    <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                                        {{ m.get_grade }}
+                                    </td>
+                                    <td class="fw-semibold">
+                                        {{ m.get_grade_point|floatformat:2 }}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="9" class="text-center py-2 text-muted">No marks recorded for Exam 1.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-light fw-bold" style="font-size: 0.72rem;">
+                                <tr>
+                                    <td class="sub-name">TOTAL &amp; %</td>
+                                    <td>{{ marksheet1.total_full|floatformat:0 }}</td>
+                                    <td>{{ marksheet1.total_pass|floatformat:0 }}</td>
+                                    {% if marksheet1.has_any_cq %}<td>{{ marksheet1.total_cq_obtained|floatformat:0 }}</td>{% endif %}
+                                    {% if marksheet1.has_any_mcq %}<td>{{ marksheet1.total_mcq_obtained|floatformat:0 }}</td>{% endif %}
+                                    {% if marksheet1.has_any_practical %}<td>{{ marksheet1.total_practical_obtained|floatformat:0 }}</td>{% endif %}
+                                    <td class="text-primary">{{ marksheet1.total_obtained|floatformat:0 }}</td>
+                                    <td colspan="2" class="text-center">{{ marksheet1.overall_percentage }}%</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Exam 1 Summary Footer Card -->
+                <div class="summary-badge-card mt-1">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">GPA:</span>
+                            <span class="badge {% if marksheet1.all_passed %}bg-success{% else %}bg-danger{% endif %} px-2 py-1" style="font-size: 0.78rem;">
+                                {{ marksheet1.gpa|floatformat:2|default:"0.00" }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Grade:</span>
+                            <span class="badge {% if marksheet1.all_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1" style="font-size: 0.78rem;">
+                                {{ marksheet1.overall_grade }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Status:</span>
+                            {% if marksheet1.is_incomplete %}
+                            <span class="badge bg-secondary py-1" style="font-size: 0.7rem;">Incomplete</span>
+                            {% elif marksheet1.all_passed %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle py-1" style="font-size: 0.7rem;">Passed</span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle py-1" style="font-size: 0.7rem;">
+                                Failed ({{ marksheet1.failed_subjects|length }})
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Merit Rank:</span>
+                            <span class="fw-bold text-primary" style="font-size: 0.75rem;">
+                                Sec: #{{ marksheet1.section_rank|default:"-" }} / Class: #{{ marksheet1.class_rank|default:"-" }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================================== -->
+        <!-- RIGHT PANEL: EXAM 2 MARKSHEET       -->
+        <!-- ==================================== -->
+        <div class="col-6">
+            <div class="dual-exam-box h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <!-- Exam 2 Header -->
+                    <div class="d-flex justify-content-between align-items-center pb-1 mb-1 border-bottom">
+                        <div>
+                            <span class="badge bg-info text-white text-uppercase px-2 py-1" style="font-size: 0.72rem;">Term 2 Assessment</span>
+                            <strong class="text-dark ms-1" style="font-size: 0.85rem;">{{ exam2.name }}</strong>
+                        </div>
+                        <span class="text-muted small" style="font-size: 0.7rem;">{{ exam2.start_date|date:"M Y" }}</span>
+                    </div>
+
+                    <!-- Exam 2 Table -->
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered dual-table mb-1">
+                            <thead>
+                                <tr>
+                                    <th class="sub-name" style="width: 32%;">Subject</th>
+                                    <th style="width: 9%;">Full</th>
+                                    <th style="width: 9%;">Pass</th>
+                                    {% if marksheet2.has_any_cq %}<th style="width: 9%;">CQ</th>{% endif %}
+                                    {% if marksheet2.has_any_mcq %}<th style="width: 9%;">MCQ</th>{% endif %}
+                                    {% if marksheet2.has_any_practical %}<th style="width: 8%;">Prac</th>{% endif %}
+                                    <th style="width: 10%;">Total</th>
+                                    <th style="width: 8%;">Grd</th>
+                                    <th style="width: 8%;">GP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in marksheet2.marks %}
+                                <tr>
+                                    <td class="sub-name">
+                                        {{ m.exam_subject.subject.name }}
+                                        {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                    </td>
+                                    <td>{{ m.exam_subject.full_marks|floatformat:0 }}</td>
+                                    <td>{{ m.exam_subject.pass_marks|floatformat:0 }}</td>
+                                    {% if marksheet2.has_any_cq %}
+                                    <td>{% if m.exam_subject.has_cq %}{{ m.cq_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    {% if marksheet2.has_any_mcq %}
+                                    <td>{% if m.exam_subject.has_mcq %}{{ m.mcq_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    {% if marksheet2.has_any_practical %}
+                                    <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|floatformat:0|default:"0" }}{% else %}-{% endif %}</td>
+                                    {% endif %}
+                                    <td class="fw-bold {% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
+                                        {% if m.is_absent %}Abs{% else %}{{ m.marks_obtained|floatformat:0 }}{% endif %}
+                                    </td>
+                                    <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                                        {{ m.get_grade }}
+                                    </td>
+                                    <td class="fw-semibold">
+                                        {{ m.get_grade_point|floatformat:2 }}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="9" class="text-center py-2 text-muted">No marks recorded for Exam 2.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-light fw-bold" style="font-size: 0.72rem;">
+                                <tr>
+                                    <td class="sub-name">TOTAL &amp; %</td>
+                                    <td>{{ marksheet2.total_full|floatformat:0 }}</td>
+                                    <td>{{ marksheet2.total_pass|floatformat:0 }}</td>
+                                    {% if marksheet2.has_any_cq %}<td>{{ marksheet2.total_cq_obtained|floatformat:0 }}</td>{% endif %}
+                                    {% if marksheet2.has_any_mcq %}<td>{{ marksheet2.total_mcq_obtained|floatformat:0 }}</td>{% endif %}
+                                    {% if marksheet2.has_any_practical %}<td>{{ marksheet2.total_practical_obtained|floatformat:0 }}</td>{% endif %}
+                                    <td class="text-primary">{{ marksheet2.total_obtained|floatformat:0 }}</td>
+                                    <td colspan="2" class="text-center">{{ marksheet2.overall_percentage }}%</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Exam 2 Summary Footer Card -->
+                <div class="summary-badge-card mt-1">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">GPA:</span>
+                            <span class="badge {% if marksheet2.all_passed %}bg-success{% else %}bg-danger{% endif %} px-2 py-1" style="font-size: 0.78rem;">
+                                {{ marksheet2.gpa|floatformat:2|default:"0.00" }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Grade:</span>
+                            <span class="badge {% if marksheet2.all_passed %}bg-primary{% else %}bg-danger{% endif %} px-2 py-1" style="font-size: 0.78rem;">
+                                {{ marksheet2.overall_grade }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Status:</span>
+                            {% if marksheet2.is_incomplete %}
+                            <span class="badge bg-secondary py-1" style="font-size: 0.7rem;">Incomplete</span>
+                            {% elif marksheet2.all_passed %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle py-1" style="font-size: 0.7rem;">Passed</span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle py-1" style="font-size: 0.7rem;">
+                                Failed ({{ marksheet2.failed_subjects|length }})
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Merit Rank:</span>
+                            <span class="fw-bold text-primary" style="font-size: 0.75rem;">
+                                Sec: #{{ marksheet2.section_rank|default:"-" }} / Class: #{{ marksheet2.class_rank|default:"-" }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unified Bottom Banner: Progress & Grading Scale Reference -->
+    <div class="p-2 mt-2 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2" style="font-size: 0.72rem;">
+        <!-- Comparative Progress -->
+        <div>
+            <span class="text-muted text-uppercase fw-bold">Yearly Progression:</span>
+            {% if gpa_diff is not None %}
+                {% if gpa_diff > 0 %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold ms-1">
+                    <i class="bi bi-graph-up-arrow me-1"></i>GPA Progress: +{{ gpa_diff|floatformat:2 }} (Total: +{{ marks_diff|floatformat:0 }} marks)
+                </span>
+                {% elif gpa_diff == 0 %}
+                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-semibold ms-1">
+                    <i class="bi bi-dash me-1"></i>GPA Consistent: ±0.00
+                </span>
+                {% else %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold ms-1">
+                    <i class="bi bi-graph-down-arrow me-1"></i>GPA Change: {{ gpa_diff|floatformat:2 }}
+                </span>
+                {% endif %}
+            {% else %}
+                <span class="text-muted ms-1 fst-italic">Both examinations required for progression metrics</span>
+            {% endif %}
+        </div>
+
+        <!-- Grading Legend -->
+        <div class="text-muted">
+            <span class="fw-bold">NCTB Scale:</span>
+            <span>A+ (80-100, 5.0)</span> &bull;
+            <span>A (70-79, 4.0)</span> &bull;
+            <span>A- (60-69, 3.5)</span> &bull;
+            <span>B (50-59, 3.0)</span> &bull;
+            <span>C (40-49, 2.0)</span> &bull;
+            <span>D (33-39, 1.0)</span> &bull;
+            <span class="text-danger fw-bold">F (0-32, 0.0)</span>
+        </div>
+    </div>
+
+    <!-- Official Signatures Strip -->
+    <div class="row pt-4 mt-2 text-center" style="font-size: 0.72rem;">
+        <div class="col-4">
+            <div class="signature-line mx-4">Class Teacher</div>
+        </div>
+        <div class="col-4">
+            <div class="signature-line mx-4">Controller of Examinations</div>
+        </div>
+        <div class="col-4">
+            <div class="signature-line mx-4">Principal / Headmaster</div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

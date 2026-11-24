@@ -192,13 +192,16 @@
         <h4 class="fw-bold m-0 text-dark">Student Academic Marksheet</h4>
         <p class="text-muted small m-0">Official examination performance report</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
         <a href="{% url 'report_card_pdf' student.id exam.id %}" target="_blank" class="btn btn-primary fw-semibold shadow-sm">
             <i class="bi bi-file-earmark-pdf-fill me-1"></i> Download Official PDF
         </a>
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Marksheet
         </button>
+        <a href="{% url 'dual_report_card' student.id %}?exam1={{ exam.id }}" class="btn btn-outline-primary fw-semibold shadow-sm">
+            <i class="bi bi-layout-split me-1"></i> Dual Marksheet (Landscape)
+        </a>
         {% if is_user_student %}
         <a href="{% url 'student_portal' %}" class="btn btn-light border fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Back to Student Portal

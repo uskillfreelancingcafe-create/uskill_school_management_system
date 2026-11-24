@@ -18,7 +18,7 @@ from .models import (
     ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
-from core.models import AcademicTerm
+from core.models import AcademicTerm, AcademicSession, SchoolSetting
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
 from academics.models import ClassLevel, Section, Subject
@@ -885,6 +885,203 @@ def report_card_pdf(request, student_id, exam_id):
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="{safe_name}.pdf"'
     return response
+
+
+@login_required
+def dual_report_card(request, student_id, exam1_id=None, exam2_id=None):
+    """
+    Renders the marksheets of two examinations side-by-side on a single A4 Landscape page
+    for comprehensive comparison, academic tracking, and unified printing.
+    """
+    student = get_object_or_404(Student, id=student_id)
+
+    # Permission check: students can only access their own report cards
+    is_user_student = getattr(request.user, 'is_student', False)
+    if is_user_student:
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == student):
+            messages.error(request, "You do not have permission to access this report card.")
+            return redirect('student_portal')
+
+    # Student enrollment & session
+    enrollment = StudentEnrollment.objects.filter(
+        student=student
+    ).select_related('class_level', 'section', 'session').order_by('-session__is_current', '-session__start_date').first()
+
+    cl = enrollment.class_level if enrollment else None
+    student_session = enrollment.session if enrollment else AcademicSession.objects.filter(is_current=True).first()
+
+    # Available exams for student
+    exams_qs = Exam.objects.filter(session=student_session).order_by('start_date', 'id')
+    if is_user_student:
+        exams_qs = exams_qs.filter(is_published=True)
+
+    available_exams = list(exams_qs)
+    if not available_exams:
+        available_exams = list(Exam.objects.all().order_by('start_date', 'id'))
+
+    # Resolve exam1
+    exam1 = None
+    e1_param = exam1_id or request.GET.get('exam1')
+    if e1_param:
+        exam1 = Exam.objects.filter(id=e1_param).first()
+    if not exam1 and available_exams:
+        exam1 = available_exams[0]
+
+    # Resolve exam2
+    exam2 = None
+    e2_param = exam2_id or request.GET.get('exam2')
+    if e2_param:
+        exam2 = Exam.objects.filter(id=e2_param).first()
+    if not exam2:
+        if len(available_exams) > 1:
+            exam2 = available_exams[1]
+        elif available_exams:
+            exam2 = available_exams[0]
+
+    def build_exam_marksheet(exam_obj):
+        if not exam_obj:
+            return None
+        marks = get_student_marksheet_marks(student, exam_obj, class_level=cl)
+        total_obtained = sum(m.marks_obtained for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False))
+        total_full = sum(m.exam_subject.full_marks for m in marks)
+        total_pass = sum(m.exam_subject.pass_marks for m in marks)
+
+        total_cq_obtained = sum(m.cq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_cq)
+        total_mcq_obtained = sum(m.mcq_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_mcq)
+        total_practical_obtained = sum(m.practical_marks or Decimal('0.00') for m in marks if not m.is_absent and not getattr(m, 'is_unmarked', False) and m.exam_subject.has_practical)
+
+        total_cq_full = sum(m.exam_subject.cq_full_marks for m in marks if m.exam_subject.has_cq)
+        total_mcq_full = sum(m.exam_subject.mcq_full_marks for m in marks if m.exam_subject.has_mcq)
+        total_practical_full = sum(m.exam_subject.practical_full_marks for m in marks if m.exam_subject.has_practical)
+
+        has_any_cq = any(m.exam_subject.has_cq for m in marks)
+        has_any_mcq = any(m.exam_subject.has_mcq for m in marks)
+        has_any_practical = any(m.exam_subject.has_practical for m in marks)
+
+        overall_percentage = round((float(total_obtained) / float(total_full) * 100), 2) if total_full > 0 else 0.00
+        exam_res = calculate_student_exam_result(student, marks, cl)
+
+        # Section and class ranks
+        section_rank = None
+        class_rank = None
+        if enrollment and cl:
+            all_enrollments = list(StudentEnrollment.objects.filter(session=exam_obj.session, class_level=cl).select_related('student'))
+            all_st_marks = list(StudentMark.objects.filter(exam_subject__exam=exam_obj, student__in=[e.student for e in all_enrollments]).select_related('exam_subject__subject', 'exam_subject__class_level'))
+            link_combined_marks(all_st_marks, cl)
+            st_marks_map = {}
+            for m in all_st_marks:
+                st_marks_map.setdefault(m.student_id, []).append(m)
+
+            rankings = []
+            for e in all_enrollments:
+                st_m = st_marks_map.get(e.student_id, [])
+                r = calculate_student_exam_result(e.student, st_m, cl)
+                tot = sum(m.marks_obtained for m in st_m if not m.is_absent and not getattr(m, 'is_unmarked', False))
+                rankings.append({
+                    'student_id': e.student_id,
+                    'section_id': e.section_id,
+                    'is_passed': r['all_passed'] and not r['is_incomplete'],
+                    'gpa': float(r['gpa'] or 0.00),
+                    'total': float(tot),
+                })
+            rankings.sort(key=lambda x: (not x['is_passed'], -x['gpa'], -x['total']))
+            for r_idx, item in enumerate(rankings):
+                if item['student_id'] == student.id:
+                    class_rank = r_idx + 1 if item['is_passed'] else '-'
+                    break
+            sec_rankings = [x for x in rankings if x['section_id'] == enrollment.section_id]
+            for r_idx, item in enumerate(sec_rankings):
+                if item['student_id'] == student.id:
+                    section_rank = r_idx + 1 if item['is_passed'] else '-'
+                    break
+
+        return {
+            'exam': exam_obj,
+            'marks': marks,
+            'total_obtained': total_obtained,
+            'total_full': total_full,
+            'total_pass': total_pass,
+            'total_cq_obtained': total_cq_obtained,
+            'total_mcq_obtained': total_mcq_obtained,
+            'total_practical_obtained': total_practical_obtained,
+            'total_cq_full': total_cq_full,
+            'total_mcq_full': total_mcq_full,
+            'total_practical_full': total_practical_full,
+            'has_any_cq': has_any_cq,
+            'has_any_mcq': has_any_mcq,
+            'has_any_practical': has_any_practical,
+            'overall_percentage': overall_percentage,
+            'all_passed': exam_res['all_passed'],
+            'is_incomplete': exam_res['is_incomplete'],
+            'failed_subjects': exam_res['failed_subjects'],
+            'optional_bonus': exam_res['optional_bonus'],
+            'gpa': float(exam_res['gpa']) if exam_res['gpa'] is not None else None,
+            'overall_grade': exam_res['overall_grade'],
+            'overall_remark': exam_res['overall_remark'],
+            'section_rank': section_rank,
+            'class_rank': class_rank,
+        }
+
+    marksheet1 = build_exam_marksheet(exam1)
+    marksheet2 = build_exam_marksheet(exam2)
+
+    # Student navigation
+    nav_students = []
+    prev_student = None
+    next_student = None
+    current_student_index = None
+    total_nav_students = 0
+
+    if enrollment and cl and not is_user_student:
+        nav_enrollments = list(StudentEnrollment.objects.filter(
+            session=student_session,
+            class_level=cl,
+            section=enrollment.section
+        ).select_related('student', 'section').order_by('roll_number'))
+        total_nav_students = len(nav_enrollments)
+        cur_idx = next((i for i, e in enumerate(nav_enrollments) if e.student_id == student.id), -1)
+        if cur_idx != -1:
+            current_student_index = cur_idx + 1
+            if cur_idx > 0:
+                p = nav_enrollments[cur_idx - 1]
+                prev_student = {'id': p.student_id, 'full_name': p.student.full_name, 'roll_number': p.roll_number}
+            if cur_idx < total_nav_students - 1:
+                n = nav_enrollments[cur_idx + 1]
+                next_student = {'id': n.student_id, 'full_name': n.student.full_name, 'roll_number': n.roll_number}
+        for e in nav_enrollments:
+            nav_students.append({'id': e.student_id, 'full_name': e.student.full_name, 'roll_number': e.roll_number})
+
+    # Progress analysis between exams (if both have GPA)
+    gpa_diff = None
+    marks_diff = None
+    if marksheet1 and marksheet2 and marksheet1['gpa'] is not None and marksheet2['gpa'] is not None:
+        gpa_diff = round(marksheet2['gpa'] - marksheet1['gpa'], 2)
+        marks_diff = round(marksheet2['total_obtained'] - marksheet1['total_obtained'], 2)
+
+    school = SchoolSetting.objects.first()
+    grade_scales = list(GradeScale.objects.all().order_by('-min_score'))
+
+    context = {
+        'student': student,
+        'enrollment': enrollment,
+        'class_level': cl,
+        'school': school,
+        'available_exams': available_exams,
+        'exam1': exam1,
+        'exam2': exam2,
+        'marksheet1': marksheet1,
+        'marksheet2': marksheet2,
+        'gpa_diff': gpa_diff,
+        'marks_diff': marks_diff,
+        'grade_scales': grade_scales,
+        'nav_students': nav_students,
+        'prev_student': prev_student,
+        'next_student': next_student,
+        'current_student_index': current_student_index,
+        'total_nav_students': total_nav_students,
+        'is_user_student': is_user_student,
+    }
+    return render(request, 'examinations/dual_report_card.html', context)
 
 
 @login_required
