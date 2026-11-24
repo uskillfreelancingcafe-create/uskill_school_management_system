@@ -1300,6 +1300,11 @@ def tabulation_sheet(request):
                 'total_appeared': len(scores) + abs_cnt,
             })
 
+    sections_by_class = {}
+    for s in Section.objects.select_related('class_level').order_by('name'):
+        sections_by_class.setdefault(s.class_level_id, []).append({'id': s.id, 'name': s.name})
+    sections_by_class_json = json.dumps(sections_by_class)
+
     context = {
         'form': form,
         'exam': exam,
@@ -1313,6 +1318,7 @@ def tabulation_sheet(request):
         'has_any_cq': has_any_cq,
         'has_any_mcq': has_any_mcq,
         'has_any_practical': has_any_practical,
+        'sections_by_class_json': sections_by_class_json,
     }
     return render(request, 'examinations/tabulation_sheet.html', context)
 
@@ -1767,6 +1773,11 @@ def result_sheet(request):
             'grade_distribution': [{'grade': k, 'count': grade_counts.get(k, 0)} for k in ['A+', 'A', 'A-', 'B', 'C', 'D', 'F']],
         }
 
+    sections_by_class = {}
+    for s in Section.objects.select_related('class_level').order_by('name'):
+        sections_by_class.setdefault(s.class_level_id, []).append({'id': s.id, 'name': s.name})
+    sections_by_class_json = json.dumps(sections_by_class)
+
     context = {
         'form': form,
         'exam': exam,
@@ -1776,6 +1787,7 @@ def result_sheet(request):
         'status': selected_status,
         'student_rows': student_rows,
         'stats': stats,
+        'sections_by_class_json': sections_by_class_json,
     }
     return render(request, 'examinations/result_sheet.html', context)
 

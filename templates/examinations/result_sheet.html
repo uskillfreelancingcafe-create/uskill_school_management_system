@@ -507,6 +507,42 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        // Dynamic Class to Section Filtering
+        const sectionsByClass = {{ sections_by_class_json|default:"{}"|safe }};
+        const classSelect = document.getElementById('id_class_level');
+        const sectionSelect = document.getElementById('id_section');
+
+        function syncSections() {
+            if (!classSelect || !sectionSelect) return;
+            const selectedClassId = classSelect.value;
+            const currentSectionVal = sectionSelect.value;
+            const available = sectionsByClass[selectedClassId] || [];
+
+            sectionSelect.innerHTML = '<option value="">All Sections</option>';
+            let found = (currentSectionVal === '');
+            available.forEach(sec => {
+                const opt = document.createElement('option');
+                opt.value = sec.id;
+                opt.textContent = `Section ${sec.name}`;
+                if (String(sec.id) === String(currentSectionVal)) {
+                    opt.selected = true;
+                    found = true;
+                }
+                sectionSelect.appendChild(opt);
+            });
+
+            if (!found) {
+                sectionSelect.value = '';
+            }
+        }
+
+        if (classSelect) {
+            classSelect.addEventListener('change', syncSections);
+            if (classSelect.value && sectionsByClass[classSelect.value]) {
+                syncSections();
+            }
+        }
+
         const searchInput = document.getElementById('gazetteSearchInput');
         const matchCount = document.getElementById('gazetteMatchCount');
         if (searchInput) {

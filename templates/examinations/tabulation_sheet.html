@@ -667,6 +667,42 @@ function setTabView(mode) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    // Dynamic Class to Section Filtering
+    const sectionsByClass = {{ sections_by_class_json|default:"{}"|safe }};
+    const classSelect = document.getElementById('id_class_level');
+    const sectionSelect = document.getElementById('id_section');
+
+    function syncSections() {
+        if (!classSelect || !sectionSelect) return;
+        const selectedClassId = classSelect.value;
+        const currentSectionVal = sectionSelect.value;
+        const available = sectionsByClass[selectedClassId] || [];
+
+        sectionSelect.innerHTML = '<option value="">Select Section</option>';
+        let found = false;
+        available.forEach(sec => {
+            const opt = document.createElement('option');
+            opt.value = sec.id;
+            opt.textContent = `Section ${sec.name}`;
+            if (String(sec.id) === String(currentSectionVal)) {
+                opt.selected = true;
+                found = true;
+            }
+            sectionSelect.appendChild(opt);
+        });
+
+        if (!found && available.length > 0) {
+            sectionSelect.value = available[0].id;
+        }
+    }
+
+    if (classSelect) {
+        classSelect.addEventListener('change', syncSections);
+        if (classSelect.value && sectionsByClass[classSelect.value]) {
+            syncSections();
+        }
+    }
+
     const searchInput = document.getElementById('tabulationSearchInput');
     const matchCount = document.getElementById('tabulationMatchCount');
     if (searchInput) {

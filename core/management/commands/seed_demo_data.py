@@ -683,6 +683,14 @@ class Command(BaseCommand):
     def seed_examinations(self, session, term1, term2, classes_map, students_by_class):
         self.stdout.write("Configuring Exams, Exam Subjects, and Student Marks...")
 
+        # Purge any non-NCTB dummy test subjects and stray ExamSubjects
+        nctb_codes = [
+            '101', '102', '102J', '107', '108', '108J', '109', '111', '112', '154', '127', '150',
+            '136', '137', '138', '153', '146', '110', '152', '140', '143', '126', '134'
+        ]
+        Subject.objects.exclude(code__in=nctb_codes).delete()
+        ExamSubject.objects.exclude(subject__code__in=nctb_codes).delete()
+
         # 1. Grade Scale
         scales = [
             ("A+", Decimal("80.00"), Decimal("100.00"), Decimal("5.00"), "Outstanding"),

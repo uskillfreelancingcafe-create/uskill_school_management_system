@@ -218,6 +218,21 @@ class TabulationFilterForm(forms.Form):
     class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.all(), empty_label="Select Class", required=True)
     section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="Select Section", required=True)
 
+    def clean(self):
+        cleaned_data = super().clean()
+        class_level = cleaned_data.get('class_level')
+        section = cleaned_data.get('section')
+        if class_level and section and section.class_level_id != class_level.id:
+            # If section doesn't match selected class level, realign to corresponding section of that class
+            matching_sec = Section.objects.filter(class_level=class_level, name=section.name).first()
+            if matching_sec:
+                cleaned_data['section'] = matching_sec
+            else:
+                first_sec = Section.objects.filter(class_level=class_level).first()
+                if first_sec:
+                    cleaned_data['section'] = first_sec
+        return cleaned_data
+
 
 class ResultSheetFilterForm(forms.Form):
     """Filter form to select exam, class, section, and optional group/status for official result gazette"""
@@ -239,5 +254,14 @@ class ResultSheetFilterForm(forms.Form):
     section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="All Sections", required=False)
     group = forms.ChoiceField(choices=GROUP_CHOICES, required=False)
     status = forms.ChoiceField(choices=STATUS_CHOICES, required=False)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        class_level = cleaned_data.get('class_level')
+        section = cleaned_data.get('section')
+        if class_level and section and section.class_level_id != class_level.id:
+            matching_sec = Section.objects.filter(class_level=class_level, name=section.name).first()
+            cleaned_data['section'] = matching_sec
+        return cleaned_data
 
 
