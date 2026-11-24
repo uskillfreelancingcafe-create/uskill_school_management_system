@@ -1080,19 +1080,37 @@ class ExaminationViewsTests(TestCase):
             cq_marks=45.00, mcq_marks=15.00, practical_marks=0.00
         )
 
+        # Student 3 with no marks entered (incomplete/unmarked)
+        student3 = Student.objects.create(
+            admission_number="ADM-RANK-03", first_name="Johannes", last_name="Kepler",
+            gender="M", date_of_birth=date(2010, 3, 3),
+            parent_name="Parent 3", parent_phone="555-0003"
+        )
+        StudentEnrollment.objects.create(
+            student=student3, session=self.session, class_level=self.class_level, section=self.section, roll_number=3, group="Science"
+        )
+
         params = {'exam': self.exam.id, 'class_level': self.class_level.id, 'section': self.section.id}
         res = self.client.get(reverse('tabulation_sheet'), params)
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'examinations/tabulation_sheet.html')
 
         rows = res.context['student_rows']
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 3)
         # Student 1 (Galileo, 85 marks, A+) is ranked 1
         galileo_row = next(r for r in rows if r['student'].id == self.student.id)
         newton_row = next(r for r in rows if r['student'].id == student2.id)
+        kepler_row = next(r for r in rows if r['student'].id == student3.id)
         self.assertEqual(galileo_row['rank'], 1)
         self.assertEqual(newton_row['rank'], 2)
+        self.assertEqual(kepler_row['rank'], '-')
+        self.assertFalse(kepler_row['is_passed'])
+        self.assertEqual(kepler_row['overall_grade'], 'F')
         self.assertEqual(galileo_row['overall_grade'], 'A+')
+
+        # Average GPA should calculate without TypeError when students with no marks are present
+        self.assertIn('avg_gpa', res.context['stats'])
+        self.assertEqual(res.context['stats']['avg_gpa'], 2.67)
 
         # Grade distribution check
         self.assertIn('grade_distribution', res.context['stats'])

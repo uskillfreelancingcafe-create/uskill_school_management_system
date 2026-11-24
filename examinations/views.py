@@ -696,7 +696,7 @@ def report_card(request, student_id, exam_id):
     exam_res = calculate_student_exam_result(student, marks, cl)
     all_passed = exam_res['all_passed']
     is_incomplete = exam_res['is_incomplete']
-    gpa = exam_res['gpa'] if exam_res['gpa'] is not None else Decimal('0.00')
+    gpa = float(exam_res['gpa']) if exam_res['gpa'] is not None else 0.00
     overall_grade = exam_res['overall_grade']
     overall_remark = exam_res['overall_remark']
     failed_subjects = exam_res['failed_subjects']
@@ -739,7 +739,7 @@ def report_card(request, student_id, exam_id):
                 'total_obtained': s_res['total_obtained'],
                 'is_passed': s_res['all_passed'],
                 'is_incomplete': s_res['is_incomplete'],
-                'gpa': s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00'),
+                'gpa': float(s_res['gpa']) if s_res['gpa'] is not None else 0.00,
                 'roll_number': enr.roll_number,
             })
 
@@ -957,7 +957,7 @@ def tabulation_sheet(request):
 
             s_res = calculate_student_exam_result(student, student_mark_objs, class_level)
             pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-            gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+            gpa = float(s_res['gpa']) if s_res['gpa'] is not None else 0.00
 
             has_subjects = bool(student_applicable_subjects)
             overall_pass = s_res['all_passed'] and is_student_passed and has_subjects
@@ -982,7 +982,7 @@ def tabulation_sheet(request):
             else:
                 grade_counts['F'] += 1
 
-            all_gpas.append(gpa)
+            all_gpas.append(float(gpa) if gpa is not None else 0.0)
             if student_total > highest_score:
                 highest_score = student_total
 
@@ -1011,7 +1011,7 @@ def tabulation_sheet(request):
 
         total_students = len(enrollments)
         pass_rate = round((passed_count / total_students * 100), 1) if total_students > 0 else 0.0
-        avg_gpa = round(sum(all_gpas) / len(all_gpas), 2) if all_gpas else 0.00
+        avg_gpa = round(sum(float(x) for x in all_gpas) / len(all_gpas), 2) if all_gpas else 0.00
 
         stats = {
             'total_students': total_students,
@@ -1177,7 +1177,7 @@ def export_tabulation_csv(request):
 
         s_res = calculate_student_exam_result(st, student_mark_objs, class_level)
         pct = round((student_total / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-        gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+        gpa = float(s_res['gpa']) if s_res['gpa'] is not None else 0.00
         overall_pass = s_res['all_passed'] and is_passed and bool(student_applicable_subjects)
         is_incomplete = s_res['is_incomplete']
         if is_incomplete:
@@ -1315,7 +1315,7 @@ def result_sheet(request):
 
             s_res = calculate_student_exam_result(student, student_mark_objs, class_level)
             pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-            gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+            gpa = float(s_res['gpa']) if s_res['gpa'] is not None else 0.00
 
             has_subjects = bool(student_applicable_subjects)
             overall_pass = s_res['all_passed'] and is_student_passed and has_subjects
@@ -1340,7 +1340,7 @@ def result_sheet(request):
             else:
                 grade_counts['F'] += 1
 
-            all_gpas.append(gpa)
+            all_gpas.append(float(gpa) if gpa is not None else 0.0)
             if student_total > highest_score:
                 highest_score = student_total
 
@@ -1384,7 +1384,7 @@ def result_sheet(request):
 
         total_students = len(enrollments)
         pass_rate = round((passed_count / total_students * 100), 1) if total_students > 0 else 0.0
-        avg_gpa = round(sum(all_gpas) / len(all_gpas), 2) if all_gpas else 0.00
+        avg_gpa = round(sum(float(x) for x in all_gpas) / len(all_gpas), 2) if all_gpas else 0.00
 
         stats = {
             'total_students': total_students,
@@ -1490,7 +1490,7 @@ def export_result_sheet_csv(request):
 
         s_res = calculate_student_exam_result(st, student_mark_objs, class_level)
         pct = round((float(student_total) / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0
-        gpa = s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00')
+        gpa = float(s_res['gpa']) if s_res['gpa'] is not None else 0.00
         overall_pass = s_res['all_passed'] and is_student_passed and bool(student_applicable_subjects)
         is_incomplete = s_res['is_incomplete']
         if is_incomplete:

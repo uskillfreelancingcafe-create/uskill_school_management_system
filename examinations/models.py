@@ -703,7 +703,7 @@ def calculate_student_exam_result(student, marks, class_level=None):
     """
     if not marks:
         return {
-            'gpa': Decimal('0.00'),
+            'gpa': 0.00,
             'overall_grade': 'F',
             'overall_remark': 'Fail',
             'all_passed': False,

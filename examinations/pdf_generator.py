@@ -97,7 +97,7 @@ def generate_report_card_pdf(student, exam, school=None):
                 'tot': s_res['total_obtained'],
                 'passed': s_res['all_passed'],
                 'incomplete': s_res['is_incomplete'],
-                'gpa': s_res['gpa'] if s_res['gpa'] is not None else Decimal('0.00'),
+                'gpa': float(s_res['gpa']) if s_res['gpa'] is not None else 0.00,
                 'roll': enr.roll_number,
             })
         passed_and_ranked = [r for r in ranked if r['passed'] and not r['incomplete']]
