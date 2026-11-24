@@ -447,10 +447,11 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("btn-outline-dark", html)
         self.assertIn('onclick="window.print()"', html)
 
-        # 4. Printable table column classes
+        # 4. Printable table column classes and student name padding
         self.assertIn("col-rank", html)
         self.assertIn("col-roll", html)
         self.assertIn("col-name", html)
+        self.assertIn("padding-left: 6px", html)
         self.assertIn("col-adm", html)
         self.assertIn("col-sub", html)
         self.assertIn("col-tot", html)
