@@ -11,7 +11,8 @@ from examinations.models import (
     GradeScale, Exam, ExamSubject, StudentMark,
     get_subject_order_priority, get_subject_religion_type,
     is_student_applicable_for_subject, is_student_applicable_for_subject_group,
-    prepare_marksheet_marks
+    prepare_marksheet_marks, get_short_subject_name,
+    get_tabulation_column_group, build_tabulation_columns
 )
 
 User = get_user_model()
@@ -1658,6 +1659,23 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         StudentMark.objects.create(student=self.hindu_student, exam_subject=es_math, marks_obtained=Decimal('75.00'))
         StudentMark.objects.create(student=self.hindu_student, exam_subject=es_hin, marks_obtained=Decimal('90.00'))
 
+        # Christian student with no matching religion subject in this exam (tests N/A in combined religion column)
+        christian_student = Student.objects.create(
+            admission_number="ADM-CHR-01",
+            first_name="Paul",
+            last_name="Christian",
+            gender="M",
+            religion="Christianity",
+            date_of_birth=date(2012, 1, 1),
+            parent_name="Parent C",
+            parent_phone="555-0003"
+        )
+        StudentEnrollment.objects.create(
+            student=christian_student, session=self.session, class_level=self.class_level,
+            section=self.section, roll_number=3
+        )
+        StudentMark.objects.create(student=christian_student, exam_subject=es_math, marks_obtained=Decimal('70.00'))
+
         # 1. Tabulation Sheet web view
         url = reverse('tabulation_sheet')
         res = self.client.get(url, {
@@ -1667,38 +1685,46 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         })
         self.assertEqual(res.status_code, 200)
         rows = res.context['student_rows']
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 3)
 
-        # Muslim row
+        # Muslim row: Math and combined Religion column
         row_m = next(r for r in rows if r['student'].id == self.muslim_student.id)
         self.assertTrue(row_m['is_passed'])
         self.assertEqual(row_m['overall_grade'], 'A+')
-        # Total obtained: 80 + 85 = 165 / 200 applicable full marks = 82.5%
         self.assertEqual(row_m['total_obtained'], Decimal('165.00'))
         self.assertEqual(row_m['percentage'], 82.5)
 
-        # Hindu mark in Muslim row must be not_applicable
-        hin_in_m = row_m['sub_marks'][2] # es_hin is 3rd subject
-        self.assertTrue(hin_in_m.get('not_applicable'))
-        self.assertEqual(hin_in_m['score'], 'N/A')
+        # Religion column for Muslim student displays Islam
+        rel_in_m = row_m['sub_marks'][1] # Religion column is 2nd column
+        self.assertFalse(rel_in_m.get('not_applicable'))
+        self.assertEqual(rel_in_m['score'], Decimal('85.00'))
+        self.assertEqual(rel_in_m['subject_short'], 'Islam')
 
-        # Hindu row
+        # Hindu row: Math and combined Religion column
         row_h = next(r for r in rows if r['student'].id == self.hindu_student.id)
         self.assertTrue(row_h['is_passed'])
         self.assertEqual(row_h['gpa'], 4.50)
         self.assertEqual(row_h['overall_grade'], 'A')
-        # Total obtained: 75 + 90 = 165 / 200 applicable full marks = 82.5%
         self.assertEqual(row_h['total_obtained'], Decimal('165.00'))
         self.assertEqual(row_h['percentage'], 82.5)
 
-        # Islam mark in Hindu row must be not_applicable
-        isl_in_h = row_h['sub_marks'][1] # es_isl is 2nd subject
-        self.assertTrue(isl_in_h.get('not_applicable'))
-        self.assertEqual(isl_in_h['score'], 'N/A')
+        # Religion column for Hindu student displays Hinduism
+        rel_in_h = row_h['sub_marks'][1] # Religion column is 2nd column
+        self.assertFalse(rel_in_h.get('not_applicable'))
+        self.assertEqual(rel_in_h['score'], Decimal('90.00'))
+        self.assertEqual(rel_in_h['subject_short'], 'Hinduism')
 
-        # Verify HTML rendered N/A badge
+        # Christian student has N/A in combined Religion column (since neither Islam nor Hinduism applies)
+        row_c = next(r for r in rows if r['student'].id == christian_student.id)
+        rel_in_c = row_c['sub_marks'][1]
+        self.assertTrue(rel_in_c.get('not_applicable'))
+        self.assertEqual(rel_in_c['score'], 'N/A')
+
+        # Verify HTML rendered N/A badge and religion names
         html = res.content.decode('utf-8')
         self.assertIn("N/A", html)
+        self.assertIn("Islam", html)
+        self.assertIn("Hinduism", html)
 
         # 2. Tabulation CSV Export
         csv_url = reverse('export_tabulation_csv')
@@ -1710,6 +1736,8 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         self.assertEqual(csv_res.status_code, 200)
         csv_content = csv_res.content.decode('utf-8')
         self.assertIn("N/A", csv_content)
+        self.assertIn("Islam", csv_content)
+        self.assertIn("Hinduism", csv_content)
         self.assertIn("PASSED", csv_content)
         self.assertNotIn("FAILED", csv_content)
 
@@ -1722,7 +1750,7 @@ class SubjectSortingAndReligionFilteringTests(TestCase):
         })
         self.assertEqual(rs_res.status_code, 200)
         rs_rows = rs_res.context['student_rows']
-        self.assertEqual(len(rs_rows), 2)
+        self.assertEqual(len(rs_rows), 3)
         self.assertTrue(all(r['is_passed'] for r in rs_rows))
 
         # 4. Result Sheet CSV Export
@@ -2337,6 +2365,319 @@ class MarksEntryGroupEnforcementAndRefreshTests(TestCase):
         self.assertIn('filterForm.addEventListener(\'submit\'', content)
         # Informative HUD notice for group mismatch
         self.assertIn("Student not found or not in this subject's group", content)
+
+
+class TabulationColumnConsolidationTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_tabcol', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00)
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00)
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=69.99, grade_point=3.00)
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=49.99, grade_point=0.00)
+
+        self.session = AcademicSession.objects.create(
+            name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class10 = ClassLevel.objects.create(name="Class 10", numeric_order=10)
+        self.class7 = ClassLevel.objects.create(name="Class 7", numeric_order=7)
+        self.section = Section.objects.create(class_level=self.class10, name="A")
+
+    def test_get_short_subject_name(self):
+        """Verify get_short_subject_name shortens long NCTB subject names properly."""
+        test_cases = [
+            ("BANGLA 1ST PAPER", "BAN101", "Bangla 1st"),
+            ("BANGLA 2ND PAPER", "BAN102", "Bangla 2nd"),
+            ("ENGLISH 1ST PAPER", "ENG101", "English 1st"),
+            ("ENGLISH 2ND PAPER", "ENG102", "English 2nd"),
+            ("MATHEMATICS", "MATH101", "Mathematics"),
+            ("HIGHER MATHS", "HMATH101", "Higher Maths"),
+            ("ISLAM AND MORALITY EDUCATION", "ISL101", "Islam"),
+            ("HINDU AND MORALITY EDUCATION", "HIN101", "Hinduism"),
+            ("ICT", "ICT101", "ICT"),
+            ("SCIENCE", "SCI101", "Science"),
+            ("BANGLADESH AND GLOBAL STUDIES", "BGS101", "BGDS"),
+            ("PHYSICS", "PHY101", "Physics"),
+            ("HISTORY OF BANGLADESH AND WORLD CIVILIZATION", "HIS101", "History"),
+            ("ACCOUNTING", "ACC101", "Accounting"),
+            ("CHEMISTRY", "CHE101", "Chemistry"),
+            ("GEOGRAPHY", "GEO101", "Geography"),
+            ("FINANCE AND BANKING", "FIN101", "Finance & Banking"),
+            ("BIOLOGY", "BIO101", "Biology"),
+            ("CIVICS AND CITIZENSHIP", "CIV101", "Civics & Citizenship"),
+            ("BUSINESS ENTREPRENEURSHIP", "BUE101", "Business Entrepreneurship"),
+            ("AGRICULTURE", "AGR101", "Agriculture"),
+        ]
+        for name, code, expected in test_cases:
+            sub = Subject(name=name, code=code)
+            self.assertEqual(get_short_subject_name(sub), expected, f"Failed for {name} ({code})")
+
+    def test_get_tabulation_column_group_senior_vs_junior(self):
+        """Verify subject grouping differentiates senior and junior classes."""
+        # 1. Senior (Class 10)
+        sub_isl = Subject(name="ISLAM AND MORALITY EDUCATION", code="ISL101")
+        sub_hin = Subject(name="HINDU AND MORALITY EDUCATION", code="HIN101")
+        sub_sci = Subject(name="SCIENCE", code="SCI101")
+        sub_bgs = Subject(name="BANGLADESH AND GLOBAL STUDIES", code="BGS101")
+        sub_phy = Subject(name="PHYSICS", code="PHY101")
+        sub_his = Subject(name="HISTORY OF BANGLADESH AND WORLD CIVILIZATION", code="HIS101")
+        sub_acc = Subject(name="ACCOUNTING", code="ACC101")
+        sub_che = Subject(name="CHEMISTRY", code="CHE101")
+        sub_geo = Subject(name="GEOGRAPHY", code="GEO101")
+        sub_fin = Subject(name="FINANCE AND BANKING", code="FIN101")
+        sub_bio = Subject(name="BIOLOGY", code="BIO101")
+        sub_civ = Subject(name="CIVICS AND CITIZENSHIP", code="CIV101")
+        sub_bue = Subject(name="BUSINESS ENTREPRENEURSHIP", code="BUE101")
+        sub_hmath = Subject(name="HIGHER MATHS", code="HMATH101")
+        sub_agr = Subject(name="AGRICULTURE", code="AGR101")
+        sub_ban1 = Subject(name="BANGLA 1ST PAPER", code="BAN101")
+
+        # In Senior classes, all 6 groups match
+        self.assertEqual(get_tabulation_column_group(sub_isl, self.class10)[1], 'Religion')
+        self.assertEqual(get_tabulation_column_group(sub_hin, self.class10)[1], 'Religion')
+        self.assertEqual(get_tabulation_column_group(sub_sci, self.class10)[1], 'Science/BGDS')
+        self.assertEqual(get_tabulation_column_group(sub_bgs, self.class10)[1], 'Science/BGDS')
+        self.assertEqual(get_tabulation_column_group(sub_phy, self.class10)[1], 'Physics/History/Accounting')
+        self.assertEqual(get_tabulation_column_group(sub_his, self.class10)[1], 'Physics/History/Accounting')
+        self.assertEqual(get_tabulation_column_group(sub_acc, self.class10)[1], 'Physics/History/Accounting')
+        self.assertEqual(get_tabulation_column_group(sub_che, self.class10)[1], 'Chemistry/Geography/Finance&Banking')
+        self.assertEqual(get_tabulation_column_group(sub_geo, self.class10)[1], 'Chemistry/Geography/Finance&Banking')
+        self.assertEqual(get_tabulation_column_group(sub_fin, self.class10)[1], 'Chemistry/Geography/Finance&Banking')
+        self.assertEqual(get_tabulation_column_group(sub_bio, self.class10)[1], 'Biology/Civics&Citizenship/Business Entrepreneurship')
+        self.assertEqual(get_tabulation_column_group(sub_civ, self.class10)[1], 'Biology/Civics&Citizenship/Business Entrepreneurship')
+        self.assertEqual(get_tabulation_column_group(sub_bue, self.class10)[1], 'Biology/Civics&Citizenship/Business Entrepreneurship')
+        self.assertEqual(get_tabulation_column_group(sub_hmath, self.class10)[1], 'Highermaths/Agriculture')
+        self.assertEqual(get_tabulation_column_group(sub_agr, self.class10)[1], 'Highermaths/Agriculture')
+        self.assertIsNone(get_tabulation_column_group(sub_ban1, self.class10))
+
+        # In Junior classes (Class 7), only Religion combines; Science and BGS are standalone!
+        self.assertEqual(get_tabulation_column_group(sub_isl, self.class7)[1], 'Religion')
+        self.assertEqual(get_tabulation_column_group(sub_hin, self.class7)[1], 'Religion')
+        self.assertIsNone(get_tabulation_column_group(sub_sci, self.class7))
+        self.assertIsNone(get_tabulation_column_group(sub_bgs, self.class7))
+
+    def test_build_tabulation_columns_senior_structure(self):
+        """Verify building tabulation columns for senior classes produces 12 canonical columns."""
+        exam = Exam.objects.create(name="SSC Test", session=self.session, start_date=date(2026, 11, 1), end_date=date(2026, 11, 15))
+
+        subjects_data = [
+            ("BANGLA 1ST PAPER", "BAN101", "General", 100),
+            ("BANGLA 2ND PAPER", "BAN102", "General", 100),
+            ("ENGLISH 1ST PAPER", "ENG101", "General", 100),
+            ("ENGLISH 2ND PAPER", "ENG102", "General", 100),
+            ("MATHEMATICS", "MATH101", "General", 100),
+            ("ISLAM AND MORALITY EDUCATION", "ISL101", "Islam only", 100),
+            ("HINDU AND MORALITY EDUCATION", "HIN101", "Hindu only", 100),
+            ("ICT", "ICT101", "General", 50),
+            ("SCIENCE", "SCI101", "Humanities and Business Studies only", 100),
+            ("BANGLADESH AND GLOBAL STUDIES", "BGS101", "Science only", 100),
+            ("PHYSICS", "PHY101", "Science only", 100),
+            ("HISTORY OF BANGLADESH AND WORLD CIVILIZATION", "HIS101", "Humanities only", 100),
+            ("ACCOUNTING", "ACC101", "Business Studies only", 100),
+            ("CHEMISTRY", "CHE101", "Science only", 100),
+            ("GEOGRAPHY", "GEO101", "Humanities only", 100),
+            ("FINANCE AND BANKING", "FIN101", "Business Studies only", 100),
+            ("BIOLOGY", "BIO101", "Science only", 100),
+            ("CIVICS AND CITIZENSHIP", "CIV101", "Humanities only", 100),
+            ("BUSINESS ENTREPRENEURSHIP", "BUE101", "Business Studies only", 100),
+            ("HIGHER MATHS", "HMATH101", "Science only", 100),
+            ("AGRICULTURE", "AGR101", "Humanities and Business Studies only", 100),
+        ]
+        exam_subjects = []
+        for name, code, group, full in subjects_data:
+            s, _ = Subject.objects.get_or_create(code=code, defaults={'name': name, 'group': group, 'full_marks': full})
+            es = ExamSubject.objects.create(exam=exam, class_level=self.class10, subject=s, full_marks=full, pass_marks=33)
+            exam_subjects.append(es)
+
+        cols = build_tabulation_columns(exam_subjects, self.class10)
+        self.assertEqual(len(cols), 12)
+        col_names = [c['name'] for c in cols]
+        expected_names = [
+            'Bangla 1st',
+            'Bangla 2nd',
+            'English 1st',
+            'English 2nd',
+            'Mathematics',
+            'Religion',
+            'ICT',
+            'Science/BGDS',
+            'Physics/History/Accounting',
+            'Chemistry/Geography/Finance&Banking',
+            'Biology/Civics&Citizenship/Business Entrepreneurship',
+            'Highermaths/Agriculture'
+        ]
+        self.assertEqual(col_names, expected_names)
+
+    def test_tabulation_sheet_and_csv_export_multi_group_students(self):
+        """
+        Verify that in tabulation sheet and CSV export:
+        - Students from Science, Humanities, and Business Studies align into the same 12 columns
+        - Each student's cell displays their specific subject (e.g. Physics vs History vs Accounting)
+        - No column shows 'N/A' for enrolled students sitting their track's subject
+        """
+        exam = Exam.objects.create(name="Annual Exam Class 10", session=self.session, start_date=date(2026, 11, 1), end_date=date(2026, 11, 15))
+
+        # Subjects
+        subjects_spec = [
+            ("BANGLA 1ST PAPER", "BAN101", "General", 100, 70, 30, 0),
+            ("MATHEMATICS", "MATH101", "General", 100, 70, 30, 0),
+            ("ISLAM AND MORALITY EDUCATION", "ISL101", "Islam only", 100, 70, 30, 0),
+            ("HINDU AND MORALITY EDUCATION", "HIN101", "Hindu only", 100, 70, 30, 0),
+            ("SCIENCE", "SCI101", "Humanities and Business Studies only", 100, 70, 30, 0),
+            ("BANGLADESH AND GLOBAL STUDIES", "BGS101", "Science only", 100, 70, 30, 0),
+            ("PHYSICS", "PHY101", "Science only", 100, 50, 25, 25),
+            ("HISTORY OF BANGLADESH AND WORLD CIVILIZATION", "HIS101", "Humanities only", 100, 70, 30, 0),
+            ("ACCOUNTING", "ACC101", "Business Studies only", 100, 70, 30, 0),
+            ("HIGHER MATHS", "HMATH101", "Science only", 100, 50, 25, 25),
+            ("AGRICULTURE", "AGR101", "Humanities and Business Studies only", 100, 50, 25, 25),
+        ]
+        es_dict = {}
+        for name, code, grp, full, cq, mcq, pr in subjects_spec:
+            s, _ = Subject.objects.get_or_create(code=code, defaults={
+                'name': name, 'group': grp, 'full_marks': full,
+                'has_cq': cq > 0, 'cq_full_marks': cq,
+                'has_mcq': mcq > 0, 'mcq_full_marks': mcq,
+                'has_practical': pr > 0, 'practical_full_marks': pr,
+            })
+            es = ExamSubject.objects.create(
+                exam=exam, class_level=self.class10, subject=s, full_marks=full, pass_marks=33,
+                has_cq=cq > 0, cq_full_marks=cq, has_mcq=mcq > 0, mcq_full_marks=mcq,
+                has_practical=pr > 0, practical_full_marks=pr
+            )
+            es_dict[code] = es
+
+        # Student 1: Science, Muslim
+        s_sci = Student.objects.create(
+            admission_number="ADM-SCI-01", first_name="Albert", last_name="Einstein",
+            gender="M", religion="Islam", date_of_birth=date(2010, 1, 1),
+            parent_name="P1", parent_phone="555-001"
+        )
+        StudentEnrollment.objects.create(
+            student=s_sci, session=self.session, class_level=self.class10,
+            section=self.section, roll_number=1, group="Science"
+        )
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['BAN101'], marks_obtained=80, cq_marks=55, mcq_marks=25)
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['MATH101'], marks_obtained=90, cq_marks=65, mcq_marks=25)
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['ISL101'], marks_obtained=85, cq_marks=60, mcq_marks=25)
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['BGS101'], marks_obtained=75, cq_marks=50, mcq_marks=25)
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['PHY101'], marks_obtained=88, cq_marks=45, mcq_marks=21, practical_marks=22)
+        StudentMark.objects.create(student=s_sci, exam_subject=es_dict['HMATH101'], marks_obtained=92, cq_marks=48, mcq_marks=22, practical_marks=22)
+
+        # Student 2: Humanities, Hindu
+        s_hum = Student.objects.create(
+            admission_number="ADM-HUM-01", first_name="Rabindranath", last_name="Tagore",
+            gender="M", religion="Hinduism", date_of_birth=date(2010, 2, 2),
+            parent_name="P2", parent_phone="555-002"
+        )
+        StudentEnrollment.objects.create(
+            student=s_hum, session=self.session, class_level=self.class10,
+            section=self.section, roll_number=2, group="Humanities"
+        )
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['BAN101'], marks_obtained=95, cq_marks=68, mcq_marks=27)
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['MATH101'], marks_obtained=60, cq_marks=40, mcq_marks=20)
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['HIN101'], marks_obtained=88, cq_marks=62, mcq_marks=26)
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['SCI101'], marks_obtained=70, cq_marks=48, mcq_marks=22)
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['HIS101'], marks_obtained=82, cq_marks=57, mcq_marks=25)
+        StudentMark.objects.create(student=s_hum, exam_subject=es_dict['AGR101'], marks_obtained=80, cq_marks=42, mcq_marks=19, practical_marks=19)
+
+        # Student 3: Business Studies, Muslim
+        s_bus = Student.objects.create(
+            admission_number="ADM-BUS-01", first_name="Warren", last_name="Buffett",
+            gender="M", religion="Islam", date_of_birth=date(2010, 3, 3),
+            parent_name="P3", parent_phone="555-003"
+        )
+        StudentEnrollment.objects.create(
+            student=s_bus, session=self.session, class_level=self.class10,
+            section=self.section, roll_number=3, group="Business Studies"
+        )
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['BAN101'], marks_obtained=75, cq_marks=50, mcq_marks=25)
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['MATH101'], marks_obtained=85, cq_marks=60, mcq_marks=25)
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['ISL101'], marks_obtained=80, cq_marks=55, mcq_marks=25)
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['SCI101'], marks_obtained=68, cq_marks=45, mcq_marks=23)
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['ACC101'], marks_obtained=94, cq_marks=68, mcq_marks=26)
+        StudentMark.objects.create(student=s_bus, exam_subject=es_dict['AGR101'], marks_obtained=78, cq_marks=40, mcq_marks=19, practical_marks=19)
+
+        # Request Tabulation Sheet
+        params = {'exam': exam.id, 'class_level': self.class10.id, 'section': self.section.id}
+        res = self.client.get(reverse('tabulation_sheet'), params)
+        self.assertEqual(res.status_code, 200)
+
+        cols = res.context['tabulation_columns']
+        col_names = [c['name'] for c in cols]
+        self.assertIn('Religion', col_names)
+        self.assertIn('Science/BGDS', col_names)
+        self.assertIn('Physics/History/Accounting', col_names)
+        self.assertIn('Highermaths/Agriculture', col_names)
+
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 3)
+
+        row_sci = next(r for r in rows if r['student'].id == s_sci.id)
+        row_hum = next(r for r in rows if r['student'].id == s_hum.id)
+        row_bus = next(r for r in rows if r['student'].id == s_bus.id)
+
+        # Find column indices
+        idx_rel = col_names.index('Religion')
+        idx_sci_bgs = col_names.index('Science/BGDS')
+        idx_phy_his_acc = col_names.index('Physics/History/Accounting')
+        idx_hmath_agr = col_names.index('Highermaths/Agriculture')
+
+        # Check Science student's subjects in combined columns
+        self.assertEqual(row_sci['sub_marks'][idx_rel]['subject_short'], 'Islam')
+        self.assertEqual(row_sci['sub_marks'][idx_rel]['score'], 85)
+        self.assertEqual(row_sci['sub_marks'][idx_sci_bgs]['subject_short'], 'BGDS')
+        self.assertEqual(row_sci['sub_marks'][idx_sci_bgs]['score'], 75)
+        self.assertEqual(row_sci['sub_marks'][idx_phy_his_acc]['subject_short'], 'Physics')
+        self.assertEqual(row_sci['sub_marks'][idx_phy_his_acc]['score'], 88)
+        self.assertEqual(row_sci['sub_marks'][idx_hmath_agr]['subject_short'], 'Higher Maths')
+        self.assertEqual(row_sci['sub_marks'][idx_hmath_agr]['score'], 92)
+
+        # Check Humanities student's subjects in combined columns
+        self.assertEqual(row_hum['sub_marks'][idx_rel]['subject_short'], 'Hinduism')
+        self.assertEqual(row_hum['sub_marks'][idx_rel]['score'], 88)
+        self.assertEqual(row_hum['sub_marks'][idx_sci_bgs]['subject_short'], 'Science')
+        self.assertEqual(row_hum['sub_marks'][idx_sci_bgs]['score'], 70)
+        self.assertEqual(row_hum['sub_marks'][idx_phy_his_acc]['subject_short'], 'History')
+        self.assertEqual(row_hum['sub_marks'][idx_phy_his_acc]['score'], 82)
+        self.assertEqual(row_hum['sub_marks'][idx_hmath_agr]['subject_short'], 'Agriculture')
+        self.assertEqual(row_hum['sub_marks'][idx_hmath_agr]['score'], 80)
+
+        # Check Business Studies student's subjects in combined columns
+        self.assertEqual(row_bus['sub_marks'][idx_rel]['subject_short'], 'Islam')
+        self.assertEqual(row_bus['sub_marks'][idx_rel]['score'], 80)
+        self.assertEqual(row_bus['sub_marks'][idx_sci_bgs]['subject_short'], 'Science')
+        self.assertEqual(row_bus['sub_marks'][idx_sci_bgs]['score'], 68)
+        self.assertEqual(row_bus['sub_marks'][idx_phy_his_acc]['subject_short'], 'Accounting')
+        self.assertEqual(row_bus['sub_marks'][idx_phy_his_acc]['score'], 94)
+        self.assertEqual(row_bus['sub_marks'][idx_hmath_agr]['subject_short'], 'Agriculture')
+        self.assertEqual(row_bus['sub_marks'][idx_hmath_agr]['score'], 78)
+
+        # None of the enrolled students should have N/A for their group subjects
+        for r in [row_sci, row_hum, row_bus]:
+            for sm in r['sub_marks']:
+                self.assertNotEqual(sm['score'], 'N/A')
+
+        # Check CSV Export
+        csv_res = self.client.get(reverse('export_tabulation_csv'), params)
+        self.assertEqual(csv_res.status_code, 200)
+        csv_content = csv_res.content.decode('utf-8')
+
+        # Headers
+        self.assertIn("Physics/History/Accounting Subject", csv_content)
+        self.assertIn("Religion Subject", csv_content)
+        self.assertIn("Science/BGDS Subject", csv_content)
+        self.assertIn("Highermaths/Agriculture Subject", csv_content)
+
+        # Rows have student names and their respective subjects
+        self.assertIn("Albert Einstein", csv_content)
+        self.assertIn("Physics", csv_content)
+        self.assertIn("Rabindranath Tagore", csv_content)
+        self.assertIn("History", csv_content)
+        self.assertIn("Warren Buffett", csv_content)
+        self.assertIn("Accounting", csv_content)
+
 
 
 

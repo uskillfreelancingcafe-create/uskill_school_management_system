@@ -12,7 +12,8 @@ from .models import (
     link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
     calculate_student_exam_result,
     resolve_overall_grade_and_remark, get_subject_religion_type,
-    is_student_applicable_for_subject, get_subject_order_priority
+    is_student_applicable_for_subject, get_subject_order_priority,
+    get_short_subject_name, build_tabulation_columns
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
 from core.models import AcademicTerm
@@ -843,9 +844,11 @@ def tabulation_sheet(request):
         ).select_related('subject'))
         exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
 
-        has_any_cq = any(es.has_cq for es in exam_subjects)
-        has_any_mcq = any(es.has_mcq for es in exam_subjects)
-        has_any_practical = any(es.has_practical for es in exam_subjects)
+        tabulation_columns = build_tabulation_columns(exam_subjects, class_level=class_level)
+
+        has_any_cq = any(c['has_cq'] for c in tabulation_columns)
+        has_any_mcq = any(c['has_mcq'] for c in tabulation_columns)
+        has_any_practical = any(c['has_practical'] for c in tabulation_columns)
 
         enrollments = list(StudentEnrollment.objects.filter(
             session=exam.session,
@@ -875,11 +878,30 @@ def tabulation_sheet(request):
             student_total = Decimal('0.00')
             is_student_passed = True
             student_mark_objs = []
-            student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
+
+            # Determine applicable subjects across tabulation columns
+            student_applicable_subjects = []
+            for col in tabulation_columns:
+                matching_es = next((es for es in col['exam_subjects'] if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)), None)
+                if not matching_es:
+                    for es in col['exam_subjects']:
+                        if (student.id, es.id) in marks_map:
+                            matching_es = es
+                            break
+                if matching_es:
+                    student_applicable_subjects.append(matching_es)
+
             student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
-            for es in exam_subjects:
-                if not is_student_applicable_for_subject(enr, es.subject, class_level=class_level):
+            for col in tabulation_columns:
+                matching_es = next((es for es in col['exam_subjects'] if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)), None)
+                if not matching_es:
+                    for es in col['exam_subjects']:
+                        if (student.id, es.id) in marks_map:
+                            matching_es = es
+                            break
+
+                if not matching_es:
                     sub_marks.append({
                         'cq': '-',
                         'mcq': '-',
@@ -888,15 +910,17 @@ def tabulation_sheet(request):
                         'grade': 'N/A',
                         'gp': 0.0,
                         'passed': True,
-                        'has_cq': es.has_cq,
-                        'has_mcq': es.has_mcq,
-                        'has_practical': es.has_practical,
+                        'has_cq': False,
+                        'has_mcq': False,
+                        'has_practical': False,
                         'is_absent': False,
                         'not_applicable': True,
+                        'subject_short': '',
                     })
                     continue
 
-                mark_obj = marks_map.get((student.id, es.id))
+                mark_obj = marks_map.get((student.id, matching_es.id))
+                subject_short = get_short_subject_name(matching_es.subject) if col['is_combined'] else ''
                 if mark_obj:
                     student_mark_objs.append(mark_obj)
                     if mark_obj.is_absent:
@@ -908,10 +932,12 @@ def tabulation_sheet(request):
                             'grade': 'Abs',
                             'gp': 0.0,
                             'passed': False,
-                            'has_cq': es.has_cq,
-                            'has_mcq': es.has_mcq,
-                            'has_practical': es.has_practical,
+                            'has_cq': matching_es.has_cq,
+                            'has_mcq': matching_es.has_mcq,
+                            'has_practical': matching_es.has_practical,
                             'is_absent': True,
+                            'not_applicable': False,
+                            'subject_short': subject_short,
                         })
                         is_student_passed = False
                     else:
@@ -922,9 +948,9 @@ def tabulation_sheet(request):
                         if not passed:
                             is_student_passed = False
 
-                        cq_val = float(mark_obj.cq_marks) if mark_obj.cq_marks is not None and es.has_cq else ('-' if not es.has_cq else 0.0)
-                        mcq_val = float(mark_obj.mcq_marks) if mark_obj.mcq_marks is not None and es.has_mcq else ('-' if not es.has_mcq else 0.0)
-                        prac_val = float(mark_obj.practical_marks) if mark_obj.practical_marks is not None and es.has_practical else ('-' if not es.has_practical else 0.0)
+                        cq_val = float(mark_obj.cq_marks) if mark_obj.cq_marks is not None and matching_es.has_cq else ('-' if not matching_es.has_cq else 0.0)
+                        mcq_val = float(mark_obj.mcq_marks) if mark_obj.mcq_marks is not None and matching_es.has_mcq else ('-' if not matching_es.has_mcq else 0.0)
+                        prac_val = float(mark_obj.practical_marks) if mark_obj.practical_marks is not None and matching_es.has_practical else ('-' if not matching_es.has_practical else 0.0)
 
                         sub_marks.append({
                             'cq': cq_val,
@@ -934,10 +960,12 @@ def tabulation_sheet(request):
                             'grade': grade,
                             'gp': gp,
                             'passed': passed,
-                            'has_cq': es.has_cq,
-                            'has_mcq': es.has_mcq,
-                            'has_practical': es.has_practical,
+                            'has_cq': matching_es.has_cq,
+                            'has_mcq': matching_es.has_mcq,
+                            'has_practical': matching_es.has_practical,
                             'is_absent': False,
+                            'not_applicable': False,
+                            'subject_short': subject_short,
                         })
                 else:
                     sub_marks.append({
@@ -948,10 +976,12 @@ def tabulation_sheet(request):
                         'grade': '-',
                         'gp': 0.0,
                         'passed': False,
-                        'has_cq': es.has_cq,
-                        'has_mcq': es.has_mcq,
-                        'has_practical': es.has_practical,
+                        'has_cq': matching_es.has_cq,
+                        'has_mcq': matching_es.has_mcq,
+                        'has_practical': matching_es.has_practical,
                         'is_absent': False,
+                        'not_applicable': False,
+                        'subject_short': subject_short,
                     })
                     is_student_passed = False
 
@@ -1030,6 +1060,7 @@ def tabulation_sheet(request):
         'class_level': class_level,
         'section': section,
         'exam_subjects': exam_subjects,
+        'tabulation_columns': tabulation_columns if 'tabulation_columns' in locals() else [],
         'student_rows': student_rows,
         'stats': stats,
         'has_any_cq': has_any_cq,
@@ -1058,6 +1089,8 @@ def export_tabulation_csv(request):
     ).select_related('subject'))
     exam_subjects.sort(key=lambda es: get_subject_order_priority(es.subject))
 
+    tabulation_columns = build_tabulation_columns(exam_subjects, class_level=class_level)
+
     enrollments = list(StudentEnrollment.objects.filter(
         session=exam.session, class_level=class_level, section=section
     ).select_related('student').order_by('roll_number'))
@@ -1078,30 +1111,60 @@ def export_tabulation_csv(request):
 
     writer = csv.writer(response)
     header = ['Roll', 'Student Name', 'Admission No', 'Group']
-    for es in exam_subjects:
-        if es.has_practical:
-            header.extend([
-                f"{es.subject.name} CQ ({es.cq_full_marks:g})",
-                f"{es.subject.name} MCQ ({es.mcq_full_marks:g})",
-                f"{es.subject.name} PR ({es.practical_full_marks:g})",
-                f"{es.subject.name} Total ({es.full_marks:g})",
-                f"{es.subject.name} GP",
-                f"{es.subject.name} Grade"
-            ])
-        elif es.has_cq or es.has_mcq:
-            header.extend([
-                f"{es.subject.name} CQ ({es.cq_full_marks:g})",
-                f"{es.subject.name} MCQ ({es.mcq_full_marks:g})",
-                f"{es.subject.name} Total ({es.full_marks:g})",
-                f"{es.subject.name} GP",
-                f"{es.subject.name} Grade"
-            ])
+    for col in tabulation_columns:
+        cname = col['name']
+        if col['is_combined']:
+            if col['has_practical']:
+                header.extend([
+                    f"{cname} Subject",
+                    f"{cname} CQ",
+                    f"{cname} MCQ",
+                    f"{cname} PR",
+                    f"{cname} Total",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
+            elif col['has_cq'] or col['has_mcq']:
+                header.extend([
+                    f"{cname} Subject",
+                    f"{cname} CQ",
+                    f"{cname} MCQ",
+                    f"{cname} Total",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
+            else:
+                header.extend([
+                    f"{cname} Subject",
+                    f"{cname} Total",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
         else:
-            header.extend([
-                f"{es.subject.name} Total ({es.full_marks:g})",
-                f"{es.subject.name} GP",
-                f"{es.subject.name} Grade"
-            ])
+            es = col['exam_subjects'][0]
+            if col['has_practical']:
+                header.extend([
+                    f"{cname} CQ ({es.cq_full_marks:g})",
+                    f"{cname} MCQ ({es.mcq_full_marks:g})",
+                    f"{cname} PR ({es.practical_full_marks:g})",
+                    f"{cname} Total ({es.full_marks:g})",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
+            elif col['has_cq'] or col['has_mcq']:
+                header.extend([
+                    f"{cname} CQ ({es.cq_full_marks:g})",
+                    f"{cname} MCQ ({es.mcq_full_marks:g})",
+                    f"{cname} Total ({es.full_marks:g})",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
+            else:
+                header.extend([
+                    f"{cname} Total ({es.full_marks:g})",
+                    f"{cname} GP",
+                    f"{cname} Grade"
+                ])
     header.extend(['Total Obtained', 'Percentage', 'GPA', 'Overall Grade', 'Status', 'Merit Rank'])
     writer.writerow(header)
 
@@ -1112,68 +1175,133 @@ def export_tabulation_csv(request):
         student_mark_objs = []
         is_passed = True
         sub_row_data = []
-        student_applicable_subjects = [es for es in exam_subjects if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)]
+
+        student_applicable_subjects = []
+        for col in tabulation_columns:
+            matching_es = next((es for es in col['exam_subjects'] if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)), None)
+            if not matching_es:
+                for es in col['exam_subjects']:
+                    if (st.id, es.id) in marks_map:
+                        matching_es = es
+                        break
+            if matching_es:
+                student_applicable_subjects.append(matching_es)
+
         student_total_full = sum(es.full_marks for es in student_applicable_subjects)
 
-        for es in exam_subjects:
-            if not is_student_applicable_for_subject(enr, es.subject, class_level=class_level):
-                if es.has_practical:
-                    sub_row_data.extend(['N/A', 'N/A', 'N/A', 'N/A', '0.00', 'N/A'])
-                elif es.has_cq or es.has_mcq:
-                    sub_row_data.extend(['N/A', 'N/A', 'N/A', '0.00', 'N/A'])
+        for col in tabulation_columns:
+            matching_es = next((es for es in col['exam_subjects'] if is_student_applicable_for_subject(enr, es.subject, class_level=class_level)), None)
+            if not matching_es:
+                for es in col['exam_subjects']:
+                    if (st.id, es.id) in marks_map:
+                        matching_es = es
+                        break
+
+            if not matching_es:
+                if col['is_combined']:
+                    if col['has_practical']:
+                        sub_row_data.extend(['N/A', 'N/A', 'N/A', 'N/A', 'N/A', '0.00', 'N/A'])
+                    elif col['has_cq'] or col['has_mcq']:
+                        sub_row_data.extend(['N/A', 'N/A', 'N/A', 'N/A', '0.00', 'N/A'])
+                    else:
+                        sub_row_data.extend(['N/A', 'N/A', '0.00', 'N/A'])
                 else:
-                    sub_row_data.extend(['N/A', '0.00', 'N/A'])
+                    if col['has_practical']:
+                        sub_row_data.extend(['N/A', 'N/A', 'N/A', 'N/A', '0.00', 'N/A'])
+                    elif col['has_cq'] or col['has_mcq']:
+                        sub_row_data.extend(['N/A', 'N/A', 'N/A', '0.00', 'N/A'])
+                    else:
+                        sub_row_data.extend(['N/A', '0.00', 'N/A'])
                 continue
 
-            m = marks_map.get((st.id, es.id))
+            m = marks_map.get((st.id, matching_es.id))
+            short_name = get_short_subject_name(matching_es.subject)
             if m:
                 student_mark_objs.append(m)
                 if m.is_absent:
                     is_passed = False
-                    if es.has_practical:
-                        sub_row_data.extend(['Abs', 'Abs', 'Abs', 'Absent', '0.00', 'Abs'])
-                    elif es.has_cq or es.has_mcq:
-                        sub_row_data.extend(['Abs', 'Abs', 'Absent', '0.00', 'Abs'])
+                    if col['is_combined']:
+                        if col['has_practical']:
+                            sub_row_data.extend([short_name, 'Abs', 'Abs', 'Abs', 'Absent', '0.00', 'Abs'])
+                        elif col['has_cq'] or col['has_mcq']:
+                            sub_row_data.extend([short_name, 'Abs', 'Abs', 'Absent', '0.00', 'Abs'])
+                        else:
+                            sub_row_data.extend([short_name, 'Absent', '0.00', 'Abs'])
                     else:
-                        sub_row_data.extend(['Absent', '0.00', 'Abs'])
+                        if col['has_practical']:
+                            sub_row_data.extend(['Abs', 'Abs', 'Abs', 'Absent', '0.00', 'Abs'])
+                        elif col['has_cq'] or col['has_mcq']:
+                            sub_row_data.extend(['Abs', 'Abs', 'Absent', '0.00', 'Abs'])
+                        else:
+                            sub_row_data.extend(['Absent', '0.00', 'Abs'])
                 else:
                     student_total += float(m.marks_obtained)
                     if not m.is_passed:
                         is_passed = False
 
-                    if es.has_practical:
-                        cq_str = f"{m.cq_marks:g}" if m.cq_marks is not None else "0"
-                        mcq_str = f"{m.mcq_marks:g}" if m.mcq_marks is not None else "0"
-                        prac_str = f"{m.practical_marks:g}" if m.practical_marks is not None else "0"
-                        sub_row_data.extend([
-                            cq_str, mcq_str, prac_str,
-                            f"{m.marks_obtained:g}",
-                            f"{float(m.get_grade_point()):.2f}",
-                            m.get_grade()
-                        ])
-                    elif es.has_cq or es.has_mcq:
-                        cq_str = f"{m.cq_marks:g}" if m.cq_marks is not None else "0"
-                        mcq_str = f"{m.mcq_marks:g}" if m.mcq_marks is not None else "0"
-                        sub_row_data.extend([
-                            cq_str, mcq_str,
-                            f"{m.marks_obtained:g}",
-                            f"{float(m.get_grade_point()):.2f}",
-                            m.get_grade()
-                        ])
+                    cq_str = f"{m.cq_marks:g}" if m.cq_marks is not None and matching_es.has_cq else ("-" if not matching_es.has_cq else "0")
+                    mcq_str = f"{m.mcq_marks:g}" if m.mcq_marks is not None and matching_es.has_mcq else ("-" if not matching_es.has_mcq else "0")
+                    prac_str = f"{m.practical_marks:g}" if m.practical_marks is not None and matching_es.has_practical else ("-" if not matching_es.has_practical else "0")
+
+                    if col['is_combined']:
+                        if col['has_practical']:
+                            sub_row_data.extend([
+                                short_name, cq_str, mcq_str, prac_str,
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
+                        elif col['has_cq'] or col['has_mcq']:
+                            sub_row_data.extend([
+                                short_name, cq_str, mcq_str,
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
+                        else:
+                            sub_row_data.extend([
+                                short_name,
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
                     else:
-                        sub_row_data.extend([
-                            f"{m.marks_obtained:g}",
-                            f"{float(m.get_grade_point()):.2f}",
-                            m.get_grade()
-                        ])
+                        if col['has_practical']:
+                            sub_row_data.extend([
+                                cq_str, mcq_str, prac_str,
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
+                        elif col['has_cq'] or col['has_mcq']:
+                            sub_row_data.extend([
+                                cq_str, mcq_str,
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
+                        else:
+                            sub_row_data.extend([
+                                f"{m.marks_obtained:g}",
+                                f"{float(m.get_grade_point()):.2f}",
+                                m.get_grade()
+                            ])
             else:
                 is_passed = False
-                if es.has_practical:
-                    sub_row_data.extend(['-', '-', '-', '-', '0.00', '-'])
-                elif es.has_cq or es.has_mcq:
-                    sub_row_data.extend(['-', '-', '-', '0.00', '-'])
+                if col['is_combined']:
+                    if col['has_practical']:
+                        sub_row_data.extend([short_name, '-', '-', '-', '-', '0.00', '-'])
+                    elif col['has_cq'] or col['has_mcq']:
+                        sub_row_data.extend([short_name, '-', '-', '-', '0.00', '-'])
+                    else:
+                        sub_row_data.extend([short_name, '-', '0.00', '-'])
                 else:
-                    sub_row_data.extend(['-', '0.00', '-'])
+                    if col['has_practical']:
+                        sub_row_data.extend(['-', '-', '-', '-', '0.00', '-'])
+                    elif col['has_cq'] or col['has_mcq']:
+                        sub_row_data.extend(['-', '-', '-', '0.00', '-'])
+                    else:
+                        sub_row_data.extend(['-', '0.00', '-'])
 
         s_res = calculate_student_exam_result(st, student_mark_objs, class_level)
         pct = round((student_total / float(student_total_full) * 100), 2) if student_total_full > 0 else 0.0

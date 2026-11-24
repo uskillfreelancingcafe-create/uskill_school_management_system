@@ -366,6 +366,295 @@ def get_subject_order_priority(subject):
     return (10, 1, name)
 
 
+def get_short_subject_name(subject_or_name, code=""):
+    """
+    Returns a clean, shortened subject name for display on tabulation sheets and cards.
+    e.g. 'BANGLA 1ST PAPER' -> 'Bangla 1st', 'MATHEMATICS' -> 'Mathematics',
+    'HISTORY OF BANGLADESH AND WORLD CIVILIZATION' -> 'History',
+    'BANGLADESH AND GLOBAL STUDIES' -> 'BGDS', etc.
+    """
+    if hasattr(subject_or_name, 'name'):
+        name = getattr(subject_or_name, 'name', '') or ''
+        code = getattr(subject_or_name, 'code', '') or code
+    else:
+        name = str(subject_or_name or '')
+
+    name_upper = name.strip().upper()
+    code_upper = (code or '').strip().upper()
+
+    # Bangla
+    if ('BANGLA' in name_upper or 'BENGALI' in name_upper or code_upper.startswith('BAN')) and 'BANGLADESH' not in name_upper:
+        if '1' in name_upper or '1ST' in name_upper or code_upper == 'BAN101':
+            return 'Bangla 1st'
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('BAN102', 'BAN102J'):
+            return 'Bangla 2nd'
+        return 'Bangla'
+
+    # English
+    if 'ENGLISH' in name_upper or code_upper.startswith('ENG'):
+        if '1' in name_upper or '1ST' in name_upper or code_upper == 'ENG101':
+            return 'English 1st'
+        if '2' in name_upper or '2ND' in name_upper or code_upper in ('ENG102', 'ENG102J'):
+            return 'English 2nd'
+        return 'English'
+
+    # Mathematics
+    if 'HIGHER MATH' in name_upper or code_upper.startswith('HMATH'):
+        return 'Higher Maths'
+    if 'MATH' in name_upper or code_upper.startswith('MATH') or code_upper.startswith('MTH'):
+        return 'Mathematics'
+
+    # Religion
+    if 'ISLAM' in name_upper or code_upper.startswith('ISL'):
+        return 'Islam'
+    if 'HINDU' in name_upper or code_upper.startswith('HIN'):
+        return 'Hinduism'
+    if 'CHRIST' in name_upper or code_upper.startswith('CHR'):
+        return 'Christianity'
+    if 'BUDDH' in name_upper or code_upper.startswith('BUD'):
+        return 'Buddhism'
+
+    # ICT
+    if 'ICT' in name_upper or 'INFORMATION' in name_upper or code_upper.startswith('ICT'):
+        return 'ICT'
+
+    # History
+    if 'HISTOR' in name_upper or code_upper.startswith('HIS'):
+        return 'History'
+
+    # Science / BGDS / Groups
+    if name_upper == 'SCIENCE' or 'GENERAL SCIENCE' in name_upper or code_upper == 'SCI101':
+        return 'Science'
+    if 'GLOBAL' in name_upper or 'BGS' in name_upper or 'BGDS' in name_upper or code_upper.startswith('BGS') or (
+        'BANGLADESH' in name_upper and 'HISTOR' not in name_upper
+    ):
+        return 'BGDS'
+    if 'PHYSIC' in name_upper or code_upper.startswith('PHY'):
+        return 'Physics'
+    if 'ACCOUNT' in name_upper or code_upper.startswith('ACC'):
+        return 'Accounting'
+    if 'CHEMIST' in name_upper or code_upper.startswith('CHE'):
+        return 'Chemistry'
+    if 'GEOGRAPH' in name_upper or code_upper.startswith('GEO'):
+        return 'Geography'
+    if 'FINANCE' in name_upper or code_upper.startswith('FIN'):
+        return 'Finance & Banking'
+    if 'BIOLOG' in name_upper or code_upper.startswith('BIO'):
+        return 'Biology'
+    if 'CIVIC' in name_upper or code_upper.startswith('CIV'):
+        return 'Civics & Citizenship'
+    if 'ENTREPRENEUR' in name_upper or 'BUSINESS ENT' in name_upper or code_upper.startswith('BUE'):
+        return 'Business Entrepreneurship'
+    if 'AGRICULTUR' in name_upper or code_upper.startswith('AGR'):
+        return 'Agriculture'
+    if 'PHYSICAL' in name_upper or 'HEALTH' in name_upper:
+        return 'Physical Ed'
+    if any(k in name_upper for k in ['ART', 'CRAFT', 'CHARUKALA']) or code_upper.startswith('ART'):
+        return 'Arts & Crafts'
+
+    return name.title() if len(name) > 20 else name
+
+
+def get_tabulation_column_group(subject, class_level=None):
+    """
+    Returns (group_key, group_display_name, order_priority) if the subject belongs to a
+    canonical combined group, or None if it should be a standalone column.
+    Canonical combined groups:
+    1. 'Religion' (Islam and Hinduism / Christianity / Buddhism) - all classes
+    2. 'Science/BGDS' - senior classes only (Grades 9 & 10)
+    3. 'Physics/History/Accounting' - senior classes only
+    4. 'Chemistry/Geography/Finance&Banking' - senior classes only
+    5. 'Biology/Civics&Citizenship/Business Entrepreneurship' - senior classes only
+    6. 'Highermaths/Agriculture' - senior classes only
+    """
+    if not subject:
+        return None
+
+    name = (getattr(subject, 'name', '') or '').strip().upper()
+    code = (getattr(subject, 'code', '') or '').strip().upper()
+
+    # 1. Religion (All classes)
+    if any(k in name for k in ['ISLAM', 'HINDU', 'CHRIST', 'BUDDH', 'RELIGION', 'MORALITY']) or \
+       any(code.startswith(k) for k in ['ISL', 'HIN', 'CHR', 'BUD', 'REL']):
+        return ('RELIGION', 'Religion', 60)
+
+    # For groups 2-6, only combine in Senior classes (Grades 9 & 10 / has_groups)
+    is_jr = is_junior_class(class_level)
+    if is_jr:
+        return None
+
+    # 2. Science/BGDS (Senior only)
+    if (name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101') or \
+       ('GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or ('BANGLADESH' in name and 'HISTOR' not in name)):
+        return ('SCI_BGDS', 'Science/BGDS', 80)
+
+    # 3. Physics / History / Accounting
+    if ('PHYSIC' in name or code.startswith('PHY')) or \
+       ('HISTOR' in name or code.startswith('HIS')) or \
+       ('ACCOUNT' in name or code.startswith('ACC')):
+        return ('PHY_HIS_ACC', 'Physics/History/Accounting', 90)
+
+    # 4. Chemistry / Geography / Finance & Banking
+    if ('CHEMIST' in name or code.startswith('CHE')) or \
+       ('GEOGRAPH' in name or code.startswith('GEO')) or \
+       ('FINANCE' in name or code.startswith('FIN')):
+        return ('CHE_GEO_FIN', 'Chemistry/Geography/Finance&Banking', 100)
+
+    # 5. Biology / Civics & Citizenship / Business Entrepreneurship
+    if ('BIOLOG' in name or code.startswith('BIO')) or \
+       ('CIVIC' in name or code.startswith('CIV')) or \
+       ('ENTREPRENEUR' in name or 'BUSINESS' in name or code.startswith('BUE')):
+        return ('BIO_CIV_BUE', 'Biology/Civics&Citizenship/Business Entrepreneurship', 110)
+
+    # 6. Higher Maths / Agriculture
+    if ('HIGHER MATH' in name or code.startswith('HMATH')) or \
+       ('AGRICULTUR' in name or code.startswith('AGR')):
+        return ('HMATH_AGR', 'Highermaths/Agriculture', 120)
+
+    return None
+
+
+def _get_standalone_column_priority(subject, class_level=None):
+    """
+    Returns an integer sorting priority for standalone tabulation columns.
+    """
+    name = (getattr(subject, 'name', '') or '').strip().upper()
+    code = (getattr(subject, 'code', '') or '').strip().upper()
+
+    if ('BANGLA' in name or 'BENGALI' in name or code.startswith('BAN')) and 'BANGLADESH' not in name:
+        if '1' in name or '1ST' in name or code == 'BAN101':
+            return 10
+        if '2' in name or '2ND' in name or code in ('BAN102', 'BAN102J'):
+            return 20
+        return 15
+
+    if 'ENGLISH' in name or code.startswith('ENG'):
+        if '1' in name or '1ST' in name or code == 'ENG101':
+            return 30
+        if '2' in name or '2ND' in name or code in ('ENG102', 'ENG102J'):
+            return 40
+        return 35
+
+    if 'HIGHER MATH' in name or code.startswith('HMATH'):
+        return 120
+
+    if 'MATH' in name or code.startswith('MATH') or code.startswith('MTH'):
+        return 50
+
+    if 'ICT' in name or 'INFORMATION' in name or code.startswith('ICT'):
+        return 70
+
+    if name == 'SCIENCE' or 'GENERAL SCIENCE' in name or code == 'SCI101':
+        return 75
+
+    if 'GLOBAL' in name or 'BGS' in name or 'BGDS' in name or code.startswith('BGS') or ('BANGLADESH' in name and 'HISTOR' not in name):
+        return 78
+
+    prio_tuple = get_subject_order_priority(subject)
+    return 130 + prio_tuple[0] * 10 + prio_tuple[1]
+
+
+def build_tabulation_columns(exam_subjects, class_level=None):
+    """
+    Groups exam_subjects into consolidated tabulation columns:
+    - Combined columns: Religion, Science/BGDS (senior), Physics/History/Accounting,
+      Chemistry/Geography/Finance&Banking, Biology/Civics&Citizenship/Business Entrepreneurship,
+      Highermaths/Agriculture.
+    - Standalone columns: Bangla 1st, Bangla 2nd, English 1st, English 2nd, Mathematics, ICT, etc.
+    Returns ordered list of column dicts with display attributes and child exam_subjects.
+    """
+    combined_groups = {}
+    standalone = []
+
+    for es in exam_subjects:
+        grp = get_tabulation_column_group(es.subject, class_level=class_level)
+        if grp:
+            grp_key, grp_name, grp_prio = grp
+            if grp_key not in combined_groups:
+                combined_groups[grp_key] = {
+                    'key': grp_key,
+                    'name': grp_name,
+                    'priority': grp_prio,
+                    'is_combined': True,
+                    'exam_subjects': [],
+                }
+            combined_groups[grp_key]['exam_subjects'].append(es)
+        else:
+            short_name = get_short_subject_name(es.subject)
+            prio = _get_standalone_column_priority(es.subject, class_level=class_level)
+            standalone.append((prio, es, short_name))
+
+    columns = []
+
+    for grp in combined_groups.values():
+        es_list = grp['exam_subjects']
+        es_list.sort(key=lambda x: get_subject_order_priority(x.subject))
+        full_marks = es_list[0].full_marks if es_list else Decimal('100.00')
+        has_cq = any(x.has_cq for x in es_list)
+        has_mcq = any(x.has_mcq for x in es_list)
+        has_practical = any(x.has_practical for x in es_list)
+
+        def get_es_breakdown(x):
+            parts = []
+            if x.has_cq:
+                parts.append(f"CQ:{int(x.cq_full_marks) if x.cq_full_marks % 1 == 0 else f'{x.cq_full_marks:g}'}")
+            if x.has_mcq:
+                parts.append(f"MCQ:{int(x.mcq_full_marks) if x.mcq_full_marks % 1 == 0 else f'{x.mcq_full_marks:g}'}")
+            if x.has_practical:
+                parts.append(f"PR:{int(x.practical_full_marks) if x.practical_full_marks % 1 == 0 else f'{x.practical_full_marks:g}'}")
+            return ", ".join(parts)
+
+        breakdowns = set(get_es_breakdown(x) for x in es_list)
+        if len(breakdowns) == 1:
+            marks_breakdown_display = list(breakdowns)[0]
+        else:
+            comp_parts = []
+            if has_cq: comp_parts.append("CQ")
+            if has_mcq: comp_parts.append("MCQ")
+            if has_practical: comp_parts.append("PR")
+            marks_breakdown_display = " / ".join(comp_parts)
+
+        columns.append({
+            'key': grp['key'],
+            'name': grp['name'],
+            'priority': grp['priority'],
+            'is_combined': True,
+            'exam_subjects': es_list,
+            'full_marks': full_marks,
+            'has_cq': has_cq,
+            'has_mcq': has_mcq,
+            'has_practical': has_practical,
+            'marks_breakdown_display': marks_breakdown_display,
+        })
+
+    for prio, es, short_name in standalone:
+        def get_es_breakdown(x):
+            parts = []
+            if x.has_cq:
+                parts.append(f"CQ:{int(x.cq_full_marks) if x.cq_full_marks % 1 == 0 else f'{x.cq_full_marks:g}'}")
+            if x.has_mcq:
+                parts.append(f"MCQ:{int(x.mcq_full_marks) if x.mcq_full_marks % 1 == 0 else f'{x.mcq_full_marks:g}'}")
+            if x.has_practical:
+                parts.append(f"PR:{int(x.practical_full_marks) if x.practical_full_marks % 1 == 0 else f'{x.practical_full_marks:g}'}")
+            return ", ".join(parts)
+
+        columns.append({
+            'key': f"ES_{es.id}",
+            'name': short_name,
+            'priority': prio,
+            'is_combined': False,
+            'exam_subjects': [es],
+            'full_marks': es.full_marks,
+            'has_cq': es.has_cq,
+            'has_mcq': es.has_mcq,
+            'has_practical': es.has_practical,
+            'marks_breakdown_display': get_es_breakdown(es),
+        })
+
+    columns.sort(key=lambda c: (c['priority'], c['name']))
+    return columns
+
+
 def _resolve_grade_and_gp(percentage, is_passed):
     if not is_passed:
         return "F", Decimal('0.00')
