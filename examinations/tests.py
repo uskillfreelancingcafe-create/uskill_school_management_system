@@ -2835,19 +2835,22 @@ class TabulationColumnConsolidationTests(TestCase):
             for sm in r['sub_marks']:
                 self.assertNotEqual(sm['score'], 'N/A')
 
-        # Check HTML renders shortened names for headers and cell badges
+        # Check HTML renders shortened names for headers and keeps grid cells clean
         html = res.content.decode('utf-8')
         self.assertIn("Phy/Hist/Acc", html)
         self.assertIn("H.Math/Agri", html)
         self.assertIn("Sci/BGDS", html)
-        self.assertIn("Phy", html)
-        self.assertIn("Hist", html)
-        self.assertIn("Acc", html)
-        self.assertIn("H.Math", html)
-        self.assertIn("Agri", html)
-        self.assertIn("Sci", html)
-        self.assertIn("Hindu", html)
-        self.assertIn("Islam", html)
+        # Verify subject name badges inside the grid cells are removed (only column headings remain)
+        self.assertNotIn('<div class="badge bg-light text-secondary border mb-1"', html)
+        # Cell retains title / data-subject attributes for accessibility/tooltips
+        self.assertIn('data-subject="Phy"', html)
+        self.assertIn('data-subject="Hist"', html)
+        self.assertIn('data-subject="Acc"', html)
+        self.assertIn('data-subject="H.Math"', html)
+        self.assertIn('data-subject="Agri"', html)
+        self.assertIn('data-subject="Sci"', html)
+        self.assertIn('data-subject="Hindu"', html)
+        self.assertIn('data-subject="Islam"', html)
 
         # Check CSV Export
         csv_res = self.client.get(reverse('export_tabulation_csv'), params)
