@@ -403,6 +403,10 @@ class ExaminationViewsTests(TestCase):
         self.assertContains(res_tab, "Galileo Galilei")
         self.assertContains(res_tab, "85.00")
 
+        # Verify View Results button is wrapped in mb-3 for alignment with crispy fields
+        html_tab = res_tab.content.decode('utf-8')
+        self.assertRegex(html_tab, r'<div class="mb-3">\s*<button type="submit"[^>]*>\s*<i[^>]*></i>\s*View Results')
+
         # Export CSV
         res_csv = self.client.get(reverse('export_tabulation_csv'), params)
         self.assertEqual(res_csv.status_code, 200)
