@@ -128,23 +128,24 @@
         #resultTable .col-roll { width: 5% !important; }
         #resultTable th.col-name,
         #resultTable td.col-name {
-            width: 18% !important;
+            width: 11% !important;
             text-align: left !important;
             padding-left: 5px !important;
             padding-right: 2px !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
+            white-space: nowrap !important;
             line-height: 1.15 !important;
         }
-        #resultTable .col-adm  { width: 9.5% !important; }
-        #resultTable .col-sec  { width: 6% !important; }
-        #resultTable .col-grp  { width: 8.5% !important; }
-        #resultTable .col-tot  { width: 8% !important; }
-        #resultTable .col-pct  { width: 6% !important; }
-        #resultTable .col-gpa  { width: 6.5% !important; }
-        #resultTable .col-grd  { width: 6.5% !important; }
-        #resultTable .col-stat { width: 8.5% !important; }
-        #resultTable .col-rem  { width: 12.5% !important; }
+        #resultTable .col-adm  { width: 10.5% !important; }
+        #resultTable .col-sec  { width: 7% !important; }
+        #resultTable .col-grp  { width: 10% !important; }
+        #resultTable .col-tot  { width: 9% !important; }
+        #resultTable .col-pct  { width: 7% !important; }
+        #resultTable .col-gpa  { width: 7.5% !important; }
+        #resultTable .col-grd  { width: 7.5% !important; }
+        #resultTable .col-stat { width: 9.5% !important; }
+        #resultTable .col-rem  { width: 13.5% !important; }
         #resultTable .col-action { display: none !important; width: 0 !important; }
 
         /* Badge and text styling inside table cells in print */
@@ -194,22 +195,35 @@
         display: none;
     }
 
-    /* Screen display: comfortable column widths and padding for table */
+    /* Screen display: enforce fixed table layout and strictly proportional column widths */
     @media screen {
-        #resultTable .col-rank { width: 60px; }
-        #resultTable .col-roll { width: 60px; }
+        #resultTable {
+            table-layout: fixed !important;
+            width: 100% !important;
+            min-width: 980px;
+        }
+        #resultTable .col-rank   { width: 5%; }
+        #resultTable .col-roll   { width: 5%; }
         #resultTable th.col-name,
-        #resultTable td.col-name { min-width: 140px; }
-        #resultTable .col-adm { width: 110px; }
-        #resultTable .col-sec { width: 80px; }
-        #resultTable .col-grp { width: 95px; }
-        #resultTable .col-tot { width: 90px; }
-        #resultTable .col-pct { width: 70px; }
-        #resultTable .col-gpa { width: 70px; }
-        #resultTable .col-grd { width: 85px; }
-        #resultTable .col-stat { width: 85px; }
-        #resultTable .col-rem { width: 110px; }
-        #resultTable .col-action { width: 100px; }
+        #resultTable td.col-name {
+            width: 11%;
+            text-align: left !important;
+            padding-left: 8px !important;
+            padding-right: 4px !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+        }
+        #resultTable .col-adm    { width: 9.5%; }
+        #resultTable .col-sec    { width: 6.5%; }
+        #resultTable .col-grp    { width: 9%; }
+        #resultTable .col-tot    { width: 8.5%; }
+        #resultTable .col-pct    { width: 6.5%; }
+        #resultTable .col-gpa    { width: 7%; }
+        #resultTable .col-grd    { width: 7%; }
+        #resultTable .col-stat   { width: 9%; }
+        #resultTable .col-rem    { width: 12%; }
+        #resultTable .col-action { width: 8%; }
     }
 </style>
 
@@ -357,7 +371,7 @@
                     <tr>
                         <th class="col-rank">Rank</th>
                         <th class="col-roll">Roll</th>
-                        <th class="col-name text-start ps-3">Student Name</th>
+                        <th class="col-name text-start ps-2">Student Name</th>
                         <th class="col-adm">Admission No</th>
                         <th class="col-sec">Section</th>
                         <th class="col-grp">Group</th>
@@ -383,7 +397,7 @@
                             {% endif %}
                         </td>
                         <td class="col-roll"><span class="badge bg-secondary fs-6">{{ row.enrollment.roll_number }}</span></td>
-                        <td class="col-name text-start ps-3 fw-semibold text-dark">{{ row.student.full_name }}</td>
+                        <td class="col-name text-start ps-2 fw-semibold text-dark" title="{{ row.student.full_name }}">{{ row.student.full_name }}</td>
                         <td class="col-adm"><span class="badge bg-light text-dark border">{{ row.student.admission_number }}</span></td>
                         <td class="col-sec">{{ row.section_name }}</td>
                         <td class="col-grp">
