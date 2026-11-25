@@ -47,5 +47,11 @@ class User(AbstractUser):
     def is_parent(self):
         return self.role == self.Role.PARENT
 
+    def save(self, *args, **kwargs):
+        if not self.school_id and not self.is_superuser:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"

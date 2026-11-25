@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponse
+from core.models import get_tenant_school_filter
 from accounts.models import User
 from accounts.decorators import admin_required
 
@@ -16,22 +17,28 @@ def user_list(request):
     Modern User Management View:
     Displays system users with stats, filters by role and status, search, and action modals.
     """
+    school = getattr(request, 'school', None)
     search_query = request.GET.get('q', '').strip()
     role_filter = request.GET.get('role', '').strip()
     status_filter = request.GET.get('status', '').strip()
     order_by = request.GET.get('order', '-date_joined')
 
-    users_qs = User.objects.all().select_related('staff_profile', 'student_profile')
+    if request.user.is_superuser:
+        base_users = User.objects.all()
+    else:
+        base_users = User.objects.filter(get_tenant_school_filter(school))
+
+    users_qs = base_users.select_related('staff_profile', 'student_profile')
 
     # Total Counts
-    total_users = User.objects.count()
-    admin_count = User.objects.filter(role=User.Role.ADMIN).count()
-    teacher_count = User.objects.filter(role=User.Role.TEACHER).count()
-    accountant_count = User.objects.filter(role=User.Role.ACCOUNTANT).count()
-    student_count = User.objects.filter(role=User.Role.STUDENT).count()
-    parent_count = User.objects.filter(role=User.Role.PARENT).count()
-    active_count = User.objects.filter(is_active=True).count()
-    inactive_count = User.objects.filter(is_active=False).count()
+    total_users = base_users.count()
+    admin_count = base_users.filter(role=User.Role.ADMIN).count()
+    teacher_count = base_users.filter(role=User.Role.TEACHER).count()
+    accountant_count = base_users.filter(role=User.Role.ACCOUNTANT).count()
+    student_count = base_users.filter(role=User.Role.STUDENT).count()
+    parent_count = base_users.filter(role=User.Role.PARENT).count()
+    active_count = base_users.filter(is_active=True).count()
+    inactive_count = base_users.filter(is_active=False).count()
 
     # Search
     if search_query:
@@ -90,6 +97,7 @@ def user_create(request):
     """
     Creates a new system user with designated role and password.
     """
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
         username = request.POST.get('username', '').strip().lower()
         password = request.POST.get('password', '').strip()
@@ -116,6 +124,7 @@ def user_create(request):
             role = User.Role.ADMIN
 
         user = User.objects.create_user(
+            school=school,
             username=username,
             password=password,
             first_name=first_name,
@@ -137,7 +146,12 @@ def user_edit(request, user_id):
     """
     Updates basic user profile, contact, role, and active status.
     """
-    target_user = get_object_or_404(User, id=user_id)
+    school = getattr(request, 'school', None)
+    if request.user.is_superuser:
+        target_user = get_object_or_404(User, id=user_id)
+    else:
+        target_user = get_object_or_404(User, get_tenant_school_filter(school), id=user_id)
+
     if request.method == 'POST':
         username = request.POST.get('username', '').strip().lower()
         first_name = request.POST.get('first_name', '').strip()
@@ -180,7 +194,12 @@ def user_change_password(request, user_id):
     """
     Sets a new password for a user.
     """
-    target_user = get_object_or_404(User, id=user_id)
+    school = getattr(request, 'school', None)
+    if request.user.is_superuser:
+        target_user = get_object_or_404(User, id=user_id)
+    else:
+        target_user = get_object_or_404(User, get_tenant_school_filter(school), id=user_id)
+
     if request.method == 'POST':
         new_password = request.POST.get('password', '').strip()
         if not new_password or len(new_password) < 4:
@@ -201,7 +220,12 @@ def user_toggle_status(request, user_id):
     """
     Quick 1-click toggle to activate or deactivate a user account.
     """
-    target_user = get_object_or_404(User, id=user_id)
+    school = getattr(request, 'school', None)
+    if request.user.is_superuser:
+        target_user = get_object_or_404(User, id=user_id)
+    else:
+        target_user = get_object_or_404(User, get_tenant_school_filter(school), id=user_id)
+
     if target_user.id == request.user.id:
         messages.error(request, "You cannot change the status of your own account.")
         return redirect('user_list')

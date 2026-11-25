@@ -41,6 +41,17 @@ class StaffProfileForm(forms.ModelForm):
             'emergency_contact': forms.TextInput(attrs={'placeholder': 'Contact phone number'}),
         }
 
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            from core.models import get_tenant_school_filter
+            self.fields['department'].queryset = Department.objects.filter(get_tenant_school_filter(school)).order_by('name')
+            self.fields['designation'].queryset = Designation.objects.filter(get_tenant_school_filter(school)).order_by('title')
+
 
 class DepartmentForm(forms.ModelForm):
     class Meta:
@@ -59,3 +70,13 @@ class DesignationForm(forms.ModelForm):
         widgets = {
             'title': forms.TextInput(attrs={'placeholder': 'e.g. Senior Lecturer, Headmaster'}),
         }
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            from core.models import get_tenant_school_filter
+            self.fields['department'].queryset = Department.objects.filter(get_tenant_school_filter(school)).order_by('name')

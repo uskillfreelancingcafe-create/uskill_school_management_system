@@ -830,6 +830,20 @@ class MultiTenantDataIsolationTests(TestCase):
         self.assertContains(res, "School Alpha")
         self.assertContains(res, "School Beta")
 
+    def test_student_list_data_isolation(self):
+        self.client.force_login(self.admin_b)
+        res = self.client.get(reverse('student_list'), HTTP_HOST="beta.localhost:8000")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Beta")
+        self.assertNotContains(res, "Alpha")
+
+    def test_notice_list_data_isolation(self):
+        self.client.force_login(self.admin_b)
+        res = self.client.get(reverse('notice_list'), HTTP_HOST="beta.localhost:8000")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Notice for School Beta Only")
+        self.assertNotContains(res, "Notice for School Alpha Only")
+
 
 class PlatformSuperadminTests(TestCase):
     def setUp(self):

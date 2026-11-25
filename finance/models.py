@@ -29,6 +29,9 @@ class FeeCategory(models.Model):
         return f"{self.name} ({self.get_frequency_display()})"
 
     def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
         if 'tuition' in self.name.lower():
             self.is_tuition = True
             if not self.frequency or self.frequency == 'ANNUAL':
@@ -166,6 +169,9 @@ class FeeInvoice(models.Model):
         ]
 
     def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
         if not self.invoice_number:
             self.invoice_number = f"INV-{uuid.uuid4().hex[:8].upper()}"
         if self.total_amount is not None and self.total_amount <= 0:
@@ -238,6 +244,12 @@ class FeePayment(models.Model):
         ]
 
     def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.invoice and getattr(self.invoice, 'school_id', None):
+                self.school = self.invoice.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
         if not self.receipt_number:
             self.receipt_number = f"REC-{uuid.uuid4().hex[:8].upper()}"
         super().save(*args, **kwargs)
@@ -256,6 +268,11 @@ class IncomeCategory(models.Model):
     name = models.CharField(max_length=100)
     def __str__(self):
         return self.name
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
     class Meta:
         verbose_name_plural = "Income Categories"
         constraints = [
@@ -273,6 +290,12 @@ class Income(models.Model):
     receipt_reference = models.CharField(max_length=100, blank=True, null=True)
     description = models.TextField(blank=True, null=True)
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.title} - ${self.amount}"
 
@@ -282,6 +305,11 @@ class ExpenseCategory(models.Model):
     name = models.CharField(max_length=100)
     def __str__(self):
         return self.name
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
     class Meta:
         verbose_name_plural = "Expense Categories"
         constraints = [
@@ -299,6 +327,12 @@ class Expense(models.Model):
     paid_to = models.CharField(max_length=150, blank=True, null=True, help_text="Vendor or person paid")
     bill_attachment = models.FileField(upload_to='expenses/', blank=True, null=True)
     description = models.TextField(blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} - ${self.amount}"

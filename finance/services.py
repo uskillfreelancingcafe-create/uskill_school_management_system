@@ -5,11 +5,16 @@ from students.models import Student, StudentEnrollment
 from .models import FeeCategory, FeeStructure, PrivilegeWaiverRule
 
 
-def get_fee_title_choices():
+def get_fee_title_choices(school=None):
     """
     Returns structured fee title choices for select dropdowns.
     Grouped by Monthly Tuition, Term & Exams, Annual & Session, and Facility Fees.
     """
+    if school is None:
+        from core.middleware import get_current_school
+        school = get_current_school()
+    from core.models import get_tenant_school_filter
+
     monthly = [
         ('January Tuition Fee', 'January Tuition Fee'),
         ('February Tuition Fee', 'February Tuition Fee'),
@@ -46,7 +51,7 @@ def get_fee_title_choices():
     ]
 
     try:
-        db_cats = FeeCategory.objects.values_list('name', flat=True)
+        db_cats = FeeCategory.objects.filter(get_tenant_school_filter(school)).values_list('name', flat=True)
         known = set([c[0] for g in [monthly, exams, annual, facility] for c in g])
         extra = [(name, name) for name in db_cats if name not in known]
     except Exception:
@@ -111,11 +116,16 @@ def get_default_fee_structure_templates_for_class(class_level):
     ]
 
 
-def seed_standard_fee_categories():
+def seed_standard_fee_categories(school=None):
     """
     Creates standard NCTB / School fee categories if they do not exist.
     Returns the number of newly created categories.
     """
+    if school is None:
+        from core.middleware import get_current_school
+        school = get_current_school()
+    from core.models import get_tenant_school_filter
+
     standard_categories = [
         {
             'name': 'Tuition Fee',
@@ -169,15 +179,15 @@ def seed_standard_fee_categories():
 
     created_count = 0
     for data in standard_categories:
-        cat, created = FeeCategory.objects.get_or_create(
-            name=data['name'],
-            defaults={
-                'frequency': data['frequency'],
-                'is_tuition': data['is_tuition'],
-                'description': data['description']
-            }
-        )
-        if created:
+        cat = FeeCategory.objects.filter(get_tenant_school_filter(school), name=data['name']).first()
+        if not cat:
+            cat = FeeCategory.objects.create(
+                school=school,
+                name=data['name'],
+                frequency=data['frequency'],
+                is_tuition=data['is_tuition'],
+                description=data['description']
+            )
             created_count += 1
         else:
             updated = False
@@ -196,30 +206,38 @@ def seed_standard_fee_categories():
     return created_count
 
 
-def seed_standard_fee_structures(session=None):
+def seed_standard_fee_structures(session=None, school=None):
     """
     Seeds standard fee categories and class fee structures for an academic session.
     """
+    if school is None:
+        if session and getattr(session, 'school', None):
+            school = session.school
+        else:
+            from core.middleware import get_current_school
+            school = get_current_school()
+    from core.models import get_tenant_school_filter
+
     if not session:
-        session = AcademicSession.objects.filter(is_current=True).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     if not session:
         return 0
 
-    classes = ClassLevel.objects.all().order_by('numeric_order')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
     created_count = 0
 
     for cl in classes:
         templates = get_default_fee_structure_templates_for_class(cl)
         for t in templates:
-            cat, _ = FeeCategory.objects.get_or_create(
-                name=t['name'],
-                defaults={
-                    'frequency': t['frequency'],
-                    'is_tuition': t['is_tuition'],
-                    'description': f"Standard {t['name']}"
-                }
-            )
-            # Update frequency/is_tuition if not set
+            cat = FeeCategory.objects.filter(get_tenant_school_filter(school), name=t['name']).first()
+            if not cat:
+                cat = FeeCategory.objects.create(
+                    school=school,
+                    name=t['name'],
+                    frequency=t['frequency'],
+                    is_tuition=t['is_tuition'],
+                    description=f"Standard {t['name']}"
+                )
             if not cat.is_tuition and t['is_tuition']:
                 cat.is_tuition = True
                 cat.frequency = 'MONTHLY'

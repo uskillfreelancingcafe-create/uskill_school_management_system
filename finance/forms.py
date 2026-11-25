@@ -1,7 +1,11 @@
 from django import forms
 from django.utils import timezone
-from core.models import AcademicSession
-from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeStructure, FeeCategory
+from core.models import AcademicSession, get_tenant_school_filter
+from core.middleware import get_current_school
+from academics.models import ClassLevel
+from students.models import Student
+from staff.models import StaffProfile
+from .models import FeeInvoice, FeePayment, Income, Expense, SalaryPayment, FeeStructure, FeeCategory, IncomeCategory, ExpenseCategory
 from .services import get_fee_title_choices
 
 class FeeInvoiceForm(forms.ModelForm):
@@ -28,9 +32,16 @@ class FeeInvoiceForm(forms.ModelForm):
             'session': forms.Select(attrs={'class': 'form-select', 'id': 'id_session_select'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
         super().__init__(*args, **kwargs)
-        choices = get_fee_title_choices()
+        choices = get_fee_title_choices(school=school)
+
+        if school:
+            self.fields['student'].queryset = Student.objects.filter(get_tenant_school_filter(school), is_active=True).order_by('first_name', 'last_name')
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
 
         # Handle posted or existing titles that might not be in standard list
         submitted_title = None
@@ -48,7 +59,7 @@ class FeeInvoiceForm(forms.ModelForm):
 
         if not self.instance.pk:
             if not self.initial.get('session'):
-                curr_session = AcademicSession.objects.filter(is_current=True).first()
+                curr_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
                 if curr_session:
                     self.fields['session'].initial = curr_session.id
             if not self.initial.get('due_date'):
@@ -88,11 +99,17 @@ class FeeCategoryForm(forms.ModelForm):
             }),
         }
 
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+
     def clean_name(self):
         name = self.cleaned_data.get('name', '').strip()
         if not name:
             raise forms.ValidationError('Fee category name is required.')
-        qs = FeeCategory.objects.filter(name__iexact=name)
+        qs = FeeCategory.objects.filter(get_tenant_school_filter(self.school), name__iexact=name)
         if self.instance and self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
@@ -110,6 +127,16 @@ class FeeStructureForm(forms.ModelForm):
             'class_level': forms.Select(attrs={'class': 'form-select'}),
             'category': forms.Select(attrs={'class': 'form-select'}),
         }
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+            self.fields['category'].queryset = FeeCategory.objects.filter(get_tenant_school_filter(school)).order_by('name')
 
 
 class FeePaymentForm(forms.ModelForm):
@@ -140,6 +167,14 @@ class IncomeForm(forms.ModelForm):
             'description': forms.Textarea(attrs={'rows': 2}),
         }
 
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['category'].queryset = IncomeCategory.objects.filter(get_tenant_school_filter(school)).order_by('name')
+
 
 class ExpenseForm(forms.ModelForm):
     class Meta:
@@ -150,6 +185,14 @@ class ExpenseForm(forms.ModelForm):
             'amount': forms.NumberInput(attrs={'placeholder': '0.00'}),
             'description': forms.Textarea(attrs={'rows': 2}),
         }
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['category'].queryset = ExpenseCategory.objects.filter(get_tenant_school_filter(school)).order_by('name')
 
 
 class SalaryPaymentForm(forms.ModelForm):
@@ -163,3 +206,11 @@ class SalaryPaymentForm(forms.ModelForm):
             'deductions': forms.NumberInput(attrs={'placeholder': '0.00'}),
             'note': forms.Textarea(attrs={'rows': 2}),
         }
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['staff'].queryset = StaffProfile.objects.filter(get_tenant_school_filter(school), is_active=True).select_related('user', 'designation')

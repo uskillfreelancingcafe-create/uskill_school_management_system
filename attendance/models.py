@@ -31,6 +31,15 @@ class StudentAttendance(models.Model):
         verbose_name = "Student Attendance"
         verbose_name_plural = "Student Attendance Records"
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.student and getattr(self.student, 'school_id', None):
+                self.school = self.student.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.student.full_name} - {self.date} ({self.status})"
 
@@ -56,6 +65,15 @@ class StaffAttendance(models.Model):
         ordering = ['-date', 'staff']
         verbose_name = "Staff Attendance"
         verbose_name_plural = "Staff Attendance Records"
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.staff and getattr(self.staff, 'school_id', None):
+                self.school = self.staff.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.staff} - {self.date} ({self.status})"

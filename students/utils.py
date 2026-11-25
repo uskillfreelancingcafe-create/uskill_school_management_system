@@ -70,7 +70,7 @@ def save_repositioned_student_photo(student, file_obj=None, base64_str=None):
     return student.photo.url
 
 
-def generate_next_admission_number(class_level=None, session=None, year=None, class_name=None, existing_in_batch=None, offset=0):
+def generate_next_admission_number(class_level=None, session=None, year=None, class_name=None, existing_in_batch=None, offset=0, school=None):
     """
     Generates an auto-incremented admission number in the format:
     YearGrade001, 002, ...
@@ -85,9 +85,15 @@ def generate_next_admission_number(class_level=None, session=None, year=None, cl
     :param class_name: str for class/grade name (optional)
     :param existing_in_batch: iterable/set of admission numbers already planned in the current batch
     :param offset: integer offset to add to next_seq (default: 0)
+    :param school: School tenant instance (optional)
     :return: str formatted admission number
     """
     from .models import Student
+    from core.models import get_tenant_school_filter
+    from core.middleware import get_current_school
+
+    if school is None:
+        school = getattr(class_level, 'school', None) or getattr(session, 'school', None) or get_current_school()
 
     # 1. Determine Year
     if not year:
@@ -117,6 +123,7 @@ def generate_next_admission_number(class_level=None, session=None, year=None, cl
 
     # 3. Find highest existing numeric suffix with this prefix in DB
     existing_admissions = Student.objects.filter(
+        get_tenant_school_filter(school),
         admission_number__startswith=prefix
     ).values_list('admission_number', flat=True)
 

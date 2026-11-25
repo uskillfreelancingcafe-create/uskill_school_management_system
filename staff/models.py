@@ -12,6 +12,12 @@ class Department(models.Model):
             models.UniqueConstraint(fields=['school', 'name'], name='unique_school_department_name')
         ]
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name
 
@@ -26,6 +32,15 @@ class Designation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['school', 'title'], name='unique_school_designation_title')
         ]
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.department and getattr(self.department, 'school_id', None):
+                self.school = self.department.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title
@@ -55,6 +70,15 @@ class StaffProfile(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['school', 'employee_id'], name='unique_school_employee_id')
         ]
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.user and getattr(self.user, 'school_id', None):
+                self.school = self.user.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.user.get_full_name() or self.user.username} ({self.employee_id})"

@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
+from core.models import get_tenant_school_filter
 from .models import StaffProfile, Department, Designation
 from .forms import StaffUserForm, StaffProfileForm, DepartmentForm, DesignationForm
 from academics.models import ClassSubject
@@ -12,10 +13,12 @@ from accounts.decorators import admin_required
 @login_required
 @admin_required
 def staff_list(request):
+    school = getattr(request, 'school', None)
     dept_id = request.GET.get('department')
     search_query = request.GET.get('q', '').strip()
 
-    staff_queryset = StaffProfile.objects.select_related('user', 'department', 'designation').order_by('employee_id')
+    base_staff = StaffProfile.objects.filter(get_tenant_school_filter(school))
+    staff_queryset = base_staff.select_related('user', 'department', 'designation').order_by('employee_id')
 
     if dept_id:
         staff_queryset = staff_queryset.filter(department_id=dept_id)
@@ -29,11 +32,11 @@ def staff_list(request):
             Q(designation__title__icontains=search_query)
         )
 
-    departments = Department.objects.all().order_by('name')
+    departments = Department.objects.filter(get_tenant_school_filter(school)).order_by('name')
 
-    total_staff = StaffProfile.objects.count()
-    active_staff = StaffProfile.objects.filter(is_active=True).count()
-    teachers_count = StaffProfile.objects.filter(user__role='TEACHER').count()
+    total_staff = base_staff.count()
+    active_staff = base_staff.filter(is_active=True).count()
+    teachers_count = base_staff.filter(user__role='TEACHER').count()
 
     context = {
         'staff_list': staff_queryset,
@@ -49,8 +52,9 @@ def staff_list(request):
 
 @login_required
 def staff_detail(request, staff_id):
+    school = getattr(request, 'school', None)
     staff = get_object_or_404(
-        StaffProfile.objects.select_related('user', 'department', 'designation'),
+        StaffProfile.objects.filter(get_tenant_school_filter(school)).select_related('user', 'department', 'designation'),
         id=staff_id
     )
     assigned_subjects = ClassSubject.objects.filter(teacher=staff.user).select_related('class_level', 'section', 'subject')
@@ -67,26 +71,31 @@ def staff_detail(request, staff_id):
 @login_required
 @admin_required
 def staff_create(request):
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
         user_form = StaffUserForm(request.POST)
-        profile_form = StaffProfileForm(request.POST)
+        profile_form = StaffProfileForm(request.POST, school=school)
 
         if user_form.is_valid() and profile_form.is_valid():
             with transaction.atomic():
                 user = user_form.save(commit=False)
+                if school and not user.school_id:
+                    user.school = school
                 password = user_form.cleaned_data['password']
                 user.set_password(password)
                 user.save()
 
                 profile = profile_form.save(commit=False)
                 profile.user = user
+                if school and not profile.school_id:
+                    profile.school = school
                 profile.save()
 
             messages.success(request, f"Staff member '{user.get_full_name() or user.username}' ({profile.employee_id}) registered successfully!")
             return redirect('staff_detail', staff_id=profile.id)
     else:
         user_form = StaffUserForm()
-        profile_form = StaffProfileForm()
+        profile_form = StaffProfileForm(school=school)
 
     context = {
         'user_form': user_form,
@@ -98,22 +107,29 @@ def staff_create(request):
 @login_required
 @admin_required
 def department_list(request):
-    departments = Department.objects.prefetch_related('designations', 'staffprofile_set').all().order_by('name')
+    school = getattr(request, 'school', None)
+    departments = Department.objects.filter(get_tenant_school_filter(school)).prefetch_related('designations', 'staffprofile_set').order_by('name')
     dept_form = DepartmentForm()
-    desig_form = DesignationForm()
+    desig_form = DesignationForm(school=school)
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'add_department':
             dept_form = DepartmentForm(request.POST)
             if dept_form.is_valid():
-                dept_form.save()
-                messages.success(request, f"Department '{dept_form.cleaned_data['name']}' created successfully!")
+                dept = dept_form.save(commit=False)
+                if school and not dept.school_id:
+                    dept.school = school
+                dept.save()
+                messages.success(request, f"Department '{dept.name}' created successfully!")
                 return redirect('department_list')
         elif action == 'add_designation':
-            desig_form = DesignationForm(request.POST)
+            desig_form = DesignationForm(request.POST, school=school)
             if desig_form.is_valid():
-                desig = desig_form.save()
+                desig = desig_form.save(commit=False)
+                if school and not desig.school_id:
+                    desig.school = school
+                desig.save()
                 messages.success(request, f"Designation '{desig.title}' added successfully!")
                 return redirect('department_list')
 

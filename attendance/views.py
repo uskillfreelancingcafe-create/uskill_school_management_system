@@ -7,18 +7,19 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
+from core.models import get_tenant_school_filter, AcademicSession, SchoolSetting
 from .models import StudentAttendance, StaffAttendance
 from .forms import StudentAttendanceFilterForm, StudentAttendanceReportFilterForm, StaffAttendanceFilterForm
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
 from academics.models import ClassLevel, Section
-from core.models import AcademicSession, SchoolSetting
 from accounts.decorators import teacher_required, admin_required
 
 @login_required
 @teacher_required
 def student_attendance(request):
-    form = StudentAttendanceFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = StudentAttendanceFilterForm(request.GET or None, school=school)
     student_rows = []
     selected_date = None
     session = None
@@ -32,6 +33,7 @@ def student_attendance(request):
         section = form.cleaned_data['section']
 
         enrollments = StudentEnrollment.objects.filter(
+            get_tenant_school_filter(school, prefix='student__'),
             session=session,
             class_level=class_level,
             section=section
@@ -45,10 +47,11 @@ def student_attendance(request):
                     status = request.POST.get(f'status_{student_id}', 'PRESENT')
                     note = request.POST.get(f'note_{student_id}', '').strip()
 
-                    StudentAttendance.objects.update_or_create(
+                    rec, _ = StudentAttendance.objects.update_or_create(
                         student=enr.student,
                         date=selected_date,
                         defaults={
+                            'school': school,
                             'session': session,
                             'class_level': class_level,
                             'section': section,
@@ -57,6 +60,9 @@ def student_attendance(request):
                             'marked_by': request.user,
                         }
                     )
+                    if school and not rec.school_id:
+                        rec.school = school
+                        rec.save()
 
             messages.success(request, f"Attendance saved successfully for {class_level.name} - Section {section.name} on {selected_date}!")
             return redirect(f"{request.path}?date={selected_date}&session={session.id}&class_level={class_level.id}&section={section.id}")
@@ -64,6 +70,7 @@ def student_attendance(request):
         # Existing attendance records for this date
         existing_records = {
             a.student_id: a for a in StudentAttendance.objects.filter(
+                get_tenant_school_filter(school),
                 date=selected_date,
                 session=session,
                 class_level=class_level,
@@ -94,7 +101,8 @@ def student_attendance(request):
 @login_required
 @teacher_required
 def student_attendance_report(request):
-    form = StudentAttendanceReportFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = StudentAttendanceReportFilterForm(request.GET or None, school=school)
     summary_rows = []
     class_level = None
     section = None
@@ -106,6 +114,7 @@ def student_attendance_report(request):
         section = form.cleaned_data['section']
 
         enrollments = StudentEnrollment.objects.filter(
+            get_tenant_school_filter(school, prefix='student__'),
             session=session,
             class_level=class_level,
             section=section
@@ -113,6 +122,7 @@ def student_attendance_report(request):
 
         for enr in enrollments:
             records = StudentAttendance.objects.filter(
+                get_tenant_school_filter(school),
                 student=enr.student,
                 session=session,
                 class_level=class_level,
@@ -150,7 +160,8 @@ def student_attendance_report(request):
 @login_required
 @admin_required
 def staff_attendance(request):
-    form = StaffAttendanceFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = StaffAttendanceFilterForm(request.GET or None, school=school)
     staff_rows = []
     selected_date = timezone.now().date()
     department = None
@@ -159,7 +170,7 @@ def staff_attendance(request):
         selected_date = form.cleaned_data['date']
         department = form.cleaned_data['department']
 
-    staff_queryset = StaffProfile.objects.filter(is_active=True).select_related('user', 'department', 'designation').order_by('employee_id')
+    staff_queryset = StaffProfile.objects.filter(get_tenant_school_filter(school), is_active=True).select_related('user', 'department', 'designation').order_by('employee_id')
     if department:
         staff_queryset = staff_queryset.filter(department=department)
 
@@ -170,22 +181,26 @@ def staff_attendance(request):
                 status = request.POST.get(f'status_{staff_member.id}', 'PRESENT')
                 note = request.POST.get(f'note_{staff_member.id}', '').strip()
 
-                StaffAttendance.objects.update_or_create(
+                rec, _ = StaffAttendance.objects.update_or_create(
                     staff=staff_member,
                     date=selected_date,
                     defaults={
+                        'school': school,
                         'status': status,
                         'note': note,
                         'marked_by': request.user,
                     }
                 )
+                if school and not rec.school_id:
+                    rec.school = school
+                    rec.save()
 
         messages.success(request, f"Staff attendance saved successfully for {selected_date}!")
         dept_param = f"&department={department.id}" if department else ""
         return redirect(f"{request.path}?date={selected_date}{dept_param}")
 
     existing_records = {
-        a.staff_id: a for a in StaffAttendance.objects.filter(date=selected_date)
+        a.staff_id: a for a in StaffAttendance.objects.filter(get_tenant_school_filter(school), date=selected_date)
     }
 
     for staff_member in staff_queryset:
@@ -207,6 +222,7 @@ def staff_attendance(request):
 
 @login_required
 def export_attendance_csv(request):
+    school = getattr(request, 'school', None)
     session_id = request.GET.get('session')
     class_id = request.GET.get('class_level')
     section_id = request.GET.get('section')
@@ -215,11 +231,12 @@ def export_attendance_csv(request):
         messages.error(request, "Please select Session, Class, and Section.")
         return redirect('student_attendance_report')
 
-    session = get_object_or_404(AcademicSession, id=session_id)
-    class_level = get_object_or_404(ClassLevel, id=class_id)
+    session = get_object_or_404(AcademicSession, get_tenant_school_filter(school), id=session_id)
+    class_level = get_object_or_404(ClassLevel, get_tenant_school_filter(school), id=class_id)
     section = get_object_or_404(Section, id=section_id)
 
     enrollments = StudentEnrollment.objects.filter(
+        get_tenant_school_filter(school, prefix='student__'),
         session=session, class_level=class_level, section=section
     ).select_related('student').order_by('roll_number')
 
@@ -235,6 +252,7 @@ def export_attendance_csv(request):
 
     for enr in enrollments:
         records = StudentAttendance.objects.filter(
+            get_tenant_school_filter(school),
             student=enr.student, session=session, class_level=class_level, section=section
         )
         tot = records.count()
@@ -254,12 +272,12 @@ def export_attendance_csv(request):
     return response
 
 
-def get_today_attendance_stats(session, target_date):
+def get_today_attendance_stats(session, target_date, school=None):
     """Calculates attendance summary for the given session and date."""
     if not session:
         return {}
-    total_enrolled = StudentEnrollment.objects.filter(session=session, student__is_active=True).count()
-    records = StudentAttendance.objects.filter(session=session, date=target_date)
+    total_enrolled = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__'), session=session, student__is_active=True).count()
+    records = StudentAttendance.objects.filter(get_tenant_school_filter(school), session=session, date=target_date)
     present_count = records.filter(status='PRESENT').count()
     late_count = records.filter(status='LATE').count()
     absent_count = records.filter(status='ABSENT').count()
@@ -286,28 +304,30 @@ def attendance_scanner(request):
     Attendance Scanning Station interface.
     Accepts QR codes and barcodes from webcams, phone cameras, or USB 2D scanners.
     """
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    school = getattr(request, 'school', None)
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     if not current_session:
-        current_session = AcademicSession.objects.order_by('-start_date').first()
+        current_session = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date').first()
 
     today = timezone.localdate()
-    stats = get_today_attendance_stats(current_session, today) if current_session else {}
+    stats = get_today_attendance_stats(current_session, today, school=school) if current_session else {}
 
     # Recent scans stream for today (latest 15)
     recent_records = StudentAttendance.objects.filter(
+        get_tenant_school_filter(school),
         date=today
     ).select_related(
         'student', 'class_level', 'section'
     ).order_by('-created_at', '-id')[:15]
 
-    school = SchoolSetting.objects.first()
+    school_setting = SchoolSetting.objects.filter(get_tenant_school_filter(school)).first()
 
     context = {
         'current_session': current_session,
         'today': today,
         'stats': stats,
         'recent_records': recent_records,
-        'school': school,
+        'school': school_setting,
     }
     return render(request, 'attendance/attendance_scanner.html', context)
 
@@ -321,6 +341,7 @@ def attendance_scan_api(request):
     - code: student admission number or encoded token
     - status: 'PRESENT' (default) or 'LATE'
     """
+    school = getattr(request, 'school', None)
     try:
         data = json.loads(request.body)
     except Exception:
@@ -346,9 +367,9 @@ def attendance_scan_api(request):
         code = code.split(':', 1)[1].strip()
 
     # Find student by admission number
-    student = Student.objects.filter(admission_number__iexact=code).first()
+    student = Student.objects.filter(get_tenant_school_filter(school), admission_number__iexact=code).first()
     if not student and code.isdigit():
-        student = Student.objects.filter(id=int(code)).first()
+        student = Student.objects.filter(get_tenant_school_filter(school), id=int(code)).first()
 
     if not student:
         return JsonResponse({
@@ -363,9 +384,9 @@ def attendance_scan_api(request):
         }, status=403)
 
     # Determine current session & enrollment
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     if not current_session:
-        current_session = AcademicSession.objects.order_by('-start_date').first()
+        current_session = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date').first()
 
     enrollment = StudentEnrollment.objects.filter(
         student=student,
@@ -382,12 +403,12 @@ def attendance_scan_api(request):
         }, status=400)
 
     today = timezone.localdate()
-    existing = StudentAttendance.objects.filter(student=student, date=today).first()
+    existing = StudentAttendance.objects.filter(get_tenant_school_filter(school), student=student, date=today).first()
 
     if existing:
         if existing.status == status_choice:
             time_str = existing.created_at.strftime("%I:%M %p")
-            stats = get_today_attendance_stats(current_session, today) if current_session else {}
+            stats = get_today_attendance_stats(current_session, today, school=school) if current_session else {}
             return JsonResponse({
                 'success': True,
                 'already_marked': True,
@@ -418,6 +439,7 @@ def attendance_scan_api(request):
             action_note = f"Status updated to {status_choice}!"
     else:
         record = StudentAttendance.objects.create(
+            school=school,
             student=student,
             session=enrollment.session,
             class_level=enrollment.class_level,
@@ -429,7 +451,7 @@ def attendance_scan_api(request):
         )
         action_note = "Check-in logged!"
 
-    stats = get_today_attendance_stats(current_session, today) if current_session else {}
+    stats = get_today_attendance_stats(current_session, today, school=school) if current_session else {}
     time_str = record.created_at.strftime("%I:%M %p")
 
     return JsonResponse({
@@ -453,4 +475,3 @@ def attendance_scan_api(request):
         },
         'stats': stats,
     })
-

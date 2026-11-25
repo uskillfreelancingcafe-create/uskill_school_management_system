@@ -20,6 +20,15 @@ class SectionForm(forms.ModelForm):
             'capacity': forms.NumberInput(attrs={'placeholder': 'e.g. 40'}),
         }
 
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
+        super().__init__(*args, **kwargs)
+        if school:
+            from core.models import get_tenant_school_filter
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+
 
 class SubjectForm(forms.ModelForm):
     class Meta:
@@ -35,6 +44,20 @@ class ClassSubjectForm(forms.ModelForm):
     class Meta:
         model = ClassSubject
         fields = ['class_level', 'section', 'subject', 'teacher']
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
+        super().__init__(*args, **kwargs)
+        if school:
+            from core.models import get_tenant_school_filter
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+            self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
+            self.fields['teacher'].queryset = User.objects.filter(get_tenant_school_filter(school), role='TEACHER').order_by('first_name', 'last_name')
 
 
 class PromotionFilterForm(forms.Form):
@@ -88,14 +111,21 @@ class PromotionFilterForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select'})
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
         super().__init__(*args, **kwargs)
-        from core.models import AcademicSession
-        self.fields['from_session'].queryset = AcademicSession.objects.all().order_by('-start_date')
-        self.fields['to_session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        from core.models import AcademicSession, get_tenant_school_filter
+        self.fields['from_session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+        self.fields['to_session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+        self.fields['from_class'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+        self.fields['to_class'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+        self.fields['from_section'].queryset = Section.objects.filter(class_level__in=self.fields['from_class'].queryset)
+        self.fields['to_section'].queryset = Section.objects.filter(class_level__in=self.fields['to_class'].queryset)
 
         # Set initial from_session to current session if available
-        curr = AcademicSession.objects.filter(is_current=True).first()
+        curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound:
             self.fields['from_session'].initial = curr
 
@@ -128,11 +158,21 @@ class TimetableEntryForm(forms.ModelForm):
             'room': forms.TextInput(attrs={'placeholder': 'e.g. Room 101, Science Lab'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
         super().__init__(*args, **kwargs)
-        from core.models import AcademicSession
-        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
-        curr = AcademicSession.objects.filter(is_current=True).first()
+        from core.models import AcademicSession, get_tenant_school_filter
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+        self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+        self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        self.fields['period'].queryset = ClassPeriod.objects.filter(get_tenant_school_filter(school)).order_by('period_number')
+        self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
+        self.fields['teacher'].queryset = User.objects.filter(get_tenant_school_filter(school), role='TEACHER').order_by('first_name', 'last_name')
+        curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound:
             self.fields['session'].initial = curr
 
@@ -145,22 +185,27 @@ class TimetableFilterForm(forms.Form):
         required=True
     )
     class_level = forms.ModelChoiceField(
-        queryset=ClassLevel.objects.all(),
+        queryset=ClassLevel.objects.none(),
         label="Class / Grade",
         empty_label="Select Class",
         required=True
     )
     section = forms.ModelChoiceField(
-        queryset=Section.objects.all(),
+        queryset=Section.objects.none(),
         label="Section",
         empty_label="Select Section",
         required=True
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
         super().__init__(*args, **kwargs)
-        from core.models import AcademicSession
-        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
-        curr = AcademicSession.objects.filter(is_current=True).first()
+        from core.models import AcademicSession, get_tenant_school_filter
+        self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+        self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+        self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound:
             self.fields['session'].initial = curr

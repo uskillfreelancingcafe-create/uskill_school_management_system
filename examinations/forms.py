@@ -1,5 +1,6 @@
 from django import forms
-from core.models import AcademicSession, AcademicTerm
+from core.models import AcademicSession, AcademicTerm, get_tenant_school_filter
+from core.middleware import get_current_school
 from .models import Exam
 from academics.models import ClassLevel, Section, Subject
 
@@ -30,16 +31,24 @@ class ExamForm(forms.ModelForm):
             'is_published': 'If enabled, students and parents can view published marks and report cards.',
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
         super().__init__(*args, **kwargs)
-        self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+        if school:
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['term'].queryset = AcademicTerm.objects.filter(get_tenant_school_filter(school, prefix='session__')).select_related('session').order_by('name')
+        else:
+            self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+            self.fields['term'].queryset = AcademicTerm.objects.all().select_related('session').order_by('name')
+
         self.fields['session'].empty_label = "Select Academic Session"
-        self.fields['term'].queryset = AcademicTerm.objects.all().select_related('session').order_by('name')
         self.fields['term'].empty_label = "Select Term (Optional)"
         self.fields['term'].required = False
 
         if not self.instance.pk and not self.is_bound:
-            curr_session = AcademicSession.objects.filter(is_current=True).first()
+            curr_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
             if curr_session:
                 self.fields['session'].initial = curr_session
 
@@ -70,17 +79,17 @@ GROUP_CHOICES = [
 class MarksFilterForm(forms.Form):
     """Filter form to select session, exam, class, group, section, and subject for quick mark entry"""
     session = forms.ModelChoiceField(
-        queryset=AcademicSession.objects.all().order_by('-start_date'),
+        queryset=AcademicSession.objects.none(),
         empty_label="Select Session",
         required=True
     )
     exam = forms.ModelChoiceField(
-        queryset=Exam.objects.all().order_by('-start_date'),
+        queryset=Exam.objects.none(),
         empty_label="Select Exam Term",
         required=True
     )
     class_level = forms.ModelChoiceField(
-        queryset=ClassLevel.objects.all().order_by('numeric_order'),
+        queryset=ClassLevel.objects.none(),
         empty_label="Select Class",
         required=True
     )
@@ -91,19 +100,36 @@ class MarksFilterForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_group'})
     )
     section = forms.ModelChoiceField(
-        queryset=Section.objects.all(),
+        queryset=Section.objects.none(),
         empty_label="All Sections",
         required=False
     )
     subject = forms.ModelChoiceField(
-        queryset=Subject.objects.all().order_by('name'),
+        queryset=Subject.objects.none(),
         empty_label="Select Subject",
         required=True
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
         super().__init__(*args, **kwargs)
-        curr = AcademicSession.objects.filter(is_current=True).first()
+
+        if school:
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+            self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
+        else:
+            self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
+            self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.all()
+            self.fields['subject'].queryset = Subject.objects.all().order_by('name')
+
+        curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound and 'session' not in self.initial:
             self.fields['session'].initial = curr
 
@@ -121,7 +147,7 @@ class MarksFilterForm(forms.Form):
             session_id = curr.id
 
         if session_id:
-            self.fields['exam'].queryset = Exam.objects.filter(session_id=session_id).order_by('-start_date')
+            self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school), session_id=session_id).order_by('-start_date')
 
         # Dynamic class_level -> section and subject queryset
         class_id = None
@@ -140,11 +166,11 @@ class MarksFilterForm(forms.Form):
         if class_id:
             self.fields['section'].queryset = Section.objects.filter(class_level_id=class_id).order_by('name')
             # Filter subjects strictly to those offered for this class
-            offered_subjects = Subject.objects.filter(classes__id=class_id).order_by('name')
+            offered_subjects = Subject.objects.filter(get_tenant_school_filter(school), classes__id=class_id).order_by('name')
             if not offered_subjects.exists():
-                offered_subjects = Subject.objects.all().order_by('name')
+                offered_subjects = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
 
-            cl_obj = ClassLevel.objects.filter(id=class_id).first()
+            cl_obj = ClassLevel.objects.filter(get_tenant_school_filter(school), id=class_id).first()
             has_groups = cl_obj.has_groups if cl_obj else False
 
             if has_groups:
@@ -214,16 +240,29 @@ class MarksFilterForm(forms.Form):
 
 class TabulationFilterForm(forms.Form):
     """Filter form to select exam, class, and section for class-wide results and tabulation"""
-    exam = forms.ModelChoiceField(queryset=Exam.objects.all(), empty_label="Select Exam", required=True)
-    class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.all(), empty_label="Select Class", required=True)
-    section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="Select Section", required=True)
+    exam = forms.ModelChoiceField(queryset=Exam.objects.none(), empty_label="Select Exam", required=True)
+    class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.none(), empty_label="Select Class", required=True)
+    section = forms.ModelChoiceField(queryset=Section.objects.none(), empty_label="Select Section", required=True)
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        else:
+            self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.all()
 
     def clean(self):
         cleaned_data = super().clean()
         class_level = cleaned_data.get('class_level')
         section = cleaned_data.get('section')
         if class_level and section and section.class_level_id != class_level.id:
-            # If section doesn't match selected class level, realign to corresponding section of that class
             matching_sec = Section.objects.filter(class_level=class_level, name=section.name).first()
             if matching_sec:
                 cleaned_data['section'] = matching_sec
@@ -249,11 +288,25 @@ class ResultSheetFilterForm(forms.Form):
         ('General', 'General'),
     ]
 
-    exam = forms.ModelChoiceField(queryset=Exam.objects.all(), empty_label="Select Exam", required=True)
-    class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.all(), empty_label="Select Class", required=True)
-    section = forms.ModelChoiceField(queryset=Section.objects.all(), empty_label="All Sections", required=False)
+    exam = forms.ModelChoiceField(queryset=Exam.objects.none(), empty_label="Select Exam", required=True)
+    class_level = forms.ModelChoiceField(queryset=ClassLevel.objects.none(), empty_label="Select Class", required=True)
+    section = forms.ModelChoiceField(queryset=Section.objects.none(), empty_label="All Sections", required=False)
     group = forms.ChoiceField(choices=GROUP_CHOICES, required=False)
     status = forms.ChoiceField(choices=STATUS_CHOICES, required=False)
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        if school:
+            self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        else:
+            self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.all()
 
     def clean(self):
         cleaned_data = super().clean()
@@ -263,5 +316,3 @@ class ResultSheetFilterForm(forms.Form):
             matching_sec = Section.objects.filter(class_level=class_level, name=section.name).first()
             cleaned_data['section'] = matching_sec
         return cleaned_data
-
-

@@ -20,6 +20,12 @@ class GradeScale(models.Model):
     class Meta:
         ordering = ['-min_score']
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            self.school = get_current_school()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.grade_name} ({self.min_score}% - {self.max_score}%)"
 
@@ -38,6 +44,15 @@ class Exam(models.Model):
         default=False,
         help_text="Check this to publish results. Students/Parents will only see published results."
     )
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            if self.session and getattr(self.session, 'school_id', None):
+                self.school = self.session.school
+            else:
+                from core.middleware import get_current_school
+                self.school = get_current_school()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.session.name})"

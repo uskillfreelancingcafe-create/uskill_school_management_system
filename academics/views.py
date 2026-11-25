@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from .models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
+from core.models import get_tenant_school_filter
 from .forms import (
     ClassLevelForm, SectionForm, SubjectForm, ClassSubjectForm,
     PromotionFilterForm, ClassPeriodForm, TimetableEntryForm, TimetableFilterForm
@@ -16,20 +17,24 @@ from accounts.decorators import admin_required, teacher_required
 @login_required
 @teacher_required
 def class_list(request):
-    classes = ClassLevel.objects.prefetch_related('sections', 'class_subjects__subject').order_by('numeric_order')
+    school = getattr(request, 'school', None)
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).prefetch_related('sections', 'class_subjects__subject').order_by('numeric_order')
     class_form = ClassLevelForm()
-    section_form = SectionForm()
+    section_form = SectionForm(school=school)
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'add_class':
             class_form = ClassLevelForm(request.POST)
             if class_form.is_valid():
-                class_form.save()
+                cl = class_form.save(commit=False)
+                if school and not cl.school_id:
+                    cl.school = school
+                cl.save()
                 messages.success(request, f"Class '{class_form.cleaned_data['name']}' created successfully!")
                 return redirect('class_list')
         elif action == 'add_section':
-            section_form = SectionForm(request.POST)
+            section_form = SectionForm(request.POST, school=school)
             if section_form.is_valid():
                 sec = section_form.save()
                 messages.success(request, f"Section '{sec.name}' added to {sec.class_level.name}!")
@@ -38,7 +43,7 @@ def class_list(request):
     # Calculate student count per class for the current session
     class_data = []
     for cl in classes:
-        student_count = StudentEnrollment.objects.filter(class_level=cl).count()
+        student_count = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__'), class_level=cl).count()
         class_data.append({
             'class_level': cl,
             'sections': cl.sections.all(),
@@ -57,13 +62,17 @@ def class_list(request):
 @login_required
 @teacher_required
 def subject_list(request):
-    subjects = Subject.objects.all().order_by('name')
+    school = getattr(request, 'school', None)
+    subjects = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
     form = SubjectForm()
 
     if request.method == 'POST':
         form = SubjectForm(request.POST)
         if form.is_valid():
-            sub = form.save()
+            sub = form.save(commit=False)
+            if school and not sub.school_id:
+                sub.school = school
+            sub.save()
             messages.success(request, f"Subject '{sub.name} ({sub.code})' added successfully!")
             return redirect('subject_list')
 
@@ -77,11 +86,13 @@ def subject_list(request):
 @login_required
 @admin_required
 def subject_assignment_list(request):
-    assignments = ClassSubject.objects.select_related('class_level', 'section', 'subject', 'teacher').order_by('class_level__numeric_order', 'subject__name')
-    form = ClassSubjectForm()
+    school = getattr(request, 'school', None)
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school))
+    assignments = ClassSubject.objects.filter(class_level__in=classes).select_related('class_level', 'section', 'subject', 'teacher').order_by('class_level__numeric_order', 'subject__name')
+    form = ClassSubjectForm(school=school)
 
     if request.method == 'POST':
-        form = ClassSubjectForm(request.POST)
+        form = ClassSubjectForm(request.POST, school=school)
         if form.is_valid():
             cs = form.save()
             teacher_name = cs.teacher.get_full_name() or cs.teacher.username if cs.teacher else "Unassigned"
@@ -98,7 +109,9 @@ def subject_assignment_list(request):
 @login_required
 @admin_required
 def delete_assignment(request, assignment_id):
-    assignment = get_object_or_404(ClassSubject, id=assignment_id)
+    school = getattr(request, 'school', None)
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school))
+    assignment = get_object_or_404(ClassSubject, id=assignment_id, class_level__in=classes)
     name = f"{assignment.class_level.name} - {assignment.subject.name}"
     assignment.delete()
     messages.success(request, f"Assignment for '{name}' was removed.")
@@ -108,7 +121,8 @@ def delete_assignment(request, assignment_id):
 @login_required
 @admin_required
 def student_promotion(request):
-    form = PromotionFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = PromotionFilterForm(request.GET or None, school=school)
     student_rows = []
     to_sections = []
     from_sections = []
@@ -390,11 +404,12 @@ def timetable_view(request):
     """
     Renders the weekly class timetable grid and enables adding/modifying time periods and slot assignments.
     """
-    filter_form = TimetableFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    filter_form = TimetableFilterForm(request.GET or None, school=school)
     period_form = ClassPeriodForm()
-    entry_form = TimetableEntryForm()
+    entry_form = TimetableEntryForm(school=school)
 
-    periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
+    periods = ClassPeriod.objects.filter(get_tenant_school_filter(school)).order_by('period_number', 'start_time')
     days = [
         (1, 'Monday'),
         (2, 'Tuesday'),
@@ -416,7 +431,10 @@ def timetable_view(request):
         if action == 'add_period':
             period_form = ClassPeriodForm(request.POST)
             if period_form.is_valid():
-                p = period_form.save()
+                p = period_form.save(commit=False)
+                if school and not p.school_id:
+                    p.school = school
+                p.save()
                 next_pnum = p.period_number + 1
                 suggested_start = p.end_time.strftime('%H:%M') if p.end_time else ''
                 next_name = f"Period {next_pnum}" if (p.name and p.name.startswith("Period ")) else ""
@@ -449,7 +467,7 @@ def timetable_view(request):
 
         elif action == 'edit_period':
             period_id = request.POST.get('period_id')
-            p = ClassPeriod.objects.filter(id=period_id).first()
+            p = ClassPeriod.objects.filter(get_tenant_school_filter(school), id=period_id).first()
             if not p:
                 if is_ajax:
                     return JsonResponse({'success': False, 'error': 'Period not found.'}, status=404)
@@ -483,7 +501,7 @@ def timetable_view(request):
 
         elif action == 'delete_period':
             period_id = request.POST.get('period_id')
-            p = ClassPeriod.objects.filter(id=period_id).first()
+            p = ClassPeriod.objects.filter(get_tenant_school_filter(school), id=period_id).first()
             if p:
                 p_name = p.name
                 p.delete()
@@ -501,7 +519,7 @@ def timetable_view(request):
                 messages.error(request, "Period not found.")
 
         elif action == 'add_entry':
-            entry_form = TimetableEntryForm(request.POST)
+            entry_form = TimetableEntryForm(request.POST, school=school)
             if entry_form.is_valid():
                 try:
                     entry = entry_form.save()
@@ -526,7 +544,7 @@ def timetable_view(request):
             'session': selected_session,
             'class_level': selected_class,
             'section': selected_section
-        })
+        }, school=school)
 
         entries = TimetableEntry.objects.filter(
             session=selected_session,
@@ -566,7 +584,9 @@ def timetable_view(request):
 @login_required
 @admin_required
 def delete_timetable_entry(request, entry_id):
-    entry = get_object_or_404(TimetableEntry, id=entry_id)
+    school = getattr(request, 'school', None)
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school))
+    entry = get_object_or_404(TimetableEntry, id=entry_id, class_level__in=classes)
     redir_url = f"{reverse('timetable_view')}?session={entry.session_id}&class_level={entry.class_level_id}&section={entry.section_id}"
     entry_desc = f"{entry.subject.name} on {entry.get_day_of_week_display()} ({entry.period.name})"
     entry.delete()
@@ -580,6 +600,7 @@ def teacher_timetable(request):
     """
     Personalized timetable view for teachers showing their assigned teaching schedule across all classes.
     """
+    school = getattr(request, 'school', None)
     days = [
         (1, 'Monday'),
         (2, 'Tuesday'),
@@ -587,9 +608,10 @@ def teacher_timetable(request):
         (4, 'Thursday'),
         (5, 'Friday'),
     ]
-    periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
+    periods = ClassPeriod.objects.filter(get_tenant_school_filter(school)).order_by('period_number', 'start_time')
 
     entries = TimetableEntry.objects.filter(
+        get_tenant_school_filter(school, prefix='class_level__'),
         teacher=request.user
     ).select_related('session', 'class_level', 'section', 'period', 'subject')
 

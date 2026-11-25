@@ -45,8 +45,21 @@ class StudentAdmissionForm(forms.ModelForm):
             'address': forms.Textarea(attrs={'rows': 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, school=None, **kwargs):
+        from core.middleware import get_current_school
+        from core.models import get_tenant_school_filter
+
+        if school is None:
+            school = get_current_school()
+        self.school = school
+
         super().__init__(*args, **kwargs)
+
+        if self.school:
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(self.school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(self.school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+
         self.fields['admission_number'].required = False
         self.fields['admission_number'].help_text = "Leave blank to auto-generate (e.g. 20268001) or enter manually."
         self.fields['admission_number'].widget.attrs.update({
@@ -58,10 +71,12 @@ class StudentAdmissionForm(forms.ModelForm):
         self.fields['date_of_birth'].required = False
         self.fields['date_of_birth'].widget = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
         # Pre-select current academic session if available
-        current_session = AcademicSession.objects.filter(is_current=True).first()
+        current_session = AcademicSession.objects.filter(get_tenant_school_filter(self.school), is_current=True).first()
+        if not current_session and self.school:
+            current_session = AcademicSession.objects.filter(get_tenant_school_filter(self.school)).first()
         if current_session:
             self.fields['session'].initial = current_session
-            classes = ClassLevel.objects.all()
+            classes = self.fields['class_level'].queryset
             self.fields['class_level'].choices = [
                 ('', 'Select Class / Grade')
             ] + [
@@ -79,13 +94,15 @@ class StudentAdmissionForm(forms.ModelForm):
         if not adm_no:
             session = cleaned_data.get('session')
             class_level = cleaned_data.get('class_level')
-            auto_adm = generate_next_admission_number(class_level=class_level, session=session)
+            auto_adm = generate_next_admission_number(class_level=class_level, session=session, school=self.school)
             cleaned_data['admission_number'] = auto_adm
             self.cleaned_data['admission_number'] = auto_adm
         return cleaned_data
 
     def save(self, commit=True):
         instance = super().save(commit=False)
+        if hasattr(self, 'school') and self.school and not instance.school_id:
+            instance.school = self.school
         if not instance.admission_number:
             instance.admission_number = self.cleaned_data.get('admission_number')
         if commit:
@@ -133,9 +150,22 @@ class StudentEditForm(forms.ModelForm):
             'address': forms.Textarea(attrs={'rows': 3}),
         }
 
-    def __init__(self, *args, current_enrollment=None, **kwargs):
+    def __init__(self, *args, current_enrollment=None, school=None, **kwargs):
         self.current_enrollment = current_enrollment
+        if school is None:
+            if 'instance' in kwargs and getattr(kwargs['instance'], 'school', None):
+                school = kwargs['instance'].school
+            else:
+                from core.middleware import get_current_school
+                school = get_current_school()
+        self.school = school
         super().__init__(*args, **kwargs)
+
+        if self.school:
+            from core.models import get_tenant_school_filter
+            self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(self.school)).order_by('-start_date')
+            self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(self.school)).order_by('numeric_order')
+            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
 
         self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. 20268001)."
         self.fields['is_active'].label = "Active Student Status"
@@ -153,7 +183,8 @@ class StudentEditForm(forms.ModelForm):
             self.fields['roll_number'].initial = self.current_enrollment.roll_number
             self.fields['group'].initial = self.current_enrollment.group
         elif not self.is_bound and not self.current_enrollment:
-            curr_session = AcademicSession.objects.filter(is_current=True).first()
+            from core.models import get_tenant_school_filter
+            curr_session = AcademicSession.objects.filter(get_tenant_school_filter(self.school), is_current=True).first()
             if curr_session:
                 self.fields['session'].initial = curr_session
 

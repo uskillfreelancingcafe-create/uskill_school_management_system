@@ -18,7 +18,7 @@ from .models import (
     ensure_exam_subjects_for_class, get_student_marksheet_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
-from core.models import AcademicTerm, AcademicSession, SchoolSetting
+from core.models import AcademicTerm, AcademicSession, SchoolSetting, get_tenant_school_filter
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
 from academics.models import ClassLevel, Section, Subject, ClassSubject
@@ -26,14 +26,16 @@ from accounts.decorators import admin_required, teacher_required
 
 @login_required
 def exam_list(request):
-    exams = Exam.objects.select_related('session', 'term').order_by('-start_date')
+    school = getattr(request, 'school', None)
+    exams = Exam.objects.filter(get_tenant_school_filter(school)).select_related('session', 'term').order_by('-start_date')
     return render(request, 'examinations/exam_list.html', {'exams': exams})
 
 
 @login_required
 @admin_required
 def toggle_publish_exam(request, exam_id):
-    exam = get_object_or_404(Exam, id=exam_id)
+    school = getattr(request, 'school', None)
+    exam = get_object_or_404(Exam, get_tenant_school_filter(school), id=exam_id)
     exam.is_published = not exam.is_published
     exam.save()
     status_str = "Published" if exam.is_published else "Unpublished (Draft)"
@@ -44,18 +46,22 @@ def toggle_publish_exam(request, exam_id):
 @login_required
 @admin_required
 def exam_create(request):
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
-        form = ExamForm(request.POST)
+        form = ExamForm(request.POST, school=school)
         if form.is_valid():
-            exam = form.save()
+            exam = form.save(commit=False)
+            if school and not exam.school_id:
+                exam.school = school
+            exam.save()
             messages.success(request, f"Examination '{exam.name}' created successfully!")
             return redirect('exam_list')
     else:
-        form = ExamForm()
+        form = ExamForm(school=school)
 
     terms_data = [
         {'id': t.id, 'name': t.name, 'session_id': t.session_id}
-        for t in AcademicTerm.objects.all().order_by('name')
+        for t in AcademicTerm.objects.filter(get_tenant_school_filter(school, prefix='session__')).order_by('name')
     ]
     return render(request, 'examinations/exam_form.html', {
         'form': form,
@@ -68,19 +74,20 @@ def exam_create(request):
 @login_required
 @admin_required
 def exam_edit(request, exam_id):
-    exam = get_object_or_404(Exam, id=exam_id)
+    school = getattr(request, 'school', None)
+    exam = get_object_or_404(Exam, get_tenant_school_filter(school), id=exam_id)
     if request.method == 'POST':
-        form = ExamForm(request.POST, instance=exam)
+        form = ExamForm(request.POST, instance=exam, school=school)
         if form.is_valid():
             exam = form.save()
             messages.success(request, f"Examination '{exam.name}' updated successfully!")
             return redirect('exam_list')
     else:
-        form = ExamForm(instance=exam)
+        form = ExamForm(instance=exam, school=school)
 
     terms_data = [
         {'id': t.id, 'name': t.name, 'session_id': t.session_id}
-        for t in AcademicTerm.objects.all().order_by('name')
+        for t in AcademicTerm.objects.filter(get_tenant_school_filter(school, prefix='session__')).order_by('name')
     ]
     return render(request, 'examinations/exam_form.html', {
         'form': form,
@@ -94,7 +101,8 @@ def exam_edit(request, exam_id):
 @login_required
 @admin_required
 def exam_delete(request, exam_id):
-    exam = get_object_or_404(Exam, id=exam_id)
+    school = getattr(request, 'school', None)
+    exam = get_object_or_404(Exam, get_tenant_school_filter(school), id=exam_id)
     if request.method == 'POST':
         exam_name = exam.name
         exam.delete()
@@ -110,15 +118,16 @@ def marks_entry(request):
     Allows high-speed mark input across CQ, MCQ, and Practical components
     with Enter key navigation, separate component pass validation, and live calculations.
     """
+    school = getattr(request, 'school', None)
     has_filter_submission = ('class_level' in request.GET and 'subject' in request.GET) or request.method == 'POST'
 
     if has_filter_submission:
-        form = MarksFilterForm(request.GET or None)
+        form = MarksFilterForm(request.GET or None, school=school)
     else:
         initial_data = {}
         exam_id = request.GET.get('exam')
         if exam_id:
-            exam_obj = Exam.objects.filter(id=exam_id).select_related('session').first()
+            exam_obj = Exam.objects.filter(get_tenant_school_filter(school), id=exam_id).select_related('session').first()
             if exam_obj:
                 initial_data['exam'] = exam_obj
                 initial_data['session'] = exam_obj.session
@@ -128,7 +137,7 @@ def marks_entry(request):
         group = request.GET.get('group')
         if group:
             initial_data['group'] = group
-        form = MarksFilterForm(initial=initial_data)
+        form = MarksFilterForm(initial=initial_data, school=school)
 
     student_rows = []
     exam_subject = None
@@ -1303,7 +1312,8 @@ def batch_report_cards(request, exam_id, class_level_id):
 @login_required
 @teacher_required
 def tabulation_sheet(request):
-    form = TabulationFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = TabulationFilterForm(request.GET or None, school=school)
     student_rows = []
     exam_subjects = []
     stats = {}
@@ -1882,7 +1892,8 @@ def result_sheet(request):
     Displays ranked merit list with roll, student name, admission number, group,
     total marks, percentage, GPA, total grade, result status, and failed subject details.
     """
-    form = ResultSheetFilterForm(request.GET or None)
+    school = getattr(request, 'school', None)
+    form = ResultSheetFilterForm(request.GET or None, school=school)
     student_rows = []
     stats = {}
     exam = None

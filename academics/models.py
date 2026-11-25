@@ -18,6 +18,14 @@ class ClassLevel(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            curr = get_current_school()
+            if curr:
+                self.school = curr
+        super().save(*args, **kwargs)
+
     @property
     def has_groups(self):
         """Only Grades 9 and 10 have academic groups (Science, Humanities, Business Studies)."""
@@ -75,6 +83,14 @@ class Subject(models.Model):
     def __str__(self):
         return f"{self.name} ({self.code})"
 
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            curr = get_current_school()
+            if curr:
+                self.school = curr
+        super().save(*args, **kwargs)
+
     @property
     def breakdown_display(self):
         parts = []
@@ -129,6 +145,14 @@ class ClassPeriod(models.Model):
     def __str__(self):
         break_tag = " (Break)" if self.is_break else ""
         return f"{self.name} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')}){break_tag}"
+
+    def save(self, *args, **kwargs):
+        if not self.school_id:
+            from core.middleware import get_current_school
+            curr = get_current_school()
+            if curr:
+                self.school = curr
+        super().save(*args, **kwargs)
 
 
 class TimetableEntry(models.Model):

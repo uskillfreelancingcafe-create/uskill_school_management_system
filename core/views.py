@@ -14,7 +14,7 @@ from finance.models import FeeInvoice, FeePayment, Income, Expense
 from examinations.models import Exam
 from accounts.decorators import admin_required
 from django.core.paginator import Paginator
-from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, get_tenant_school_filter
 from .forms import (
     SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm,
     SchoolRegistrationForm, SchoolTenantEditForm
@@ -28,45 +28,53 @@ def public_home(request):
     Displays public school profile, academic programs, notices, faculty highlights,
     campus facilities, contact information, and portal access gateway.
     """
-    school = SchoolSetting.objects.first()
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    school_tenant = getattr(request, 'school', None)
+    setting = SchoolSetting.objects.filter(school=school_tenant).first() if school_tenant else None
+    if not setting and school_tenant and hasattr(school_tenant, 'setting'):
+        setting = school_tenant.setting
+    if not setting:
+        setting = SchoolSetting.objects.first()
+
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school_tenant), is_current=True).first()
 
     # Core Public Statistics
-    total_students = Student.objects.filter(is_active=True).count()
-    total_teachers = StaffProfile.objects.filter(is_active=True, user__role='TEACHER').count()
+    total_students = Student.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).count()
+    total_teachers = StaffProfile.objects.filter(get_tenant_school_filter(school_tenant), is_active=True, user__role='TEACHER').count()
     if total_teachers == 0:
-        total_teachers = StaffProfile.objects.filter(is_active=True).count()
-    total_classes = ClassLevel.objects.count()
-    total_subjects = Subject.objects.count()
+        total_teachers = StaffProfile.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).count()
+    total_classes = ClassLevel.objects.filter(get_tenant_school_filter(school_tenant)).count()
+    total_subjects = Subject.objects.filter(get_tenant_school_filter(school_tenant)).count()
 
     # Classes & Curriculum
-    classes_list = ClassLevel.objects.all().order_by('numeric_order').prefetch_related('offered_subjects')
+    classes_list = ClassLevel.objects.filter(get_tenant_school_filter(school_tenant)).order_by('numeric_order').prefetch_related('offered_subjects')
 
     # Principal Profile
     principal = StaffProfile.objects.filter(
+        get_tenant_school_filter(school_tenant),
         designation__title__icontains='Principal',
         is_active=True
     ).select_related('user', 'designation', 'department').first()
     if not principal:
-        principal = StaffProfile.objects.filter(is_active=True).select_related('user', 'designation', 'department').first()
+        principal = StaffProfile.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).select_related('user', 'designation', 'department').first()
 
     # Faculty Highlights (Educators)
     faculty_highlights = StaffProfile.objects.filter(
+        get_tenant_school_filter(school_tenant),
         is_active=True,
         user__role='TEACHER'
     ).select_related('user', 'designation', 'department')[:8]
 
     # Department List
-    departments = Department.objects.annotate(staff_count=Count('staffprofile')).filter(staff_count__gt=0)
+    departments = Department.objects.filter(get_tenant_school_filter(school_tenant)).annotate(staff_count=Count('staffprofile')).filter(staff_count__gt=0)
 
     # Notices
-    notices = Notice.objects.filter(is_active=True).order_by('-is_pinned', '-published_date')[:6]
+    notices = Notice.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).order_by('-is_pinned', '-published_date')[:6]
 
     # Published Exams
-    recent_exams = Exam.objects.filter(is_published=True).order_by('-start_date')[:3]
+    recent_exams = Exam.objects.filter(get_tenant_school_filter(school_tenant), is_published=True).order_by('-start_date')[:3]
 
     context = {
-        'school': school,
+        'school': setting,
         'session': current_session,
         'total_students': total_students,
         'total_teachers': total_teachers,
@@ -94,29 +102,43 @@ def dashboard(request):
     this_year = today.year
     this_month = today.month
 
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    school = getattr(request, 'school', None)
+    if not school and getattr(request.user, 'school', None):
+        school = request.user.school
 
-    # Core Counts
-    total_students = Student.objects.filter(is_active=True).count()
-    male_students = Student.objects.filter(is_active=True, gender='M').count()
-    female_students = Student.objects.filter(is_active=True, gender='F').count()
-    other_students = Student.objects.filter(is_active=True, gender='O').count()
+    current_session = None
+    if school:
+        current_session = AcademicSession.objects.filter(school=school, is_current=True).first()
+    if not current_session:
+        current_session = AcademicSession.objects.filter(is_current=True).first()
+
+    # Core Counts (Strictly scoped to active school tenant)
+    students_qs = Student.objects.filter(get_tenant_school_filter(school))
+    total_students = students_qs.filter(is_active=True).count()
+    male_students = students_qs.filter(is_active=True, gender='M').count()
+    female_students = students_qs.filter(is_active=True, gender='F').count()
+    other_students = students_qs.filter(is_active=True, gender='O').count()
     male_pct = round((male_students / total_students * 100), 1) if total_students > 0 else 0
     female_pct = round((female_students / total_students * 100), 1) if total_students > 0 else 0
     other_pct = round((other_students / total_students * 100), 1) if total_students > 0 else 0
 
-    total_staff = StaffProfile.objects.filter(is_active=True).count()
-    male_staff = StaffProfile.objects.filter(is_active=True, gender='M').count()
-    female_staff = StaffProfile.objects.filter(is_active=True, gender='F').count()
-    departments_count = Department.objects.count()
-    total_salary_commitment = StaffProfile.objects.filter(is_active=True).aggregate(Sum('basic_salary'))['basic_salary__sum'] or Decimal('0.00')
-    departments_list = list(Department.objects.annotate(staff_count=Count('staffprofile')).order_by('-staff_count'))
-    recent_staff = list(StaffProfile.objects.filter(is_active=True).select_related('user', 'department', 'designation').order_by('-id')[:5])
-    total_classes = ClassLevel.objects.count()
+    staff_qs = StaffProfile.objects.filter(get_tenant_school_filter(school))
+    total_staff = staff_qs.filter(is_active=True).count()
+    male_staff = staff_qs.filter(is_active=True, gender='M').count()
+    female_staff = staff_qs.filter(is_active=True, gender='F').count()
+    departments_qs = Department.objects.filter(get_tenant_school_filter(school))
+    departments_count = departments_qs.count()
+    total_salary_commitment = staff_qs.filter(is_active=True).aggregate(Sum('basic_salary'))['basic_salary__sum'] or Decimal('0.00')
+    departments_list = list(departments_qs.annotate(staff_count=Count('staffprofile')).order_by('-staff_count'))
+    recent_staff = list(staff_qs.filter(is_active=True).select_related('user', 'department', 'designation').order_by('-id')[:5])
+    classes_qs = ClassLevel.objects.filter(get_tenant_school_filter(school))
+    total_classes = classes_qs.count()
 
-    # 1. Total Fees Collected: this year, this month, all time
-    fees_collected_all_time = FeePayment.objects.aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
-    fees_collected_this_month = FeePayment.objects.filter(
+    # 1. Total Fees Collected: this year, this month, all time (scoped to school)
+    invoices_base = FeeInvoice.objects.filter(get_tenant_school_filter(school))
+    payments_base = FeePayment.objects.filter(get_tenant_school_filter(school))
+    fees_collected_all_time = payments_base.aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+    fees_collected_this_month = payments_base.filter(
         payment_date__year=this_year,
         payment_date__month=this_month
     ).aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
@@ -125,30 +147,32 @@ def dashboard(request):
     fee_year_q = Q(payment_date__year=this_year)
     if current_session:
         fee_year_q |= Q(invoice__session=current_session)
-    fees_collected_this_year = FeePayment.objects.filter(fee_year_q).distinct().aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
+    fees_collected_this_year = payments_base.filter(fee_year_q).distinct().aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
 
     # 2. Total Invoiced & Total Due this year & all time
     inv_year_q = Q(created_at__year=this_year) | Q(due_date__year=this_year)
     if current_session:
         inv_year_q |= Q(session=current_session)
-    invoices_this_year_qs = FeeInvoice.objects.filter(inv_year_q).distinct()
+    invoices_this_year_qs = invoices_base.filter(inv_year_q).distinct()
 
     total_invoiced_this_year = invoices_this_year_qs.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0.00')
     paid_on_invoices_this_year = FeePayment.objects.filter(invoice__in=invoices_this_year_qs).aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0.00')
     total_due_this_year = max(Decimal('0.00'), total_invoiced_this_year - paid_on_invoices_this_year)
 
-    total_invoiced_all_time = FeeInvoice.objects.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0.00')
+    total_invoiced_all_time = invoices_base.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0.00')
     total_due_all_time = max(Decimal('0.00'), total_invoiced_all_time - fees_collected_all_time)
 
     # 3. Expenses: this year, this month, all time
-    total_expenses_all_time = Expense.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
-    total_expenses_this_year = Expense.objects.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
-    total_expenses_this_month = Expense.objects.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    expenses_base = Expense.objects.filter(get_tenant_school_filter(school))
+    total_expenses_all_time = expenses_base.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    total_expenses_this_year = expenses_base.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    total_expenses_this_month = expenses_base.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
 
     # 4. Income: Miscellaneous Income + Fees Collected
-    misc_income_all_time = Income.objects.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
-    misc_income_this_year = Income.objects.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
-    misc_income_this_month = Income.objects.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    incomes_base = Income.objects.filter(get_tenant_school_filter(school))
+    misc_income_all_time = incomes_base.aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    misc_income_this_year = incomes_base.filter(date__year=this_year).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
+    misc_income_this_month = incomes_base.filter(date__year=this_year, date__month=this_month).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
 
     total_income_this_month = fees_collected_this_month + misc_income_this_month
     total_income_this_year = fees_collected_this_year + misc_income_this_year
@@ -160,23 +184,17 @@ def dashboard(request):
     net_balance_all_time = total_income_all_time - total_expenses_all_time
 
     # 5. Classwise Students and Grade 9 & 10 Groups Breakdown
-    # Fetch active enrollments (prefer current session if available)
-    if current_session and StudentEnrollment.objects.filter(session=current_session).exists():
-        enrollment_qs = StudentEnrollment.objects.filter(
-            session=current_session,
-            student__is_active=True
-        ).select_related('student', 'class_level', 'section')
-    else:
-        enrollment_qs = StudentEnrollment.objects.filter(
-            student__is_active=True
-        ).select_related('student', 'class_level', 'section')
+    enrollment_qs = StudentEnrollment.objects.filter(student__is_active=True).filter(get_tenant_school_filter(school, prefix='student__'))
+    if current_session and enrollment_qs.filter(session=current_session).exists():
+        enrollment_qs = enrollment_qs.filter(session=current_session)
+    enrollment_qs = enrollment_qs.select_related('student', 'class_level', 'section')
 
     # Group enrollments by class
     enrollments_by_class = {}
     for enr in enrollment_qs:
         enrollments_by_class.setdefault(enr.class_level_id, []).append(enr)
 
-    all_classes = ClassLevel.objects.prefetch_related('sections').all().order_by('numeric_order')
+    all_classes = classes_qs.prefetch_related('sections').order_by('numeric_order')
     classwise_students = []
 
     # Aggregators for Grades 9 and 10 high school summaries
@@ -318,7 +336,7 @@ def dashboard(request):
             'groups': groups_data,
         })
 
-    recent_students = Student.objects.order_by('-id')[:5]
+    recent_students = list(students_qs.filter(is_active=True).order_by('-id')[:5])
 
     context = {
         'total_students': total_students,
@@ -450,14 +468,20 @@ def teacher_dashboard(request):
 @login_required
 @admin_required
 def school_settings(request):
-    setting = SchoolSetting.objects.first()
+    school = getattr(request, 'school', None)
+    setting = SchoolSetting.objects.filter(school=school).first() if school else None
+    if not setting and school and hasattr(school, 'setting'):
+        setting = school.setting
+    if not setting:
+        setting = SchoolSetting.objects.first()
     if not setting:
         setting = SchoolSetting.objects.create(
-            school_name="EduManage International School",
-            school_motto="Excellence in Education & Leadership",
-            email="info@edumanage.edu",
-            phone="+1 (555) 019-2834",
-            address="100 Academic Way, Education City",
+            school=school,
+            school_name=school.name if school else "EduManage International School",
+            school_motto=school.motto if school else "Excellence in Education & Leadership",
+            email=school.email if school else "info@edumanage.edu",
+            phone=school.phone if school else "+1 (555) 019-2834",
+            address=school.address if school else "100 Academic Way, Education City",
         )
 
     school_form = SchoolSettingForm(instance=setting)
@@ -469,13 +493,19 @@ def school_settings(request):
         if action == 'update_school':
             school_form = SchoolSettingForm(request.POST, request.FILES, instance=setting)
             if school_form.is_valid():
-                school_form.save()
+                st = school_form.save(commit=False)
+                if school and not st.school_id:
+                    st.school = school
+                st.save()
                 messages.success(request, "Institutional branding and profile details saved successfully!")
                 return redirect('school_settings')
         elif action == 'add_session':
             session_form = AcademicSessionForm(request.POST)
             if session_form.is_valid():
-                ses = session_form.save()
+                ses = session_form.save(commit=False)
+                if school and not ses.school_id:
+                    ses.school = school
+                ses.save()
                 messages.success(request, f"Academic session '{ses.name}' registered!")
                 return redirect('school_settings')
         elif action == 'add_term':
@@ -486,7 +516,9 @@ def school_settings(request):
                 return redirect('school_settings')
         elif action == 'set_active_session':
             session_id = request.POST.get('session_id')
-            ses = get_object_or_404(AcademicSession, id=session_id)
+            ses = get_object_or_404(AcademicSession.objects.filter(get_tenant_school_filter(school)), id=session_id)
+            # Unset active session only for this school
+            AcademicSession.objects.filter(get_tenant_school_filter(school)).update(is_current=False)
             ses.is_current = True
             ses.save()
             messages.success(request, f"Active academic session switched to '{ses.name}'!")
@@ -506,43 +538,43 @@ def school_settings(request):
                 from finance.models import FeePayment, FeeInvoice, FeeStructure, Income, Expense, SalaryPayment
                 from academics.models import TimetableEntry, ClassSubject, ClassPeriod, Section, ClassLevel, Subject
                 from students.models import StudentEnrollment, Student
+                from staff.models import StaffProfile, Department, Designation
                 from django.contrib.auth import get_user_model
 
                 User = get_user_model()
 
-                # 1. Clear examination marks and exam configs
-                StudentMark.objects.all().delete()
-                ExamSubject.objects.all().delete()
-                Exam.objects.all().delete()
+                # 1. Clear examination marks and exam configs for this school
+                StudentMark.objects.filter(exam_subject__exam__in=Exam.objects.filter(get_tenant_school_filter(school))).delete()
+                ExamSubject.objects.filter(exam__in=Exam.objects.filter(get_tenant_school_filter(school))).delete()
+                Exam.objects.filter(get_tenant_school_filter(school)).delete()
 
                 # 2. Clear attendance registers
-                StudentAttendance.objects.all().delete()
-                StaffAttendance.objects.all().delete()
+                StudentAttendance.objects.filter(get_tenant_school_filter(school)).delete()
+                StaffAttendance.objects.filter(get_tenant_school_filter(school)).delete()
 
                 # 3. Clear finance and fee records
-                FeePayment.objects.all().delete()
-                FeeInvoice.objects.all().delete()
-                FeeStructure.objects.all().delete()
-                Income.objects.all().delete()
-                Expense.objects.all().delete()
-                SalaryPayment.objects.all().delete()
+                FeePayment.objects.filter(get_tenant_school_filter(school)).delete()
+                FeeInvoice.objects.filter(get_tenant_school_filter(school)).delete()
+                FeeStructure.objects.filter(class_level__in=ClassLevel.objects.filter(get_tenant_school_filter(school))).delete()
+                Income.objects.filter(get_tenant_school_filter(school)).delete()
+                Expense.objects.filter(get_tenant_school_filter(school)).delete()
+                SalaryPayment.objects.filter(staff__in=StaffProfile.objects.filter(get_tenant_school_filter(school))).delete()
 
                 # 4. Clear timetables
-                TimetableEntry.objects.all().delete()
-                ClassSubject.objects.all().delete()
+                TimetableEntry.objects.filter(class_level__in=ClassLevel.objects.filter(get_tenant_school_filter(school))).delete()
+                ClassSubject.objects.filter(class_level__in=ClassLevel.objects.filter(get_tenant_school_filter(school))).delete()
 
                 # 5. Clear student enrollments and students
-                StudentEnrollment.objects.all().delete()
-                Student.objects.all().delete()
+                StudentEnrollment.objects.filter(student__in=Student.objects.filter(get_tenant_school_filter(school))).delete()
+                Student.objects.filter(get_tenant_school_filter(school)).delete()
 
                 # 6. Delete student & parent auth accounts, preserve admin
-                User.objects.filter(role__in=[User.Role.STUDENT, User.Role.PARENT]).delete()
+                User.objects.filter(get_tenant_school_filter(school), role__in=[User.Role.STUDENT, User.Role.PARENT]).delete()
 
                 # 7. Optional staff directory cleanup
                 if clear_staff:
-                    from staff.models import StaffProfile, Department, Designation
-                    StaffProfile.objects.all().delete()
-                    User.objects.filter(role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).exclude(id=request.user.id).delete()
+                    StaffProfile.objects.filter(get_tenant_school_filter(school)).delete()
+                    User.objects.filter(get_tenant_school_filter(school), role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).exclude(id=request.user.id).delete()
 
                 # 8. Reset institutional branding
                 setting.school_name = new_school_name
@@ -555,16 +587,16 @@ def school_settings(request):
                 setting.save()
 
                 # 9. Ensure standard grade scales
-                GradeScale.objects.all().delete()
-                GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
-                GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
-                GradeScale.objects.create(grade_name='A-', min_score=60.00, max_score=69.99, grade_point=3.50, remark='Good')
-                GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=59.99, grade_point=3.00, remark='Satisfactory')
-                GradeScale.objects.create(grade_name='C', min_score=40.00, max_score=49.99, grade_point=2.00, remark='Pass')
-                GradeScale.objects.create(grade_name='D', min_score=33.00, max_score=39.99, grade_point=1.00, remark='Pass')
-                GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=32.99, grade_point=0.00, remark='Fail')
+                GradeScale.objects.filter(get_tenant_school_filter(school)).delete()
+                GradeScale.objects.create(school=school, grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
+                GradeScale.objects.create(school=school, grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
+                GradeScale.objects.create(school=school, grade_name='A-', min_score=60.00, max_score=69.99, grade_point=3.50, remark='Good')
+                GradeScale.objects.create(school=school, grade_name='B', min_score=50.00, max_score=59.99, grade_point=3.00, remark='Satisfactory')
+                GradeScale.objects.create(school=school, grade_name='C', min_score=40.00, max_score=49.99, grade_point=2.00, remark='Pass')
+                GradeScale.objects.create(school=school, grade_name='D', min_score=33.00, max_score=39.99, grade_point=1.00, remark='Pass')
+                GradeScale.objects.create(school=school, grade_name='F', min_score=0.00, max_score=32.99, grade_point=0.00, remark='Fail')
 
-                # 10. Re-seed the 21 standard NCTB curriculum subjects & classes
+                # 10. Re-seed the 21 standard NCTB curriculum subjects & classes for this school
                 from django.core.management import call_command
                 try:
                     call_command('seed_nctb_subjects')
@@ -577,7 +609,7 @@ def school_settings(request):
             )
             return redirect('school_settings')
 
-    sessions = AcademicSession.objects.prefetch_related('terms').order_by('-start_date')
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).prefetch_related('terms').order_by('-start_date')
 
     context = {
         'school_form': school_form,
@@ -597,20 +629,22 @@ def notice_list(request):
     Modern Notice Manager:
     Lists all school notices with search, category filtering, stats, and action modals.
     """
+    school = getattr(request, 'school', None)
     search_query = request.GET.get('q', '').strip()
     category_filter = request.GET.get('category', '').strip()
     status_filter = request.GET.get('status', '').strip()
 
-    notices_qs = Notice.objects.all()
+    base_notices = Notice.objects.filter(get_tenant_school_filter(school))
+    notices_qs = base_notices
 
     # Stat counters
-    total_notices = Notice.objects.count()
-    pinned_count = Notice.objects.filter(is_pinned=True).count()
-    active_count = Notice.objects.filter(is_active=True).count()
-    academic_count = Notice.objects.filter(category=Notice.Category.ACADEMIC).count()
-    exam_count = Notice.objects.filter(category=Notice.Category.EXAMINATION).count()
-    event_count = Notice.objects.filter(category=Notice.Category.EVENT).count()
-    admission_count = Notice.objects.filter(category=Notice.Category.ADMISSION).count()
+    total_notices = base_notices.count()
+    pinned_count = base_notices.filter(is_pinned=True).count()
+    active_count = base_notices.filter(is_active=True).count()
+    academic_count = base_notices.filter(category=Notice.Category.ACADEMIC).count()
+    exam_count = base_notices.filter(category=Notice.Category.EXAMINATION).count()
+    event_count = base_notices.filter(category=Notice.Category.EVENT).count()
+    admission_count = base_notices.filter(category=Notice.Category.ADMISSION).count()
 
     # Search
     if search_query:
@@ -667,7 +701,12 @@ def notice_create(request):
     if request.method == 'POST':
         form = NoticeForm(request.POST, request.FILES)
         if form.is_valid():
-            notice = form.save()
+            notice = form.save(commit=False)
+            school = getattr(request, 'school', None)
+            if school and not notice.school_id:
+                notice.school = school
+            notice.created_by = request.user
+            notice.save()
             messages.success(request, f"Notice '{notice.title}' published successfully!")
         else:
             messages.error(request, "Failed to create notice. Please verify all required fields.")
@@ -680,7 +719,8 @@ def notice_edit(request, notice_id):
     """
     Updates an existing school notice.
     """
-    notice = get_object_or_404(Notice, id=notice_id)
+    school = getattr(request, 'school', None)
+    notice = get_object_or_404(Notice.objects.filter(get_tenant_school_filter(school)), id=notice_id)
     if request.method == 'POST':
         form = NoticeForm(request.POST, request.FILES, instance=notice)
         if form.is_valid():
@@ -701,10 +741,12 @@ def notice_delete(request, notice_id):
     """
     Deletes a school notice.
     """
-    notice = get_object_or_404(Notice, id=notice_id)
+    school = getattr(request, 'school', None)
+    notice = get_object_or_404(Notice.objects.filter(get_tenant_school_filter(school)), id=notice_id)
     title = notice.title
     notice.delete()
     messages.success(request, f"Notice '{title}' has been deleted.")
+    return redirect('notice_list')
     return redirect('notice_list')
 
 

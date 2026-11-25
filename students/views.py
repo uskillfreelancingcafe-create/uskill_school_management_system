@@ -16,7 +16,7 @@ from django.core.files.base import ContentFile
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm, StudentEditForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
-from core.models import AcademicSession, SchoolSetting, Notice
+from core.models import AcademicSession, SchoolSetting, Notice, get_tenant_school_filter
 from accounts.models import User
 from accounts.decorators import teacher_required, admin_required
 from .account_services import create_or_link_student_account, bulk_create_student_accounts, clean_student_username
@@ -32,21 +32,22 @@ from finance.models import FeeInvoice
 
 @login_required
 def student_list(request):
+    school = getattr(request, 'school', None)
     query = request.GET.get('q', '')
     class_filter = request.GET.get('class_level', '')
     session_filter = request.GET.get('session', '')
     privilege_filter = request.GET.get('privilege', '')
 
-    sessions = AcademicSession.objects.all().order_by('-start_date')
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
 
     selected_session = None
     if session_filter and session_filter.isdigit():
-        selected_session = AcademicSession.objects.filter(id=int(session_filter)).first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=int(session_filter)).first()
     elif not session_filter and current_session:
         selected_session = current_session
 
-    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    enrollments = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__')).select_related('student', 'class_level', 'section', 'session')
 
     if selected_session:
         enrollments = enrollments.filter(session=selected_session)
@@ -68,12 +69,13 @@ def student_list(request):
     if privilege_filter:
         enrollments = enrollments.filter(student__privilege=privilege_filter)
 
-    classes = ClassLevel.objects.all()
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
     for cl in classes:
         cl.is_selected = (cl.id == selected_class_id)
-        cl.student_count = cl.enrolled_students.filter(session=selected_session).count() if selected_session else cl.enrolled_students.count()
+        cl.student_count = cl.enrolled_students.filter(get_tenant_school_filter(school, prefix='student__'), session=selected_session).count() if selected_session else cl.enrolled_students.filter(get_tenant_school_filter(school, prefix='student__')).count()
 
-    total_students_count = StudentEnrollment.objects.filter(session=selected_session).count() if selected_session else StudentEnrollment.objects.count()
+    base_count_qs = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__'))
+    total_students_count = base_count_qs.filter(session=selected_session).count() if selected_session else base_count_qs.count()
 
     context = {
         'enrollments': enrollments,
@@ -92,13 +94,17 @@ def student_list(request):
 
 @login_required
 def student_admission(request):
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
-        form = StudentAdmissionForm(request.POST, request.FILES)
+        form = StudentAdmissionForm(request.POST, request.FILES, school=school)
         if form.is_valid():
             try:
                 with transaction.atomic():
                     # 1. Save Student profile
-                    student = form.save()
+                    student = form.save(commit=False)
+                    if school and not student.school_id:
+                        student.school = school
+                    student.save()
 
                     # Handle repositioned photo if supplied via client crop modal
                     repo_b64 = request.POST.get('repositioned_photo_base64')
@@ -126,21 +132,22 @@ def student_admission(request):
             except Exception as e:
                 messages.error(request, f"Error saving enrollment: {str(e)}")
     else:
-        form = StudentAdmissionForm()
+        form = StudentAdmissionForm(school=school)
 
     return render(request, 'students/student_admission.html', {'form': form})
 
 
 @login_required
 def student_detail(request, student_id):
-    student = get_object_or_404(Student, id=student_id)
+    school = getattr(request, 'school', None)
+    student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
     enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
 
     # Latest enrollment (most recent academic year)
     latest_enrollment = enrollments.first()
 
     # Active academic session enrollment (if any)
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     active_session_enrollment = enrollments.filter(session=current_session).first() if current_session else None
 
     # Primary enrollment to display: prefer active session if enrolled, otherwise latest
@@ -210,7 +217,8 @@ def student_detail(request, student_id):
 
 @login_required
 def student_edit(request, student_id):
-    student = get_object_or_404(Student, id=student_id)
+    school = getattr(request, 'school', None)
+    student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
 
     # Permission check: Admin or Teacher only
     if not (request.user.is_school_admin or request.user.is_teacher):
@@ -219,12 +227,12 @@ def student_edit(request, student_id):
 
     enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
     latest_enrollment = enrollments.first()
-    current_session = AcademicSession.objects.filter(is_current=True).first()
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     active_session_enrollment = enrollments.filter(session=current_session).first() if current_session else None
     current_enrollment = active_session_enrollment or latest_enrollment
 
-    sessions = AcademicSession.objects.all().order_by('-start_date')
-    classes = ClassLevel.objects.prefetch_related('sections').all()
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).prefetch_related('sections').order_by('numeric_order')
 
     class_sections_map = {}
     for cl in classes:
@@ -241,7 +249,8 @@ def student_edit(request, student_id):
             request.POST,
             request.FILES,
             instance=student,
-            current_enrollment=current_enrollment
+            current_enrollment=current_enrollment,
+            school=school
         )
         if form.is_valid():
             try:
@@ -278,7 +287,8 @@ def student_edit(request, student_id):
     else:
         form = StudentEditForm(
             instance=student,
-            current_enrollment=current_enrollment
+            current_enrollment=current_enrollment,
+            school=school
         )
 
     context = {
@@ -345,15 +355,18 @@ def student_portal(request):
     student = None
     is_preview = False
     all_students = []
+    school = getattr(request, 'school', None)
 
     if hasattr(request.user, 'student_profile') and request.user.student_profile:
         student = request.user.student_profile
+        if not school:
+            school = student.school
     elif request.user.is_school_admin or request.user.is_teacher:
         is_preview = True
-        all_students = Student.objects.all().order_by('first_name', 'last_name')
+        all_students = Student.objects.filter(get_tenant_school_filter(school)).order_by('first_name', 'last_name')
         student_id = request.GET.get('student_id')
         if student_id:
-            student = get_object_or_404(Student, id=student_id)
+            student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
         else:
             student = all_students.first()
 
@@ -362,6 +375,9 @@ def student_portal(request):
         if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
             return render(request, 'students/no_profile.html')
         return redirect('dashboard')
+
+    if not school and getattr(student, 'school', None):
+        school = student.school
 
     # Handle Student Self-Service Password Change
     if request.method == 'POST' and request.POST.get('action') == 'change_password':
@@ -429,10 +445,11 @@ def student_portal(request):
     attendance_records = all_attendance.order_by('-date')[:15]
 
     # Active notices for students and parents
-    notices = Notice.objects.filter(is_active=True).order_by('-is_pinned', '-published_date', '-id')[:15]
+    notices = Notice.objects.filter(get_tenant_school_filter(school), is_active=True).order_by('-is_pinned', '-published_date', '-id')[:15]
 
     # Class Timetable Matrix for this student's class and section
     timetable_matrix = []
+    timetable_periods = ClassPeriod.objects.filter(get_tenant_school_filter(school)).order_by('period_number', 'start_time')
     timetable_periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
     if current_enrollment and timetable_periods.exists():
         entries = TimetableEntry.objects.filter(
@@ -507,18 +524,19 @@ CSV_STUDENT_COLUMNS = [
 
 @login_required
 def export_students_csv(request):
+    school = getattr(request, 'school', None)
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = 'attachment; filename="student_directory.csv"'
 
     writer = csv.writer(response)
     writer.writerow(CSV_STUDENT_COLUMNS)
 
-    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    enrollments = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__')).select_related('student', 'class_level', 'section', 'session')
     session_id = request.GET.get('session')
     if session_id and str(session_id).isdigit():
         enrollments = enrollments.filter(session_id=int(session_id))
     elif not session_id and request.GET.get('all_sessions') != '1':
-        current_session = AcademicSession.objects.filter(is_current=True).first()
+        current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if current_session and enrollments.filter(session=current_session).exists():
             enrollments = enrollments.filter(session=current_session)
 
@@ -559,7 +577,7 @@ def export_students_csv(request):
     # If no specific class or section filter is requested, also include any unenrolled students
     # so a complete backup captures every student profile in the database
     if not class_id and not section_id:
-        unenrolled = Student.objects.exclude(id__in=enrolled_student_ids)
+        unenrolled = Student.objects.filter(get_tenant_school_filter(school)).exclude(id__in=enrolled_student_ids)
         if privilege:
             unenrolled = unenrolled.filter(privilege=privilege)
         for st in unenrolled:
@@ -588,7 +606,8 @@ def export_students_csv(request):
 
 @login_required
 def student_id_card_pdf(request, student_id):
-    student = get_object_or_404(Student, id=student_id)
+    school = getattr(request, 'school', None)
+    student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
 
     # Permission check: Admin, Teacher, or Student viewing their own card
     is_authorized = (
@@ -603,16 +622,18 @@ def student_id_card_pdf(request, student_id):
     session_id = request.GET.get('session_id')
     session = None
     if session_id and session_id.isdigit():
-        session = AcademicSession.objects.filter(id=int(session_id)).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=int(session_id)).first()
 
-    school = SchoolSetting.objects.first()
-    if not school:
-        school = SchoolSetting(
+    setting = SchoolSetting.objects.filter(school=school).first() if school else None
+    if not setting and school and hasattr(school, 'setting'):
+        setting = school.setting
+    if not setting:
+        setting = SchoolSetting.objects.first() or SchoolSetting(
             school_name="EduManage International School",
             school_motto="Excellence in Education",
             phone="+1 (555) 019-2834"
         )
-    pdf_content = generate_single_id_card_pdf(student, session=session, school=school)
+    pdf_content = generate_single_id_card_pdf(student, session=session, school=setting)
 
     response = HttpResponse(pdf_content, content_type='application/pdf')
     filename = f"student_id_{student.admission_number}.pdf"
@@ -622,20 +643,21 @@ def student_id_card_pdf(request, student_id):
 
 @teacher_required
 def bulk_id_cards_view(request):
-    sessions = AcademicSession.objects.all().order_by('-start_date')
-    classes = ClassLevel.objects.all().order_by('numeric_order')
+    school = getattr(request, 'school', None)
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
 
     session_id = request.GET.get('session')
     if session_id and session_id.isdigit():
-        selected_session = AcademicSession.objects.filter(id=int(session_id)).first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=int(session_id)).first()
     else:
-        selected_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
 
     class_id = request.GET.get('class_level')
     selected_class = None
     sections = []
     if class_id and class_id.isdigit():
-        selected_class = ClassLevel.objects.filter(id=int(class_id)).first()
+        selected_class = ClassLevel.objects.filter(get_tenant_school_filter(school), id=int(class_id)).first()
         if selected_class:
             sections = selected_class.sections.all().order_by('name')
 
@@ -644,7 +666,7 @@ def bulk_id_cards_view(request):
     if section_id and section_id.isdigit():
         selected_section = Section.objects.filter(id=int(section_id)).first()
 
-    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    enrollments = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__')).select_related('student', 'class_level', 'section', 'session')
     if selected_session:
         enrollments = enrollments.filter(session=selected_session)
     if selected_class:
@@ -656,9 +678,11 @@ def bulk_id_cards_view(request):
         'class_level__numeric_order', 'section__name', 'roll_number'
     )
 
-    school = SchoolSetting.objects.first()
-    if not school:
-        school = SchoolSetting(
+    setting = SchoolSetting.objects.filter(school=school).first() if school else None
+    if not setting and school and hasattr(school, 'setting'):
+        setting = school.setting
+    if not setting:
+        setting = SchoolSetting.objects.first() or SchoolSetting(
             school_name="EduManage International School",
             school_motto="Excellence in Education",
             phone="+1 (555) 019-2834"
@@ -677,24 +701,25 @@ def bulk_id_cards_view(request):
         'selected_section': selected_section,
         'enrollments': enrollments_list,
         'total_cards': len(enrollments_list),
-        'school': school,
+        'school': setting,
     }
     return render(request, 'students/bulk_id_cards.html', context)
 
 
 @teacher_required
 def bulk_id_cards_pdf(request):
+    school = getattr(request, 'school', None)
     session_id = request.GET.get('session')
     class_id = request.GET.get('class_level')
     section_id = request.GET.get('section')
 
     session = None
     if session_id and session_id.isdigit():
-        session = AcademicSession.objects.filter(id=int(session_id)).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=int(session_id)).first()
     if not session:
-        session = AcademicSession.objects.filter(is_current=True).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
 
-    enrollments = StudentEnrollment.objects.select_related('student', 'class_level', 'section', 'session')
+    enrollments = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__')).select_related('student', 'class_level', 'section', 'session')
     if session:
         enrollments = enrollments.filter(session=session)
     if class_id and class_id.isdigit():
@@ -710,14 +735,16 @@ def bulk_id_cards_pdf(request):
         messages.warning(request, "No students found matching the selected criteria to generate ID cards.")
         return redirect('bulk_id_cards_view')
 
-    school = SchoolSetting.objects.first()
-    if not school:
-        school = SchoolSetting(
+    setting = SchoolSetting.objects.filter(school=school).first() if school else None
+    if not setting and school and hasattr(school, 'setting'):
+        setting = school.setting
+    if not setting:
+        setting = SchoolSetting.objects.first() or SchoolSetting(
             school_name="EduManage International School",
             school_motto="Excellence in Education",
             phone="+1 (555) 019-2834"
         )
-    pdf_content = generate_bulk_id_cards_pdf(enrollments, session=session, school=school)
+    pdf_content = generate_bulk_id_cards_pdf(enrollments, session=session, school=setting)
 
     response = HttpResponse(pdf_content, content_type='application/pdf')
     class_label = "all"
@@ -826,24 +853,26 @@ def api_next_admission_number(request):
     if not (request.user.is_school_admin or request.user.is_teacher):
         return JsonResponse({'error': 'Unauthorized'}, status=403)
 
+    school = getattr(request, 'school', None)
     session_id = request.GET.get('session')
     class_id = request.GET.get('class_level')
     section_id = request.GET.get('section')
     class_name = request.GET.get('class_name')
     year = request.GET.get('year')
 
-    session = AcademicSession.objects.filter(id=session_id).first() if session_id and session_id.isdigit() else None
+    session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first() if session_id and session_id.isdigit() else None
     if not session:
-        session = AcademicSession.objects.filter(is_current=True).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
 
-    class_level = ClassLevel.objects.filter(id=class_id).first() if class_id and class_id.isdigit() else None
+    class_level = ClassLevel.objects.filter(get_tenant_school_filter(school), id=class_id).first() if class_id and class_id.isdigit() else None
     section = Section.objects.filter(id=section_id).first() if section_id and section_id.isdigit() else None
 
     adm_no = generate_next_admission_number(
         class_level=class_level,
         session=session,
         year=year,
-        class_name=class_name
+        class_name=class_name,
+        school=school
     )
 
     raw_class = class_name
@@ -871,7 +900,7 @@ def api_next_admission_number(request):
     prefix = f"{y}{grade_code}"
 
     # Query enrollments for count and roll sequencing
-    enrollments_qs = StudentEnrollment.objects.filter(student__is_active=True).select_related('student', 'section', 'class_level')
+    enrollments_qs = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__'), student__is_active=True).select_related('student', 'section', 'class_level')
     if session:
         enrollments_qs = enrollments_qs.filter(session=session)
     if class_level:
@@ -1008,16 +1037,18 @@ def bulk_student_admission(request):
         messages.error(request, "Access restricted to school staff and administrators.")
         return redirect('student_list')
 
-    sessions = AcademicSession.objects.all().order_by('-start_date')
-    current_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
-    classes = ClassLevel.objects.prefetch_related('sections').all()
+    school = getattr(request, 'school', None)
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).prefetch_related('sections').order_by('numeric_order')
 
     class_sections_map = {}
     for cl in classes:
-        cl.student_count = cl.enrolled_students.filter(session=current_session).count()
+        cl.student_count = cl.enrolled_students.filter(get_tenant_school_filter(school, prefix='student__'), session=current_session).count()
         class_sections_map[cl.id] = []
         for s in cl.sections.all():
             sec_count = StudentEnrollment.objects.filter(
+                get_tenant_school_filter(school, prefix='student__'),
                 session=current_session, class_level=cl, section=s
             ).count()
             class_sections_map[cl.id].append({
@@ -1036,8 +1067,8 @@ def bulk_student_admission(request):
             photos_zip = request.FILES.get('photos_zip')
             photos_map = _extract_photos_map(photos_zip) if photos_zip else {}
 
-            session = AcademicSession.objects.filter(id=session_id).first() if session_id else None
-            class_level = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
+            session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first() if session_id else None
+            class_level = ClassLevel.objects.filter(get_tenant_school_filter(school), id=class_level_id).first() if class_level_id else None
             section = Section.objects.filter(id=section_id, class_level=class_level).first() if section_id and class_level else None
 
             if not session:
@@ -1118,11 +1149,12 @@ def bulk_student_admission(request):
                     adm_no = generate_next_admission_number(
                         class_level=class_level,
                         session=session,
-                        existing_in_batch=seen_admission_numbers
+                        existing_in_batch=seen_admission_numbers,
+                        school=school
                     )
                 if adm_no in seen_admission_numbers:
                     row_errors.append(f"Duplicate admission number '{adm_no}' in submission")
-                elif Student.objects.filter(admission_number=adm_no).exists():
+                elif Student.objects.filter(get_tenant_school_filter(school), admission_number=adm_no).exists():
                     row_errors.append(f"Admission number '{adm_no}' already exists in database")
                 else:
                     seen_admission_numbers.add(adm_no)
@@ -1181,6 +1213,8 @@ def bulk_student_admission(request):
                 for item in valid_rows:
                     roll = item.pop('roll_number')
                     photo_file = item.pop('photo_file', None)
+                    if school and 'school' not in item:
+                        item['school'] = school
                     student = Student.objects.create(**item)
                     if photo_file:
                         student.photo = photo_file
@@ -1239,10 +1273,10 @@ def bulk_student_admission(request):
             class_level_id = request.POST.get('class_level')
             section_id = request.POST.get('section')
 
-            default_session = AcademicSession.objects.filter(id=session_id).first() if session_id else current_session
+            default_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first() if session_id else current_session
             if not default_session:
-                default_session = AcademicSession.objects.first()
-            default_class = ClassLevel.objects.filter(id=class_level_id).first() if class_level_id else None
+                default_session = AcademicSession.objects.filter(get_tenant_school_filter(school)).first()
+            default_class = ClassLevel.objects.filter(get_tenant_school_filter(school), id=class_level_id).first() if class_level_id else None
             default_section = Section.objects.filter(id=section_id, class_level=default_class).first() if section_id and default_class else None
 
             try:
@@ -1311,7 +1345,7 @@ def bulk_student_admission(request):
 
                     target_session = default_session
                     if row_session_name:
-                        matched_session = AcademicSession.objects.filter(name__iexact=row_session_name).first()
+                        matched_session = AcademicSession.objects.filter(get_tenant_school_filter(school), name__iexact=row_session_name).first()
                         if matched_session:
                             target_session = matched_session
 
@@ -1321,9 +1355,9 @@ def bulk_student_admission(request):
 
                     target_class = default_class
                     if row_class_name:
-                        target_class = ClassLevel.objects.filter(name__iexact=row_class_name).first()
+                        target_class = ClassLevel.objects.filter(get_tenant_school_filter(school), name__iexact=row_class_name).first()
                         if not target_class:
-                            target_class = ClassLevel.objects.filter(name__icontains=row_class_name).first()
+                            target_class = ClassLevel.objects.filter(get_tenant_school_filter(school), name__icontains=row_class_name).first()
                         if not target_class:
                             errors.append(f"Line {line_idx}: Class '{row_class_name}' does not exist.")
                             continue
@@ -1350,7 +1384,7 @@ def bulk_student_admission(request):
 
                     existing_student = None
                     if adm_no:
-                        existing_student = Student.objects.filter(admission_number=adm_no).first()
+                        existing_student = Student.objects.filter(get_tenant_school_filter(school), admission_number=adm_no).first()
 
                     if not roll_str:
                         line_errors.append("Roll number is required")
@@ -1384,7 +1418,8 @@ def bulk_student_admission(request):
                         adm_no = generate_next_admission_number(
                             class_level=target_class,
                             session=target_session,
-                            existing_in_batch=seen_admission_numbers
+                            existing_in_batch=seen_admission_numbers,
+                            school=school
                         )
                     if adm_no in seen_admission_numbers:
                         line_errors.append(f"Duplicate admission number '{adm_no}' in file")
@@ -1430,6 +1465,7 @@ def bulk_student_admission(request):
                                 'parent_relation': p_rel or "Father",
                                 'address': addr,
                                 'is_active': is_active,
+                                'school': school,
                             },
                             'existing_student': existing_student if update_existing else None,
                             'session': target_session,
@@ -1533,7 +1569,8 @@ def generate_student_accounts(request):
     1-Click Bulk Account Generator:
     Creates student portal login accounts for all active students who currently lack one.
     """
-    created_count = bulk_create_student_accounts(default_password='student123')
+    school = getattr(request, 'school', None)
+    created_count = bulk_create_student_accounts(default_password='student123', school=school)
     if created_count > 0:
         messages.success(
             request,
@@ -1551,8 +1588,9 @@ def export_student_credentials_csv(request):
     Exports a clean CSV table with student credentials for distribution to parents/students:
     Admission Number, Student Name, Class, Section, Roll Number, Username, Default Password.
     """
-    current_session = AcademicSession.objects.filter(is_current=True).first()
-    enrollment_qs = StudentEnrollment.objects.select_related(
+    school = getattr(request, 'school', None)
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
+    enrollment_qs = StudentEnrollment.objects.filter(get_tenant_school_filter(school, prefix='student__')).select_related(
         'student', 'class_level', 'section', 'student__user'
     ).filter(student__is_active=True)
     if current_session:
@@ -1598,7 +1636,8 @@ def reset_student_account(request, student_id):
     Allows administrator to create, update credentials (username/password/active status),
     or quick-reset a single student's portal account.
     """
-    student = get_object_or_404(Student, id=student_id)
+    school = getattr(request, 'school', None)
+    student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
     user, created, _ = create_or_link_student_account(student, default_password='student123')
 
     if request.method == 'POST':

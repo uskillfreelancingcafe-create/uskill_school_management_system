@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Q, Count
-from core.models import AcademicSession, SchoolSetting
+from core.models import AcademicSession, SchoolSetting, get_tenant_school_filter
 from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
 from .models import FeeInvoice, FeeInvoiceItem, FeePayment, Income, Expense, SalaryPayment, FeeCategory, FeeStructure, PrivilegeWaiverRule
@@ -28,10 +28,14 @@ from accounts.decorators import accountant_required, admin_required
 @login_required
 @accountant_required
 def invoice_list(request):
+    school = getattr(request, 'school', None)
     status_filter = request.GET.get('status')
     search_query = request.GET.get('q', '').strip()
 
-    invoices = FeeInvoice.objects.select_related('student', 'session').prefetch_related('payments').order_by('-created_at')
+    base_invoices = FeeInvoice.objects.filter(get_tenant_school_filter(school))
+    base_payments = FeePayment.objects.filter(get_tenant_school_filter(school))
+
+    invoices = base_invoices.select_related('student', 'session').prefetch_related('payments').order_by('-created_at')
 
     if status_filter in ['PAID', 'PARTIAL', 'UNPAID']:
         invoices = invoices.filter(status=status_filter)
@@ -46,13 +50,13 @@ def invoice_list(request):
         )
 
     # Aggregations
-    total_invoiced = FeeInvoice.objects.aggregate(Sum('total_amount'))['total_amount__sum'] or 0.00
-    total_collected = FeePayment.objects.aggregate(Sum('amount_paid'))['amount_paid__sum'] or 0.00
+    total_invoiced = base_invoices.aggregate(Sum('total_amount'))['total_amount__sum'] or 0.00
+    total_collected = base_payments.aggregate(Sum('amount_paid'))['amount_paid__sum'] or 0.00
     total_due = float(total_invoiced) - float(total_collected)
 
-    paid_count = FeeInvoice.objects.filter(status='PAID').count()
-    unpaid_count = FeeInvoice.objects.filter(status='UNPAID').count()
-    partial_count = FeeInvoice.objects.filter(status='PARTIAL').count()
+    paid_count = base_invoices.filter(status='PAID').count()
+    unpaid_count = base_invoices.filter(status='UNPAID').count()
+    partial_count = base_invoices.filter(status='PARTIAL').count()
 
     context = {
         'invoices': invoices,
@@ -70,8 +74,9 @@ def invoice_list(request):
 
 @login_required
 def invoice_detail(request, invoice_id):
+    school = getattr(request, 'school', None)
     invoice = get_object_or_404(
-        FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
+        FeeInvoice.objects.filter(get_tenant_school_filter(school)).select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
 
@@ -87,7 +92,7 @@ def invoice_detail(request, invoice_id):
             'payment_date': timezone.localdate(),
         }
     )
-    school = SchoolSetting.objects.first()
+    school_setting = SchoolSetting.objects.filter(get_tenant_school_filter(school)).first()
     enrollment = StudentEnrollment.objects.filter(
         student=invoice.student,
         session=invoice.session
@@ -133,7 +138,7 @@ def invoice_detail(request, invoice_id):
         'invoice': invoice,
         'payments': invoice.payments.all().order_by('-payment_date'),
         'payment_form': payment_form,
-        'school': school,
+        'school': school_setting,
         'enrollment': enrollment,
         'amount_in_words': amount_in_words,
         'total_billed_in_words': total_billed_in_words,
@@ -152,7 +157,8 @@ def invoice_delete(request, invoice_id):
         messages.error(request, "Permission denied: Only administrators can delete invoices.")
         return redirect('invoice_list')
 
-    invoice = get_object_or_404(FeeInvoice, id=invoice_id)
+    school = getattr(request, 'school', None)
+    invoice = get_object_or_404(FeeInvoice, get_tenant_school_filter(school), id=invoice_id)
 
     if request.method == 'POST':
         inv_number = invoice.invoice_number
@@ -166,8 +172,9 @@ def invoice_delete(request, invoice_id):
 
 @login_required
 def invoice_pdf(request, invoice_id):
+    school = getattr(request, 'school', None)
     invoice = get_object_or_404(
-        FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
+        FeeInvoice.objects.filter(get_tenant_school_filter(school)).select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
 
@@ -192,10 +199,14 @@ def invoice_pdf(request, invoice_id):
 @login_required
 @accountant_required
 def invoice_create(request):
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
-        form = FeeInvoiceForm(request.POST)
+        form = FeeInvoiceForm(request.POST, school=school)
         if form.is_valid():
-            inv = form.save()
+            inv = form.save(commit=False)
+            if school and not inv.school_id:
+                inv.school = school
+            inv.save()
 
             # Parse and save line items if submitted (Multi-item Fee Invoice)
             items_json = request.POST.get('invoice_items_json', '').strip()
@@ -206,7 +217,7 @@ def invoice_create(request):
                     created_items = []
                     for item in items_data:
                         cat_id = item.get('category_id')
-                        category = FeeCategory.objects.filter(id=cat_id).first() if cat_id else None
+                        category = FeeCategory.objects.filter(get_tenant_school_filter(school), id=cat_id).first() if cat_id else None
                         desc = (item.get('description') or (category.name if category else 'Fee Item')).strip()
                         unit_p = Decimal(str(item.get('unit_price', 0)))
                         orig_qty = Decimal(str(item.get('quantity', 1)))
@@ -270,6 +281,7 @@ def invoice_create(request):
                         trx_id = request.POST.get('transaction_id', '').strip()
 
                         payment = FeePayment.objects.create(
+                            school=school,
                             invoice=inv,
                             amount_paid=amount_paid,
                             payment_method=pay_method,
@@ -315,10 +327,10 @@ def invoice_create(request):
             initial_data['title'] = initial_title
         if initial_session:
             initial_data['session'] = initial_session
-        form = FeeInvoiceForm(initial=initial_data if initial_data else None)
+        form = FeeInvoiceForm(initial=initial_data if initial_data else None, school=school)
 
     # Build student privilege map for instant live updates in frontend
-    students = Student.objects.filter(is_active=True).values('id', 'first_name', 'last_name', 'admission_number', 'privilege')
+    students = Student.objects.filter(get_tenant_school_filter(school), is_active=True).values('id', 'first_name', 'last_name', 'admission_number', 'privilege')
     students_priv_map = {
         s['id']: {
             'name': f"{s['first_name']} {s['last_name']}",
@@ -342,21 +354,22 @@ def api_student_fee_items(request):
     AJAX endpoint returning student details, class fee categories, unit rates,
     privilege discounts, and suggested quantities for multi-item invoice builder.
     """
+    school = getattr(request, 'school', None)
     student_id = request.GET.get('student') or request.GET.get('student_id')
     session_id = request.GET.get('session') or request.GET.get('session_id')
 
     if not student_id:
         return JsonResponse({'success': False, 'error': 'No student selected.'}, status=400)
 
-    student = Student.objects.filter(id=student_id).first()
+    student = Student.objects.filter(get_tenant_school_filter(school), id=student_id).first()
     if not student:
         return JsonResponse({'success': False, 'error': 'Student not found.'}, status=404)
 
     session = None
     if session_id:
-        session = AcademicSession.objects.filter(id=session_id).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first()
     if not session:
-        session = AcademicSession.objects.filter(is_current=True).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
 
     enrollment = StudentEnrollment.objects.filter(student=student, session=session).select_related('class_level').first()
     if not enrollment:
@@ -468,7 +481,7 @@ def api_student_fee_items(request):
             base_amt = float(t['amount'])
             discount_pct = tuition_discount_pct if is_tuition else other_discount_pct
 
-            cat = FeeCategory.objects.filter(name=cat_name).first()
+            cat = FeeCategory.objects.filter(get_tenant_school_filter(school), name=cat_name).first()
             u = usage.get(cat.id if cat else -1, {
                 'invoiced_qty': Decimal('0'),
                 'paid_qty': Decimal('0'),
@@ -536,7 +549,7 @@ def api_student_fee_items(request):
                 'unit_label': unit_label,
             })
 
-    all_categories = list(FeeCategory.objects.values('id', 'name', 'frequency', 'is_tuition'))
+    all_categories = list(FeeCategory.objects.filter(get_tenant_school_filter(school)).values('id', 'name', 'frequency', 'is_tuition'))
 
     return JsonResponse({
         'success': True,
@@ -577,6 +590,7 @@ def api_calculate_fee(request):
     AJAX endpoint returning suggested fee amount based on student's class fee
     structure and student privilege.
     """
+    school = getattr(request, 'school', None)
     student_id = request.GET.get('student') or request.GET.get('student_id')
     session_id = request.GET.get('session') or request.GET.get('session_id')
     title = request.GET.get('title', '').strip()
@@ -584,15 +598,15 @@ def api_calculate_fee(request):
     if not student_id:
         return JsonResponse({'success': False, 'error': 'No student selected.'}, status=400)
 
-    student = Student.objects.filter(id=student_id).first()
+    student = Student.objects.filter(get_tenant_school_filter(school), id=student_id).first()
     if not student:
         return JsonResponse({'success': False, 'error': 'Student not found.'}, status=404)
 
     session = None
     if session_id:
-        session = AcademicSession.objects.filter(id=session_id).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first()
     if not session:
-        session = AcademicSession.objects.filter(is_current=True).first()
+        session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
 
     data = calculate_fee_for_title(student, session, title)
     return JsonResponse(data)
@@ -605,15 +619,16 @@ def student_annual_fees(request):
     their class and their assigned Privilege (Regular, Scholarship, Donor Family, Half Tuition, Special Waiver).
     Supports filtering by AcademicSession, ClassLevel, Section, and Privilege, plus CSV export.
     """
-    sessions = AcademicSession.objects.all().order_by('-start_date')
+    school = getattr(request, 'school', None)
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
     selected_session_id = request.GET.get('session')
     selected_session = None
     if selected_session_id:
-        selected_session = AcademicSession.objects.filter(id=selected_session_id).first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=selected_session_id).first()
     if not selected_session:
-        selected_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
 
-    classes = ClassLevel.objects.all().order_by('numeric_order')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
     class_id = request.GET.get('class_level')
     section_id = request.GET.get('section')
     privilege_filter = request.GET.get('privilege', '').strip()
@@ -621,6 +636,7 @@ def student_annual_fees(request):
 
     # Query enrollments for the selected session
     enrollment_qs = StudentEnrollment.objects.filter(
+        get_tenant_school_filter(school, prefix='student__'),
         session=selected_session
     ).select_related('student', 'class_level', 'section').order_by('class_level__numeric_order', 'section__name', 'roll_number')
 
@@ -704,7 +720,9 @@ def student_annual_fees(request):
             ])
         return response
 
-    sections = Section.objects.filter(class_level_id=class_id) if class_id else Section.objects.all()
+    sections = Section.objects.filter(class_level__in=classes)
+    if class_id:
+        sections = sections.filter(class_level_id=class_id)
 
     context = {
         'sessions': sessions,
@@ -736,18 +754,19 @@ def fee_structure_list(request):
     Lists and manages class fee structures per academic session.
     Allows adding, updating, and deleting class structures as well as seeding defaults.
     """
-    sessions = AcademicSession.objects.all().order_by('-start_date')
+    school = getattr(request, 'school', None)
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
     selected_session_id = request.GET.get('session')
     selected_session = None
     if selected_session_id:
-        selected_session = AcademicSession.objects.filter(id=selected_session_id).first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=selected_session_id).first()
     if not selected_session:
-        selected_session = AcademicSession.objects.filter(is_current=True).first() or sessions.first()
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'seed_defaults':
-            count = seed_standard_fee_structures(selected_session)
+            count = seed_standard_fee_structures(selected_session, school=school)
             messages.success(request, f"Successfully created/verified standard fee structures for {selected_session.name}!")
             return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'create_structure':
@@ -756,9 +775,9 @@ def fee_structure_list(request):
             cat_id = request.POST.get('category')
             amount_val = request.POST.get('amount')
 
-            sess = AcademicSession.objects.filter(id=session_id).first() or selected_session
-            cl = ClassLevel.objects.filter(id=class_id).first()
-            cat = FeeCategory.objects.filter(id=cat_id).first()
+            sess = AcademicSession.objects.filter(get_tenant_school_filter(school), id=session_id).first() or selected_session
+            cl = ClassLevel.objects.filter(get_tenant_school_filter(school), id=class_id).first()
+            cat = FeeCategory.objects.filter(get_tenant_school_filter(school), id=cat_id).first()
 
             if sess and cl and cat and amount_val:
                 try:
@@ -787,8 +806,8 @@ def fee_structure_list(request):
             return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'save_matrix':
             updated_count = 0
-            for cat in FeeCategory.objects.all():
-                for cl in ClassLevel.objects.all():
+            for cat in FeeCategory.objects.filter(get_tenant_school_filter(school)):
+                for cl in ClassLevel.objects.filter(get_tenant_school_filter(school)):
                     key = f"fee_{cat.id}_{cl.id}"
                     val = request.POST.get(key, '').strip()
                     if val != '':
@@ -818,17 +837,20 @@ def fee_structure_list(request):
                     messages.error(request, f"Error updating fee: {e}")
             return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'create_category':
-            cat_form = FeeCategoryForm(request.POST)
+            cat_form = FeeCategoryForm(request.POST, school=school)
             if cat_form.is_valid():
-                cat = cat_form.save()
+                cat = cat_form.save(commit=False)
+                if school and not cat.school_id:
+                    cat.school = school
+                cat.save()
                 messages.success(request, f"Fee category '{cat.name}' created successfully!")
                 return redirect(f"{request.path}?session={selected_session.id}")
             else:
                 err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in cat_form.errors.items()])
                 messages.error(request, f"Failed to create fee category: {err_msg}")
 
-    classes = ClassLevel.objects.all().order_by('numeric_order')
-    structures = FeeStructure.objects.filter(session=selected_session).select_related('class_level', 'category')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+    structures = FeeStructure.objects.filter(session=selected_session, class_level__in=classes).select_related('class_level', 'category')
 
     # Matrix grouped by class
     class_matrix = []
@@ -841,7 +863,7 @@ def fee_structure_list(request):
             'gross_annual': gross_annual,
         })
 
-    categories = FeeCategory.objects.annotate(structure_count=Count('feestructure')).order_by('name')
+    categories = FeeCategory.objects.filter(get_tenant_school_filter(school)).annotate(structure_count=Count('feestructure')).order_by('name')
 
     # Construct Grade Fee Matrix (Rows = Fee Categories, Columns = Classes)
     fee_matrix = []
@@ -861,8 +883,8 @@ def fee_structure_list(request):
         })
 
     waiver_rules = PrivilegeWaiverRule.objects.all()
-    form = FeeStructureForm(initial={'session': selected_session})
-    category_form = FeeCategoryForm()
+    form = FeeStructureForm(initial={'session': selected_session}, school=school)
+    category_form = FeeCategoryForm(school=school)
 
     context = {
         'sessions': sessions,
@@ -886,12 +908,16 @@ def fee_category_list(request):
     Lists categories with frequency, tuition status, and usage count across fee structures.
     Supports creating, updating, deleting, and seeding standard categories.
     """
+    school = getattr(request, 'school', None)
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create':
-            form = FeeCategoryForm(request.POST)
+            form = FeeCategoryForm(request.POST, school=school)
             if form.is_valid():
-                cat = form.save()
+                cat = form.save(commit=False)
+                if school and not cat.school_id:
+                    cat.school = school
+                cat.save()
                 messages.success(request, f"Fee category '{cat.name}' created successfully!")
                 return redirect('fee_category_list')
             else:
@@ -899,8 +925,8 @@ def fee_category_list(request):
                 messages.error(request, f"Failed to create fee category: {err_msg}")
         elif action == 'update':
             category_id = request.POST.get('category_id')
-            cat = get_object_or_404(FeeCategory, id=category_id)
-            form = FeeCategoryForm(request.POST, instance=cat)
+            cat = get_object_or_404(FeeCategory, get_tenant_school_filter(school), id=category_id)
+            form = FeeCategoryForm(request.POST, instance=cat, school=school)
             if form.is_valid():
                 cat = form.save()
                 messages.success(request, f"Fee category '{cat.name}' updated successfully!")
@@ -910,7 +936,7 @@ def fee_category_list(request):
                 messages.error(request, f"Failed to update fee category: {err_msg}")
         elif action == 'delete':
             category_id = request.POST.get('category_id')
-            cat = get_object_or_404(FeeCategory, id=category_id)
+            cat = get_object_or_404(FeeCategory, get_tenant_school_filter(school), id=category_id)
             structure_count = cat.feestructure_set.count()
             name = cat.name
             cat.delete()
@@ -920,12 +946,12 @@ def fee_category_list(request):
                 messages.success(request, f"Fee category '{name}' deleted successfully.")
             return redirect('fee_category_list')
         elif action == 'seed_defaults':
-            count = seed_standard_fee_categories()
+            count = seed_standard_fee_categories(school=school)
             messages.success(request, f"Successfully created/verified standard fee categories ({count} newly added)!")
             return redirect('fee_category_list')
 
-    categories = FeeCategory.objects.annotate(structure_count=Count('feestructure')).order_by('name')
-    form = FeeCategoryForm()
+    categories = FeeCategory.objects.filter(get_tenant_school_filter(school)).annotate(structure_count=Count('feestructure')).order_by('name')
+    form = FeeCategoryForm(school=school)
 
     context = {
         'categories': categories,
@@ -944,9 +970,10 @@ def fee_category_edit(request, category_id):
     """
     Dedicated view to edit a single FeeCategory.
     """
-    cat = get_object_or_404(FeeCategory, id=category_id)
+    school = getattr(request, 'school', None)
+    cat = get_object_or_404(FeeCategory, get_tenant_school_filter(school), id=category_id)
     if request.method == 'POST':
-        form = FeeCategoryForm(request.POST, instance=cat)
+        form = FeeCategoryForm(request.POST, instance=cat, school=school)
         if form.is_valid():
             form.save()
             messages.success(request, f"Fee category '{cat.name}' updated successfully.")
@@ -954,7 +981,7 @@ def fee_category_edit(request, category_id):
         else:
             messages.error(request, "Failed to update category. Please check form errors below.")
     else:
-        form = FeeCategoryForm(instance=cat)
+        form = FeeCategoryForm(instance=cat, school=school)
 
     return render(request, 'finance/fee_category_edit.html', {'form': form, 'category': cat})
 
@@ -964,7 +991,8 @@ def fee_category_delete(request, category_id):
     """
     Confirmation view to delete a FeeCategory.
     """
-    cat = get_object_or_404(FeeCategory, id=category_id)
+    school = getattr(request, 'school', None)
+    cat = get_object_or_404(FeeCategory, get_tenant_school_filter(school), id=category_id)
     structure_count = cat.feestructure_set.count()
 
     if request.method == 'POST':
@@ -990,9 +1018,13 @@ def api_create_fee_category(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'POST method required.'}, status=405)
 
-    form = FeeCategoryForm(request.POST)
+    school = getattr(request, 'school', None)
+    form = FeeCategoryForm(request.POST, school=school)
     if form.is_valid():
-        cat = form.save()
+        cat = form.save(commit=False)
+        if school and not cat.school_id:
+            cat.school = school
+        cat.save()
         return JsonResponse({
             'success': True,
             'category': {
@@ -1012,12 +1044,15 @@ def api_create_fee_category(request):
 @login_required
 @accountant_required
 def record_payment(request, invoice_id):
-    invoice = get_object_or_404(FeeInvoice, id=invoice_id)
+    school = getattr(request, 'school', None)
+    invoice = get_object_or_404(FeeInvoice, get_tenant_school_filter(school), id=invoice_id)
     if request.method == 'POST':
         form = FeePaymentForm(request.POST)
         if form.is_valid():
             payment = form.save(commit=False)
             payment.invoice = invoice
+            if school and not payment.school_id:
+                payment.school = school
             payment.received_by = request.user
             payment.save()
             messages.success(request, f"Payment of ৳{payment.amount_paid} recorded (Receipt: {payment.receipt_number})!")
@@ -1029,28 +1064,35 @@ def record_payment(request, invoice_id):
 @login_required
 @accountant_required
 def cashflow_list(request):
-    incomes = Income.objects.select_related('category').order_by('-date')[:30]
-    expenses = Expense.objects.select_related('category').order_by('-date')[:30]
+    school = getattr(request, 'school', None)
+    incomes = Income.objects.filter(get_tenant_school_filter(school)).select_related('category').order_by('-date')[:30]
+    expenses = Expense.objects.filter(get_tenant_school_filter(school)).select_related('category').order_by('-date')[:30]
 
-    total_income = Income.objects.aggregate(Sum('amount'))['amount__sum'] or 0.00
-    total_expense = Expense.objects.aggregate(Sum('amount'))['amount__sum'] or 0.00
+    total_income = Income.objects.filter(get_tenant_school_filter(school)).aggregate(Sum('amount'))['amount__sum'] or 0.00
+    total_expense = Expense.objects.filter(get_tenant_school_filter(school)).aggregate(Sum('amount'))['amount__sum'] or 0.00
     net_cashflow = float(total_income) - float(total_expense)
 
-    income_form = IncomeForm()
-    expense_form = ExpenseForm()
+    income_form = IncomeForm(school=school)
+    expense_form = ExpenseForm(school=school)
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'add_income':
-            income_form = IncomeForm(request.POST)
+            income_form = IncomeForm(request.POST, school=school)
             if income_form.is_valid():
-                inc = income_form.save()
+                inc = income_form.save(commit=False)
+                if school and not inc.school_id:
+                    inc.school = school
+                inc.save()
                 messages.success(request, f"Income record '${inc.amount}' ({inc.title}) added!")
                 return redirect('cashflow_list')
         elif action == 'add_expense':
-            expense_form = ExpenseForm(request.POST)
+            expense_form = ExpenseForm(request.POST, school=school)
             if expense_form.is_valid():
-                exp = expense_form.save()
+                exp = expense_form.save(commit=False)
+                if school and not exp.school_id:
+                    exp.school = school
+                exp.save()
                 messages.success(request, f"Expense record '${exp.amount}' ({exp.title}) recorded!")
                 return redirect('cashflow_list')
 
@@ -1069,18 +1111,19 @@ def cashflow_list(request):
 @login_required
 @accountant_required
 def payroll_list(request):
-    salaries = SalaryPayment.objects.select_related('staff__user', 'staff__designation').order_by('-year', '-month')
-    form = SalaryPaymentForm()
+    school = getattr(request, 'school', None)
+    salaries = SalaryPayment.objects.filter(get_tenant_school_filter(school, prefix='staff__')).select_related('staff__user', 'staff__designation').order_by('-year', '-month')
+    form = SalaryPaymentForm(school=school)
 
     if request.method == 'POST':
-        form = SalaryPaymentForm(request.POST)
+        form = SalaryPaymentForm(request.POST, school=school)
         if form.is_valid():
             sal = form.save()
             messages.success(request, f"Payroll voucher saved for {sal.staff} (${sal.net_salary})!")
             return redirect('payroll_list')
 
-    total_payroll = SalaryPayment.objects.filter(status='PAID').aggregate(Sum('net_salary'))['net_salary__sum'] or 0.00
-    pending_payroll = SalaryPayment.objects.filter(status='PENDING').aggregate(Sum('net_salary'))['net_salary__sum'] or 0.00
+    total_payroll = SalaryPayment.objects.filter(get_tenant_school_filter(school, prefix='staff__'), status='PAID').aggregate(Sum('net_salary'))['net_salary__sum'] or 0.00
+    pending_payroll = SalaryPayment.objects.filter(get_tenant_school_filter(school, prefix='staff__'), status='PENDING').aggregate(Sum('net_salary'))['net_salary__sum'] or 0.00
 
     context = {
         'salaries': salaries,

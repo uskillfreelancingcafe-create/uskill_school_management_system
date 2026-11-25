@@ -74,6 +74,11 @@ class Student(models.Model):
     def save(self, *args, **kwargs):
         if not self.privilege:
             self.privilege = 'REGULAR'
+        if not self.school_id:
+            from core.middleware import get_current_school
+            curr = get_current_school()
+            if curr:
+                self.school = curr
         super().save(*args, **kwargs)
 
     class Meta:

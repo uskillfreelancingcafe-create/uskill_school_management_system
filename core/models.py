@@ -36,6 +36,56 @@ class School(models.Model):
         return self.motto
 
 
+class TenantQuerySet(models.QuerySet):
+    def for_school(self, school):
+        if not school:
+            return self
+        return self.filter(get_tenant_school_filter(school))
+
+
+def get_tenant_school_filter(school, prefix=''):
+    """
+    Returns a Q object for filtering querysets by school tenant.
+    For the 'default' school, also includes legacy unassigned records (school__isnull=True).
+    For all registered tenant schools, strictly isolates to school=school.
+    prefix: optional field prefix, e.g. 'student__' or 'invoice__'
+    """
+    from django.db.models import Q
+    if not school:
+        return Q()
+    field = f"{prefix}school"
+    if getattr(school, 'slug', None) == 'default':
+        return Q(**{field: school}) | Q(**{f"{field}__isnull": True})
+    return Q(**{field: school})
+
+
+class TenantManager(models.Manager):
+    def get_queryset(self):
+        qs = super().get_queryset()
+        from core.middleware import get_current_school
+        school = get_current_school()
+        if school:
+            return qs.filter(get_tenant_school_filter(school))
+        return qs
+
+
+class TenantModelMixin(models.Model):
+    """
+    Abstract mixin for tenant-scoped models.
+    Automatically assigns school from active thread context on save() if not specified.
+    """
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if hasattr(self, 'school_id') and not self.school_id:
+            from core.middleware import get_current_school
+            curr = get_current_school()
+            if curr:
+                self.school = curr
+        super().save(*args, **kwargs)
+
+
 class SchoolSetting(models.Model):
     """General school identity details used on report cards, fee slips, etc."""
     school = models.OneToOneField(School, on_delete=models.CASCADE, null=True, blank=True, related_name='setting')
@@ -54,7 +104,7 @@ class SchoolSetting(models.Model):
         verbose_name_plural = "School Settings"
 
 
-class AcademicSession(models.Model):
+class AcademicSession(TenantModelMixin, models.Model):
     """E.g., 2026-2027"""
     school = models.ForeignKey(School, on_delete=models.CASCADE, null=True, blank=True, related_name='academic_sessions')
     name = models.CharField(max_length=50, help_text="e.g. 2026-2027")
@@ -96,7 +146,7 @@ class AcademicTerm(models.Model):
         return f"{self.name} - {self.session.name}"
 
 
-class Notice(models.Model):
+class Notice(TenantModelMixin, models.Model):
     class Category(models.TextChoices):
         ACADEMIC = 'ACADEMIC', 'Academic'
         EXAMINATION = 'EXAMINATION', 'Examination'

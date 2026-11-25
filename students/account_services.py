@@ -50,7 +50,8 @@ def create_or_link_student_account(student, default_password='student123'):
             first_name=student.first_name,
             last_name=student.last_name,
             role=User.Role.STUDENT,
-            password=default_password
+            password=default_password,
+            school=student.school
         )
         student.user = user
         student.save(update_fields=['user'])
@@ -58,13 +59,22 @@ def create_or_link_student_account(student, default_password='student123'):
     return user, True, default_password
 
 
-def bulk_create_student_accounts(default_password='student123'):
+def bulk_create_student_accounts(default_password='student123', school=None):
     """
     Auto-generates user accounts for all active students who currently lack one.
     Returns count of created accounts.
     """
     from students.models import Student
-    unlinked_students = Student.objects.filter(user__isnull=True).order_by('id')
+    from core.models import get_tenant_school_filter
+    from core.middleware import get_current_school
+
+    if school is None:
+        school = get_current_school()
+
+    unlinked_students = Student.objects.filter(
+        get_tenant_school_filter(school),
+        user__isnull=True
+    ).order_by('id')
     created_count = 0
 
     for std in unlinked_students:
