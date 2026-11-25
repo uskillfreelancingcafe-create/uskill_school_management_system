@@ -116,6 +116,11 @@
                     <i class="bi bi-clock-history me-1"></i> Class Timetable
                 </button>
             </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabProfile">
+                    <i class="bi bi-person-lines-fill me-1"></i> My Details &amp; Profile
+                </button>
+            </li>
         </ul>
     </div>
 
@@ -368,6 +373,181 @@
                 <p class="m-0">No active class timetable published for this class yet.</p>
             </div>
             {% endif %}
+        </div>
+
+        <!-- Tab 5: Student Details & Profile -->
+        <div class="tab-pane fade" id="tabProfile">
+            <div class="row g-4">
+                <!-- Academic & Enrollment Info -->
+                <div class="col-lg-6">
+                    <div class="card border rounded-4 shadow-sm h-100">
+                        <div class="card-header bg-light py-3 px-4">
+                            <h6 class="fw-bold text-dark m-0">
+                                <i class="bi bi-mortarboard-fill text-primary me-2"></i>Academic Enrollment Details
+                            </h6>
+                        </div>
+                        <div class="card-body p-4">
+                            <ul class="list-group list-group-flush mb-4">
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Current Academic Session:</span>
+                                    <strong>{{ current_enrollment.session.name|default:"Not Enrolled" }}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Class / Grade:</span>
+                                    <strong class="text-primary">{{ current_enrollment.class_level.name }}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Section:</span>
+                                    <strong>Section {{ current_enrollment.section.name }}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Class Roll Number:</span>
+                                    <span class="badge bg-dark fs-6">#{{ current_enrollment.roll_number }}</span>
+                                </li>
+                                {% if current_enrollment.group %}
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Academic Stream / Group:</span>
+                                    <span class="badge bg-info-subtle text-dark border border-info-subtle">{{ current_enrollment.group }}</span>
+                                </li>
+                                {% endif %}
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Tuition Fee Category:</span>
+                                    <span>{{ student.get_privilege_display }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Enrollment Status:</span>
+                                    {% if student.is_active %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Active Enrolled</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Inactive</span>
+                                    {% endif %}
+                                </li>
+                            </ul>
+
+                            {% if enrollments|length > 1 %}
+                            <h6 class="fw-bold text-dark mb-2">Academic History Across Sessions</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0 text-center">
+                                    <thead class="table-light small">
+                                        <tr>
+                                            <th>Session</th>
+                                            <th>Class</th>
+                                            <th>Section</th>
+                                            <th>Roll #</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for enr in enrollments %}
+                                        {% if enr != current_enrollment %}
+                                        <tr>
+                                            <td>{{ enr.session.name }}</td>
+                                            <td>{{ enr.class_level.name }}</td>
+                                            <td>Sec {{ enr.section.name }}</td>
+                                            <td>#{{ enr.roll_number }}</td>
+                                        </tr>
+                                        {% endif %}
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Personal Information & Guardian Details -->
+                <div class="col-lg-6">
+                    <div class="card border rounded-4 shadow-sm mb-4">
+                        <div class="card-header bg-light py-3 px-4">
+                            <h6 class="fw-bold text-dark m-0">
+                                <i class="bi bi-person-badge-fill text-primary me-2"></i>Personal &amp; Guardian Info
+                            </h6>
+                        </div>
+                        <div class="card-body p-4">
+                            <ul class="list-group list-group-flush">
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Full Legal Name:</span>
+                                    <strong class="text-dark">{{ student.full_name }}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Permanent Admission No:</span>
+                                    <span class="badge bg-light text-dark border font-monospace">{{ student.admission_number }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Date of Birth:</span>
+                                    <span>{{ student.date_of_birth|default:"Not specified" }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Gender:</span>
+                                    <span>{{ student.get_gender_display }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Blood Group:</span>
+                                    <span>{{ student.blood_group|default:"-" }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Religion:</span>
+                                    <span>{{ student.religion|default:"-" }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Guardian / Parent:</span>
+                                    <strong>{{ student.parent_name }} ({{ student.parent_relation }})</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Emergency Phone:</span>
+                                    <span>{{ student.parent_phone }}</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Guardian Email:</span>
+                                    <span>{{ student.parent_email|default:"Not provided" }}</span>
+                                </li>
+                                <li class="list-group-item px-0">
+                                    <span class="text-muted d-block mb-1">Residential Address:</span>
+                                    <span>{{ student.address }}</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Portal Account & Change Password Card -->
+                    <div class="card border rounded-4 shadow-sm">
+                        <div class="card-header bg-light py-3 px-4 d-flex justify-content-between align-items-center">
+                            <h6 class="fw-bold text-dark m-0">
+                                <i class="bi bi-shield-lock-fill text-primary me-2"></i>Portal Login &amp; Security
+                            </h6>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
+                                @{{ student.user.username|default:student.admission_number }}
+                            </span>
+                        </div>
+                        <div class="card-body p-4">
+                            <p class="small text-muted mb-3">
+                                You can update your self-service student portal login password at any time.
+                            </p>
+                            <form method="post" action="{% url 'student_portal' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="change_password">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold">Current Password</label>
+                                    <input type="password" name="current_password" class="form-control form-control-sm" required placeholder="Enter current password">
+                                </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">New Password</label>
+                                        <input type="password" name="new_password" class="form-control form-control-sm" required minlength="6" placeholder="Min. 6 chars">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">Confirm New Password</label>
+                                        <input type="password" name="confirm_password" class="form-control form-control-sm" required minlength="6" placeholder="Repeat new password">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold shadow-sm">
+                                    <i class="bi bi-key-fill me-1"></i> Update My Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

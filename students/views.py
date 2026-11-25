@@ -17,7 +17,8 @@ from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm, StudentEditForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
-from accounts.decorators import teacher_required
+from accounts.decorators import teacher_required, admin_required
+from .account_services import create_or_link_student_account, bulk_create_student_accounts, clean_student_username
 from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
 from .utils import (
     generate_next_admission_number,
@@ -115,6 +116,9 @@ def student_admission(request):
                         roll_number=form.cleaned_data['roll_number'],
                         group=form.cleaned_data.get('group') or None,
                     )
+
+                    # 3. Automatically generate portal login account
+                    create_or_link_student_account(student)
 
                 messages.success(request, f"Student {student.full_name} admitted successfully!")
                 return redirect('student_detail', student_id=student.id)
@@ -357,6 +361,30 @@ def student_portal(request):
         if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
             return render(request, 'students/no_profile.html')
         return redirect('dashboard')
+
+    # Handle Student Self-Service Password Change
+    if request.method == 'POST' and request.POST.get('action') == 'change_password':
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == student):
+            messages.error(request, "You can only change the password for your own logged-in account.")
+            return redirect('student_portal')
+
+        current_p = request.POST.get('current_password', '')
+        new_p = request.POST.get('new_password', '')
+        confirm_p = request.POST.get('confirm_password', '')
+
+        if not request.user.check_password(current_p):
+            messages.error(request, "Current password is incorrect.")
+        elif len(new_p) < 6:
+            messages.error(request, "New password must be at least 6 characters long.")
+        elif new_p != confirm_p:
+            messages.error(request, "New passwords do not match.")
+        else:
+            from django.contrib.auth import update_session_auth_hash
+            request.user.set_password(new_p)
+            request.user.save()
+            update_session_auth_hash(request, request.user)
+            messages.success(request, "Your account password has been updated successfully!")
+        return redirect('student_portal')
 
     enrollments = student.enrollments.select_related('session', 'class_level', 'section')
     current_enrollment = enrollments.filter(session__is_current=True).first() or enrollments.first()
@@ -1466,6 +1494,9 @@ def bulk_student_admission(request):
                             }
                         )
 
+                        # Auto-generate portal login account
+                        create_or_link_student_account(student)
+
                 if updated_count > 0 and created_count > 0:
                     msg = f"Successfully imported {len(valid_rows)} students ({created_count} added, {updated_count} updated) via CSV upload!"
                 elif updated_count > 0:
@@ -1488,5 +1519,88 @@ def bulk_student_admission(request):
         'privileges': Student.PRIVILEGE_CHOICES,
     }
     return render(request, 'students/bulk_admission.html', context)
+
+
+@login_required
+@admin_required
+def generate_student_accounts(request):
+    """
+    1-Click Bulk Account Generator:
+    Creates student portal login accounts for all active students who currently lack one.
+    """
+    created_count = bulk_create_student_accounts(default_password='student123')
+    if created_count > 0:
+        messages.success(
+            request,
+            f"Successfully generated {created_count} student portal accounts! Default password is 'student123'."
+        )
+    else:
+        messages.info(request, "All active students already have active portal login accounts.")
+    return redirect('student_list')
+
+
+@login_required
+@admin_required
+def export_student_credentials_csv(request):
+    """
+    Exports a clean CSV table with student credentials for distribution to parents/students:
+    Admission Number, Student Name, Class, Section, Roll Number, Username, Default Password.
+    """
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+    enrollment_qs = StudentEnrollment.objects.select_related(
+        'student', 'class_level', 'section', 'student__user'
+    ).filter(student__is_active=True)
+    if current_session:
+        enrollment_qs = enrollment_qs.filter(session=current_session)
+    enrollment_qs = enrollment_qs.order_by('class_level__numeric_order', 'section__name', 'roll_number')
+
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="student_portal_logins.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        'Admission Number',
+        'Student Name',
+        'Class',
+        'Section',
+        'Roll Number',
+        'Portal Username',
+        'Default Password',
+        'Account Status',
+    ])
+
+    for enr in enrollment_qs:
+        std = enr.student
+        has_acc = bool(std.user)
+        uname = std.user.username if has_acc else clean_student_username(std.admission_number, std.id)
+        writer.writerow([
+            std.admission_number,
+            std.full_name,
+            enr.class_level.name,
+            enr.section.name if enr.section else '-',
+            enr.roll_number,
+            uname,
+            'student123',
+            'Active' if has_acc else 'Pending Creation',
+        ])
+
+    return response
+
+
+@login_required
+@admin_required
+def reset_student_account(request, student_id):
+    """
+    Allows administrator to create or reset a single student's portal password.
+    """
+    student = get_object_or_404(Student, id=student_id)
+    user, created, _ = create_or_link_student_account(student, default_password='student123')
+    if not created and user:
+        user.set_password('student123')
+        user.save()
+        messages.success(request, f"Password for {student.full_name} ({user.username}) reset to 'student123'.")
+    else:
+        messages.success(request, f"Portal account created for {student.full_name}! Username: '{user.username}', Password: 'student123'.")
+    return redirect('student_detail', student_id=student.id)
+
 
 

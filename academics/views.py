@@ -14,6 +14,7 @@ from examinations.models import Exam, StudentMark
 from accounts.decorators import admin_required, teacher_required
 
 @login_required
+@teacher_required
 def class_list(request):
     classes = ClassLevel.objects.prefetch_related('sections', 'class_subjects__subject').order_by('numeric_order')
     class_form = ClassLevelForm()
@@ -54,6 +55,7 @@ def class_list(request):
 
 
 @login_required
+@teacher_required
 def subject_list(request):
     subjects = Subject.objects.all().order_by('name')
     form = SubjectForm()
@@ -73,6 +75,7 @@ def subject_list(request):
 
 
 @login_required
+@admin_required
 def subject_assignment_list(request):
     assignments = ClassSubject.objects.select_related('class_level', 'section', 'subject', 'teacher').order_by('class_level__numeric_order', 'subject__name')
     form = ClassSubjectForm()
@@ -93,6 +96,7 @@ def subject_assignment_list(request):
 
 
 @login_required
+@admin_required
 def delete_assignment(request, assignment_id):
     assignment = get_object_or_404(ClassSubject, id=assignment_id)
     name = f"{assignment.class_level.name} - {assignment.subject.name}"
@@ -381,6 +385,7 @@ def student_promotion(request):
 
 
 @login_required
+@teacher_required
 def timetable_view(request):
     """
     Renders the weekly class timetable grid and enables adding/modifying time periods and slot assignments.

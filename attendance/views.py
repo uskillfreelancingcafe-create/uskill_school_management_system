@@ -13,9 +13,10 @@ from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
 from academics.models import ClassLevel, Section
 from core.models import AcademicSession, SchoolSetting
-from accounts.decorators import teacher_required
+from accounts.decorators import teacher_required, admin_required
 
 @login_required
+@teacher_required
 def student_attendance(request):
     form = StudentAttendanceFilterForm(request.GET or None)
     student_rows = []
@@ -91,6 +92,7 @@ def student_attendance(request):
 
 
 @login_required
+@teacher_required
 def student_attendance_report(request):
     form = StudentAttendanceReportFilterForm(request.GET or None)
     summary_rows = []
@@ -146,6 +148,7 @@ def student_attendance_report(request):
 
 
 @login_required
+@admin_required
 def staff_attendance(request):
     form = StaffAttendanceFilterForm(request.GET or None)
     staff_rows = []

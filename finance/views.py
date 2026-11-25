@@ -23,8 +23,10 @@ from .services import (
     get_default_fee_structure_templates_for_class,
     amount_to_taka_words,
 )
+from accounts.decorators import accountant_required, admin_required
 
 @login_required
+@accountant_required
 def invoice_list(request):
     status_filter = request.GET.get('status')
     search_query = request.GET.get('q', '').strip()
@@ -72,6 +74,12 @@ def invoice_detail(request, invoice_id):
         FeeInvoice.objects.select_related('student', 'session').prefetch_related('items__category', 'payments__received_by'),
         id=invoice_id
     )
+
+    # Permission check: students can only access their own invoices
+    if getattr(request.user, 'is_student', False):
+        if not (hasattr(request.user, 'student_profile') and request.user.student_profile == invoice.student):
+            messages.error(request, "You do not have permission to view that invoice.")
+            return redirect('student_portal')
     payment_form = FeePaymentForm(
         invoice=invoice,
         initial={
@@ -182,6 +190,7 @@ def invoice_pdf(request, invoice_id):
 
 
 @login_required
+@accountant_required
 def invoice_create(request):
     if request.method == 'POST':
         form = FeeInvoiceForm(request.POST)
@@ -721,6 +730,7 @@ def student_annual_fees(request):
 
 
 @login_required
+@accountant_required
 def fee_structure_list(request):
     """
     Lists and manages class fee structures per academic session.
@@ -869,6 +879,7 @@ def fee_structure_list(request):
 
 
 @login_required
+@accountant_required
 def fee_category_list(request):
     """
     CRUD management for Fee Categories.
@@ -999,6 +1010,7 @@ def api_create_fee_category(request):
 
 
 @login_required
+@accountant_required
 def record_payment(request, invoice_id):
     invoice = get_object_or_404(FeeInvoice, id=invoice_id)
     if request.method == 'POST':
@@ -1015,6 +1027,7 @@ def record_payment(request, invoice_id):
 
 
 @login_required
+@accountant_required
 def cashflow_list(request):
     incomes = Income.objects.select_related('category').order_by('-date')[:30]
     expenses = Expense.objects.select_related('category').order_by('-date')[:30]
@@ -1054,6 +1067,7 @@ def cashflow_list(request):
 
 
 @login_required
+@accountant_required
 def payroll_list(request):
     salaries = SalaryPayment.objects.select_related('staff__user', 'staff__designation').order_by('-year', '-month')
     form = SalaryPaymentForm()

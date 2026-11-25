@@ -171,6 +171,9 @@
                 <a href="{% url 'student_portal' %}" class="nav-link">
                     <i class="bi bi-mortarboard-fill"></i> My Dashboard
                 </a>
+                <a href="{% url 'student_portal' %}#tabProfile" class="nav-link">
+                    <i class="bi bi-person-lines-fill"></i> My Details &amp; Profile
+                </a>
                 <a href="{% url 'student_portal' %}#tabResults" class="nav-link">
                     <i class="bi bi-award-fill"></i> Exam Marksheets
                 </a>
@@ -183,6 +186,58 @@
                 <a href="{% url 'student_portal' %}#tabRoutine" class="nav-link">
                     <i class="bi bi-clock-history"></i> Class Timetable
                 </a>
+
+                {% elif user.is_teacher and not user.is_school_admin %}
+                <!-- Teacher / Faculty Navigation -->
+                <a href="{% url 'dashboard' %}" class="nav-link">
+                    <i class="bi bi-speedometer2"></i> Faculty Dashboard
+                </a>
+
+                <div class="sidebar-heading">Examinations &amp; Marks</div>
+                <a href="{% url 'marks_entry' %}" class="nav-link">
+                    <i class="bi bi-lightning-charge-fill text-warning"></i> Quick Marks Entry
+                </a>
+                <a href="{% url 'tabulation_sheet' %}" class="nav-link">
+                    <i class="bi bi-file-earmark-spreadsheet"></i> Tabulation Sheet
+                </a>
+                <a href="{% url 'result_sheet' %}" class="nav-link">
+                    <i class="bi bi-award"></i> Result Gazette / Sheet
+                </a>
+                <a href="{% url 'annual_promotion_sheet' %}" class="nav-link">
+                    <i class="bi bi-mortarboard-fill"></i> Annual Promotion Sheet
+                </a>
+                <a href="{% url 'exam_list' %}" class="nav-link">
+                    <i class="bi bi-journal-check"></i> Exams List
+                </a>
+
+                <div class="sidebar-heading">Attendance</div>
+                <a href="{% url 'student_attendance' %}" class="nav-link">
+                    <i class="bi bi-calendar-check-fill"></i> Student Attendance
+                </a>
+                <a href="{% url 'attendance_scanner' %}" class="nav-link">
+                    <i class="bi bi-qr-code-scan"></i> QR Attendance Scanner
+                </a>
+                <a href="{% url 'student_attendance_report' %}" class="nav-link">
+                    <i class="bi bi-bar-chart-line-fill"></i> Attendance Analytics
+                </a>
+
+                <div class="sidebar-heading">Teaching &amp; Routine</div>
+                <a href="{% url 'teacher_timetable' %}" class="nav-link">
+                    <i class="bi bi-calendar-range"></i> My Teaching Schedule
+                </a>
+                <a href="{% url 'timetable_view' %}" class="nav-link">
+                    <i class="bi bi-calendar3"></i> Class Timetable
+                </a>
+                <a href="{% url 'student_list' %}" class="nav-link">
+                    <i class="bi bi-people-fill"></i> Students Directory
+                </a>
+                <a href="{% url 'class_list' %}" class="nav-link">
+                    <i class="bi bi-mortarboard-fill"></i> Classes &amp; Sections
+                </a>
+                <a href="{% url 'subject_list' %}" class="nav-link">
+                    <i class="bi bi-journal-bookmark-fill"></i> Subjects Catalog
+                </a>
+
                 {% else %}
                 <!-- Staff / Admin Navigation -->
                 <a href="{% url 'dashboard' %}" class="nav-link">
@@ -395,8 +450,13 @@
                                 <span class="d-none d-sm-inline">{{ user.username }}</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow">
+                                {% if user.is_student or user.is_parent %}
+                                <li><a class="dropdown-item" href="{% url 'student_portal' %}#tabProfile"><i
+                                            class="bi bi-key me-2"></i>Change Password</a></li>
+                                {% else %}
                                 <li><a class="dropdown-item" href="/admin/password_change/"><i
                                             class="bi bi-key me-2"></i>Change Password</a></li>
+                                {% endif %}
                                 <li>
                                     <hr class="dropdown-divider">
                                 </li>

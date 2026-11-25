@@ -1,0 +1,274 @@
+{% extends 'base.html' %}
+
+{% block title %}Teacher Dashboard - {{ user.get_full_name|default:user.username }}{% endblock %}
+
+{% block content %}
+<!-- Welcome & Teacher Profile Header -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                style="width: 68px; height: 68px; font-size: 1.75rem;">
+                <i class="bi bi-person-video3"></i>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h3 class="fw-bold text-dark m-0">{{ user.get_full_name|default:user.username }}</h3>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill">
+                        <i class="bi bi-mortarboard-fill me-1"></i> Faculty / Teacher
+                    </span>
+                    {% if staff_profile and staff_profile.employee_id %}
+                    <span class="badge bg-light text-secondary border px-2 py-1 rounded-pill">
+                        {{ staff_profile.employee_id }}
+                    </span>
+                    {% endif %}
+                </div>
+                <p class="text-muted small m-0 mt-1">
+                    {% if staff_profile.designation %}
+                        <strong>{{ staff_profile.designation.title }}</strong>
+                    {% else %}
+                        Teacher
+                    {% endif %}
+                    {% if staff_profile.department %}
+                        &bull; {{ staff_profile.department.name }} Department
+                    {% endif %}
+                    &bull; {{ today|date:"l, F j, Y" }}
+                    {% if current_session %}
+                        &bull; Session: <strong>{{ current_session.name }}</strong>
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="{% url 'marks_entry' %}" class="btn btn-warning fw-bold shadow-sm rounded-pill px-3 py-2 text-dark">
+                <i class="bi bi-lightning-charge-fill me-1"></i> Quick Marks Entry
+            </a>
+            <a href="{% url 'student_attendance' %}" class="btn btn-outline-primary fw-semibold shadow-sm rounded-pill px-3 py-2">
+                <i class="bi bi-calendar-check me-1"></i> Take Attendance
+            </a>
+            <a href="{% url 'teacher_timetable' %}" class="btn btn-outline-secondary fw-semibold shadow-sm rounded-pill px-3 py-2">
+                <i class="bi bi-clock-history me-1"></i> My Timetable
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Teacher Metric Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+            <div class="text-primary fs-3 mb-1"><i class="bi bi-journal-bookmark-fill"></i></div>
+            <small class="text-muted text-uppercase fw-bold">Assigned Subjects</small>
+            <h3 class="fw-bold text-dark m-0">{{ assigned_subjects|length }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+            <div class="text-success fs-3 mb-1"><i class="bi bi-calendar-event"></i></div>
+            <small class="text-muted text-uppercase fw-bold">Classes Today ({{ weekday_name }})</small>
+            <h3 class="fw-bold text-success m-0">{{ today_schedule|length }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+            <div class="text-info fs-3 mb-1"><i class="bi bi-clock-history"></i></div>
+            <small class="text-muted text-uppercase fw-bold">Weekly Total Periods</small>
+            <h3 class="fw-bold text-info m-0">{{ weekly_classes_count }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+            <div class="text-warning fs-3 mb-1"><i class="bi bi-people-fill"></i></div>
+            <small class="text-muted text-uppercase fw-bold">Students in Classes</small>
+            <h3 class="fw-bold text-dark m-0">{{ total_students }}</h3>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Today's Schedule Column -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold text-dark m-0">
+                        <i class="bi bi-calendar-day text-primary me-2"></i>Today's Teaching Routine
+                    </h5>
+                    <small class="text-muted">{{ weekday_name }} classes &amp; time slots</small>
+                </div>
+                <a href="{% url 'teacher_timetable' %}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    Full Weekly Timetable &rarr;
+                </a>
+            </div>
+            <div class="card-body p-4 pt-2">
+                {% if today_schedule %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase">
+                            <tr>
+                                <th>Period / Time</th>
+                                <th>Class &amp; Section</th>
+                                <th>Subject</th>
+                                <th>Room</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for slot in today_schedule %}
+                            <tr>
+                                <td>
+                                    <strong class="d-block text-dark">{{ slot.period.name }}</strong>
+                                    <small class="text-muted">{{ slot.period.start_time|time:"H:i" }} - {{ slot.period.end_time|time:"H:i" }}</small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                        {{ slot.class_level.name }} - Sec {{ slot.section.name }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <strong class="text-dark">{{ slot.subject.name }}</strong>
+                                </td>
+                                <td>
+                                    <small class="text-secondary">{{ slot.room|default:"-" }}</small>
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'student_attendance' %}?class_level={{ slot.class_level.id }}&section={{ slot.section.id }}"
+                                       class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" title="Take Attendance for this class">
+                                        <i class="bi bi-check2-circle"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-cup-hot fs-1 d-block mb-2 text-secondary"></i>
+                    <h6 class="fw-bold text-dark m-0">No Classes Scheduled Today</h6>
+                    <small>You have no scheduled teaching periods for {{ weekday_name }}. Enjoy your day or prepare exam evaluations!</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- My Assigned Subjects & Quick Marks Entry Column -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold text-dark m-0">
+                        <i class="bi bi-mortarboard-fill text-warning me-2"></i>My Subjects &amp; Marks Entry
+                    </h5>
+                    <small class="text-muted">Enter marks directly for your assigned curriculum</small>
+                </div>
+                <a href="{% url 'marks_entry' %}" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 shadow-sm">
+                    <i class="bi bi-lightning-charge-fill me-1"></i> Marks Entry
+                </a>
+            </div>
+            <div class="card-body p-4 pt-2">
+                {% if assigned_subjects %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase">
+                            <tr>
+                                <th>Class &amp; Section</th>
+                                <th>Subject</th>
+                                <th>Breakdown</th>
+                                <th class="text-end">Fast Enter</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for asgn in assigned_subjects %}
+                            <tr>
+                                <td>
+                                    <strong class="text-dark d-block">{{ asgn.class_level.name }}</strong>
+                                    <small class="text-muted">
+                                        {% if asgn.section %}Section {{ asgn.section.name }}{% else %}All Sections{% endif %}
+                                    </small>
+                                </td>
+                                <td>
+                                    <strong class="text-primary">{{ asgn.subject.name }}</strong>
+                                    {% if asgn.subject.code %}
+                                    <span class="badge bg-light text-secondary border ms-1">{{ asgn.subject.code }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small class="badge bg-light text-dark border">{{ asgn.subject.breakdown_display }}</small>
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'marks_entry' %}?class_level={{ asgn.class_level.id }}&subject={{ asgn.subject.id }}{% if asgn.section %}&section={{ asgn.section.id }}{% endif %}"
+                                       class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 py-1 shadow-sm">
+                                        <i class="bi bi-pencil-square me-1"></i> Enter
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-journal-x fs-1 d-block mb-2 text-secondary"></i>
+                    <h6 class="fw-bold text-dark m-0">No Subjects Formally Assigned Yet</h6>
+                    <small class="d-block mb-3">Your administrator can map your subjects in Teacher Assignments. In the meantime, you can enter marks for any class!</small>
+                    <a href="{% url 'marks_entry' %}" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
+                        <i class="bi bi-lightning-charge-fill me-1"></i> Open Quick Marks Entry
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Active Examinations Strip -->
+{% if active_exams %}
+<div class="card border-0 shadow-sm rounded-4 bg-white mt-4 p-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold text-dark m-0"><i class="bi bi-journal-check text-primary me-2"></i>Active / Recent Examinations</h5>
+            <small class="text-muted">Manage marks and tabulate scores for current exam terms</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'tabulation_sheet' %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Tabulation Sheets
+            </a>
+            <a href="{% url 'result_sheet' %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                <i class="bi bi-award me-1"></i> Result Gazette
+            </a>
+        </div>
+    </div>
+    <div class="row g-3">
+        {% for exam in active_exams %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card border rounded-3 p-3 bg-light-subtle h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <h6 class="fw-bold text-dark m-0">{{ exam.name }}</h6>
+                        {% if exam.is_published %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Published</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Draft</span>
+                        {% endif %}
+                    </div>
+                    <small class="text-muted d-block mb-2">
+                        <i class="bi bi-calendar3 me-1"></i> {{ exam.start_date|date:"M d, Y" }} &ndash; {{ exam.end_date|date:"M d, Y" }}
+                    </small>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                    <a href="{% url 'marks_entry' %}?exam={{ exam.id }}" class="btn btn-sm btn-warning text-dark fw-bold flex-grow-1 shadow-sm rounded-pill">
+                        <i class="bi bi-lightning-charge-fill me-1"></i> Enter Marks
+                    </a>
+                    <a href="{% url 'tabulation_sheet' %}?exam={{ exam.id }}" class="btn btn-sm btn-outline-primary flex-grow-1 rounded-pill">
+                        Tabulation
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -19,6 +19,9 @@ def dashboard(request):
     if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
         return redirect('student_portal')
 
+    if getattr(request.user, 'is_teacher', False) and not request.user.is_school_admin:
+        return teacher_dashboard(request)
+
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     this_year = today.year
     this_month = today.month
@@ -309,6 +312,71 @@ def dashboard(request):
         'recent_students': recent_students,
     }
     return render(request, 'core/dashboard.html', context)
+
+
+@login_required
+def teacher_dashboard(request):
+    """
+    Dedicated Teacher Dashboard:
+    Surfaces the educator's assigned curriculum, today's teaching routine,
+    quick 1-click marks entry access, and student attendance tools.
+    """
+    today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+    weekday = today.isoweekday()  # 1=Mon, ..., 7=Sun
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+
+    staff_profile = getattr(request.user, 'staff_profile', None)
+
+    # Assigned subjects mapped in ClassSubject
+    from academics.models import ClassSubject, TimetableEntry
+    assigned_subjects = list(
+        ClassSubject.objects.filter(teacher=request.user)
+        .select_related('class_level', 'section', 'subject')
+        .order_by('class_level__numeric_order', 'subject__name')
+    )
+
+    # Today's scheduled teaching periods
+    today_schedule = list(
+        TimetableEntry.objects.filter(teacher=request.user, day_of_week=weekday)
+        .select_related('period', 'class_level', 'section', 'subject')
+        .order_by('period__period_number', 'period__start_time')
+    )
+
+    weekly_classes_count = TimetableEntry.objects.filter(teacher=request.user).count()
+
+    # Classes taught by this teacher
+    class_ids = set([asgn.class_level_id for asgn in assigned_subjects])
+    for entry in TimetableEntry.objects.filter(teacher=request.user).values_list('class_level_id', flat=True):
+        class_ids.add(entry)
+
+    classes_taught = ClassLevel.objects.filter(id__in=class_ids).order_by('numeric_order')
+
+    # Total students under instruction
+    enr_q = StudentEnrollment.objects.filter(class_level__in=classes_taught, student__is_active=True)
+    if current_session:
+        enr_q = enr_q.filter(session=current_session)
+    total_students = enr_q.values('student').distinct().count()
+
+    # Active / recent exams
+    from examinations.models import Exam
+    exam_qs = Exam.objects.select_related('session')
+    if current_session:
+        exam_qs = exam_qs.filter(session=current_session)
+    active_exams = list(exam_qs.order_by('-start_date')[:6])
+
+    context = {
+        'staff_profile': staff_profile,
+        'current_session': current_session,
+        'today': today,
+        'weekday_name': today.strftime('%A'),
+        'assigned_subjects': assigned_subjects,
+        'today_schedule': today_schedule,
+        'weekly_classes_count': weekly_classes_count,
+        'classes_taught': classes_taught,
+        'total_students': total_students,
+        'active_exams': active_exams,
+    }
+    return render(request, 'core/teacher_dashboard.html', context)
 
 
 @login_required

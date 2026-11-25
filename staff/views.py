@@ -7,8 +7,10 @@ from .models import StaffProfile, Department, Designation
 from .forms import StaffUserForm, StaffProfileForm, DepartmentForm, DesignationForm
 from academics.models import ClassSubject
 from finance.models import SalaryPayment
+from accounts.decorators import admin_required
 
 @login_required
+@admin_required
 def staff_list(request):
     dept_id = request.GET.get('department')
     search_query = request.GET.get('q', '').strip()
@@ -63,6 +65,7 @@ def staff_detail(request, staff_id):
 
 
 @login_required
+@admin_required
 def staff_create(request):
     if request.method == 'POST':
         user_form = StaffUserForm(request.POST)
@@ -93,6 +96,7 @@ def staff_create(request):
 
 
 @login_required
+@admin_required
 def department_list(request):
     departments = Department.objects.prefetch_related('designations', 'staffprofile_set').all().order_by('name')
     dept_form = DepartmentForm()

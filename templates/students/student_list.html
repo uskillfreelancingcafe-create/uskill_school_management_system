@@ -10,6 +10,23 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         {% if user.is_school_admin %}
+        <div class="dropdown">
+            <button class="btn btn-outline-primary dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                <i class="bi bi-shield-lock me-1"></i> Student Logins
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'generate_student_accounts' %}">
+                        <i class="bi bi-person-check-fill text-success me-2"></i> Auto-Generate Missing Logins
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'export_student_credentials_csv' %}">
+                        <i class="bi bi-file-earmark-spreadsheet text-primary me-2"></i> Export Logins CSV
+                    </a>
+                </li>
+            </ul>
+        </div>
         <a href="{% url 'student_promotion' %}" class="btn btn-outline-success fw-semibold">
             <i class="bi bi-arrow-up-right-circle me-1"></i> Promote Students
         </a>
@@ -150,6 +167,13 @@
                             <span class="badge bg-success-subtle text-success">Active</span>
                             {% else %}
                             <span class="badge bg-secondary">Inactive</span>
+                            {% endif %}
+                            {% if item.student.user %}
+                            <span class="badge bg-info-subtle text-dark border border-info-subtle d-block mt-1 font-monospace" style="font-size: 0.72rem;" title="Portal Login Username">
+                                <i class="bi bi-person-check me-1"></i>{{ item.student.user.username }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-light text-muted border d-block mt-1" style="font-size: 0.72rem;">No Login</span>
                             {% endif %}
                         </td>
                         <td class="text-end pe-3">

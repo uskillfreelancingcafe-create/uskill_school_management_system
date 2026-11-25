@@ -21,7 +21,8 @@ from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetF
 from core.models import AcademicTerm, AcademicSession, SchoolSetting
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
-from academics.models import ClassLevel, Section, Subject
+from academics.models import ClassLevel, Section, Subject, ClassSubject
+from accounts.decorators import admin_required, teacher_required
 
 @login_required
 def exam_list(request):
@@ -30,6 +31,7 @@ def exam_list(request):
 
 
 @login_required
+@admin_required
 def toggle_publish_exam(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id)
     exam.is_published = not exam.is_published
@@ -40,6 +42,7 @@ def toggle_publish_exam(request, exam_id):
 
 
 @login_required
+@admin_required
 def exam_create(request):
     if request.method == 'POST':
         form = ExamForm(request.POST)
@@ -63,6 +66,7 @@ def exam_create(request):
 
 
 @login_required
+@admin_required
 def exam_edit(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id)
     if request.method == 'POST':
@@ -88,6 +92,7 @@ def exam_edit(request, exam_id):
 
 
 @login_required
+@admin_required
 def exam_delete(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id)
     if request.method == 'POST':
@@ -98,6 +103,7 @@ def exam_delete(request, exam_id):
 
 
 @login_required
+@teacher_required
 def marks_entry(request):
     """
     Quick Mark Entry View:
@@ -579,6 +585,15 @@ def marks_entry(request):
     is_junior = is_junior_class(exam_subject.class_level) if exam_subject else False
     is_combined = is_junior and (get_combined_subject_type(exam_subject.subject.code, exam_subject.subject.name) is not None) if exam_subject else False
 
+    # Retrieve teacher's assigned subjects for quick 1-click filter pills
+    teacher_assigned_subjects = []
+    if request.user.is_authenticated:
+        teacher_assigned_subjects = list(
+            ClassSubject.objects.filter(teacher=request.user)
+            .select_related('class_level', 'section', 'subject')
+            .order_by('class_level__numeric_order', 'subject__name')
+        )
+
     context = {
         'form': form,
         'student_rows': student_rows,
@@ -591,6 +606,7 @@ def marks_entry(request):
         'classes_with_groups_json': json.dumps(classes_with_groups),
         'class_sections_json': json.dumps(class_sections_map),
         'session_exams_json': json.dumps(session_exams_map),
+        'teacher_assigned_subjects': teacher_assigned_subjects,
     }
     return render(request, 'examinations/marks_entry.html', context)
 
@@ -1285,6 +1301,7 @@ def batch_report_cards(request, exam_id, class_level_id):
 
 
 @login_required
+@teacher_required
 def tabulation_sheet(request):
     form = TabulationFilterForm(request.GET or None)
     student_rows = []
@@ -1858,6 +1875,7 @@ def export_tabulation_csv(request):
 
 
 @login_required
+@teacher_required
 def result_sheet(request):
     """
     Official Class / Section Result Sheet & Merit Gazette View:
@@ -2552,6 +2570,7 @@ def compute_promotion_evaluation(exam1, exam2, class_level, section=None, w1=Dec
 
 
 @login_required
+@teacher_required
 def annual_promotion_sheet(request):
     """
     Annual Promotion & Cumulative Result Sheet:

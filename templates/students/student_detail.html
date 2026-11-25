@@ -147,6 +147,52 @@
             </div>
         </div>
 
+        <!-- Student Portal Account Card -->
+        <div class="card border-0 shadow-sm rounded-4 mt-4">
+            <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-dark m-0"><i class="bi bi-shield-lock text-primary me-2"></i>Portal Account</h5>
+                {% if student.user %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                {% else %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Not Created</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if student.user %}
+                <ul class="list-group list-group-flush small mb-3">
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Username:</span>
+                        <strong class="font-monospace text-primary">{{ student.user.username }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Role:</span>
+                        <span>{{ student.user.get_role_display }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Last Login:</span>
+                        <span>{{ student.user.last_login|date:"M d, Y H:i"|default:"Never logged in" }}</span>
+                    </li>
+                </ul>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reset_student_account' student.id %}" class="btn btn-sm btn-outline-warning text-dark flex-grow-1"
+                       onclick="return confirm('Reset this student\'s password to default: student123?');">
+                        <i class="bi bi-key me-1"></i> Reset Password
+                    </a>
+                    <a href="{% url 'student_portal' %}?student_id={{ student.id }}" class="btn btn-sm btn-outline-primary flex-grow-1">
+                        <i class="bi bi-eye me-1"></i> View Portal
+                    </a>
+                </div>
+                {% else %}
+                <p class="small text-muted mb-3">
+                    This student does not have an active login account. Create one so they can access their grades, attendance, and fee invoices.
+                </p>
+                <a href="{% url 'reset_student_account' student.id %}" class="btn btn-sm btn-primary w-100 fw-semibold">
+                    <i class="bi bi-person-plus-fill me-1"></i> Create Portal Account
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
         <!-- Attendance QR Badge Card -->
         <div class="card border-0 shadow-sm rounded-4 mt-4 text-center">
             <div class="card-body p-4">

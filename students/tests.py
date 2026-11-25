@@ -1368,5 +1368,115 @@ class StudentPrivilegeTests(TestCase):
         self.assertEqual(enr2.group, 'Humanities')
 
 
+class StudentPortalAndTeacherRoleTests(TestCase):
+    def setUp(self):
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.section = Section.objects.create(class_level=self.class_level, name="A")
+
+        self.admin = User.objects.create_user(username='admin_test2', password='password123', role=User.Role.ADMIN)
+        self.teacher = User.objects.create_user(username='teacher_test2', password='password123', role=User.Role.TEACHER)
+
+        self.student = Student.objects.create(
+            admission_number="ADM-TEST-001",
+            first_name="Rahim",
+            last_name="Uddin",
+            gender="M",
+            date_of_birth=date(2012, 5, 20),
+            parent_name="Karim Uddin",
+            parent_phone="01711000000",
+            address="Dhaka"
+        )
+        self.enrollment = StudentEnrollment.objects.create(
+            student=self.student,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1
+        )
+
+    def test_bulk_create_student_accounts(self):
+        from students.account_services import bulk_create_student_accounts
+        self.assertIsNone(self.student.user)
+        created = bulk_create_student_accounts(default_password='student123')
+        self.assertEqual(created, 1)
+        self.student.refresh_from_db()
+        self.assertIsNotNone(self.student.user)
+        self.assertEqual(self.student.user.role, User.Role.STUDENT)
+        self.assertTrue(self.student.user.check_password('student123'))
+
+    def test_generate_student_accounts_view(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('generate_student_accounts'), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertIsNotNone(self.student.user)
+
+    def test_export_student_credentials_csv(self):
+        from students.account_services import bulk_create_student_accounts
+        bulk_create_student_accounts()
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('export_student_credentials_csv'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'text/csv')
+        self.assertIn('student123', res.content.decode())
+        self.assertIn('ADM-TEST-001', res.content.decode())
+
+    def test_student_portal_profile_and_password_change(self):
+        from students.account_services import create_or_link_student_account
+        user, _, _ = create_or_link_student_account(self.student, default_password='student123')
+        self.client.force_login(user)
+
+        # 1. View portal
+        res = self.client.get(reverse('student_portal'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Academic Enrollment Details")
+        self.assertContains(res, "Class 8")
+        self.assertContains(res, "Rahim Uddin")
+
+        # 2. Change password
+        post_data = {
+            'action': 'change_password',
+            'current_password': 'student123',
+            'new_password': 'newsecretpassword',
+            'confirm_password': 'newsecretpassword',
+        }
+        res_pw = self.client.post(reverse('student_portal'), post_data, follow=True)
+        self.assertEqual(res_pw.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('newsecretpassword'))
+
+    def test_teacher_dashboard_and_marks_entry(self):
+        from academics.models import Subject, ClassSubject
+        sub = Subject.objects.create(name="General Science", code="GSCI01")
+        ClassSubject.objects.create(class_level=self.class_level, subject=sub, teacher=self.teacher)
+
+        self.client.force_login(self.teacher)
+
+        # 1. Teacher Dashboard
+        res_dash = self.client.get(reverse('dashboard'))
+        self.assertEqual(res_dash.status_code, 200)
+        self.assertTemplateUsed(res_dash, 'core/teacher_dashboard.html')
+        self.assertContains(res_dash, "General Science")
+
+        # 2. Marks Entry access
+        res_marks = self.client.get(reverse('marks_entry'))
+        self.assertEqual(res_marks.status_code, 200)
+        self.assertContains(res_marks, "My Assigned Subjects")
+
+    def test_student_dashboard_redirects_to_portal(self):
+        from students.account_services import create_or_link_student_account
+        user, _, _ = create_or_link_student_account(self.student, default_password='student123')
+        self.client.force_login(user)
+        res = self.client.get(reverse('dashboard'))
+        self.assertRedirects(res, reverse('student_portal'))
+
+
+
 
 
