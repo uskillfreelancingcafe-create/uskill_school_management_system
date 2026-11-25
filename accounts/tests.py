@@ -119,3 +119,99 @@ class RBACDecoratorTests(TestCase):
         self.assertEqual(dummy_view(req_acct).status_code, 200)
         self.assertEqual(dummy_view(req_admin).status_code, 200)
         self.assertEqual(dummy_view(req_teacher).status_code, 302)
+
+
+class ModernUserManagementTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username='admin_boss', password='password123', role=User.Role.ADMIN)
+        self.teacher = User.objects.create_user(username='teacher_bob', password='password123', role=User.Role.TEACHER)
+        self.student = User.objects.create_user(username='student_alice', password='password123', role=User.Role.STUDENT)
+
+    def test_user_list_view_admin_access(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('user_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/user_list.html')
+        self.assertContains(res, "User & Role Management")
+        self.assertContains(res, "admin_boss")
+        self.assertContains(res, "teacher_bob")
+        self.assertContains(res, "student_alice")
+
+    def test_user_list_view_search_and_role_filter(self):
+        self.client.force_login(self.admin)
+        # Search for teacher
+        res_search = self.client.get(reverse('user_list') + '?q=bob')
+        self.assertContains(res_search, "teacher_bob")
+        self.assertNotContains(res_search, "student_alice")
+
+        # Filter by role
+        res_role = self.client.get(reverse('user_list') + '?role=STUDENT')
+        self.assertContains(res_role, "student_alice")
+        self.assertNotContains(res_role, "teacher_bob")
+
+    def test_user_list_blocked_for_non_admin(self):
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('user_list'))
+        self.assertEqual(res.status_code, 302)
+
+    def test_user_create_post(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'username': 'new_teacher_habib',
+            'password': 'teacherPassword123',
+            'first_name': 'Habib',
+            'last_name': 'Khan',
+            'email': 'habib@school.edu.bd',
+            'phone_number': '01711223344',
+            'role': User.Role.TEACHER,
+            'is_active': 'on'
+        }
+        res = self.client.post(reverse('user_create'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        created_user = User.objects.filter(username='new_teacher_habib').first()
+        self.assertIsNotNone(created_user)
+        self.assertEqual(created_user.role, User.Role.TEACHER)
+        self.assertTrue(created_user.check_password('teacherPassword123'))
+        self.assertTrue(created_user.is_active)
+
+    def test_user_edit_post(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'username': 'teacher_bob_updated',
+            'first_name': 'Robert',
+            'last_name': 'Smith',
+            'email': 'robert@school.edu.bd',
+            'phone_number': '01999888777',
+            'role': User.Role.TEACHER,
+            'is_active': 'on'
+        }
+        res = self.client.post(reverse('user_edit', args=[self.teacher.id]), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.teacher.refresh_from_db()
+        self.assertEqual(self.teacher.username, 'teacher_bob_updated')
+        self.assertEqual(self.teacher.first_name, 'Robert')
+
+    def test_user_change_password_post(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'password': 'brandNewSecretPassword!'
+        }
+        res = self.client.post(reverse('user_change_password', args=[self.student.id]), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password('brandNewSecretPassword!'))
+
+    def test_user_toggle_status(self):
+        self.client.force_login(self.admin)
+        self.assertTrue(self.teacher.is_active)
+        res = self.client.get(reverse('user_toggle_status', args=[self.teacher.id]), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.teacher.refresh_from_db()
+        self.assertFalse(self.teacher.is_active)
+
+        # Self-deactivation prevented
+        res_self = self.client.get(reverse('user_toggle_status', args=[self.admin.id]), follow=True)
+        self.assertEqual(res_self.status_code, 200)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+

@@ -18,6 +18,7 @@ urlpatterns = [
     path('', dashboard, name='dashboard'),
     path('settings/', school_settings, name='school_settings'),
     path('portal/', student_portal, name='student_portal'),
+    path('users/', include('accounts.urls')),
 
     # Students App
     path('students/', include('students.urls')),

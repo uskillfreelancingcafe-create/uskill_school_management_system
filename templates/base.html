@@ -339,6 +339,9 @@
 
                 {% if user.is_school_admin %}
                 <div class="sidebar-heading">System & Settings</div>
+                <a href="{% url 'user_list' %}" class="nav-link">
+                    <i class="bi bi-people-gear"></i> Users & Roles
+                </a>
                 <a href="{% url 'school_settings' %}" class="nav-link">
                     <i class="bi bi-sliders"></i> School Settings
                 </a>

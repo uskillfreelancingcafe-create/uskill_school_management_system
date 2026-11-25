@@ -1,3 +1,213 @@
-from django.shortcuts import render
+import csv
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import HttpResponse
+from accounts.models import User
+from accounts.decorators import admin_required
 
-# Create your views here.
+
+@login_required
+@admin_required
+def user_list(request):
+    """
+    Modern User Management View:
+    Displays system users with stats, filters by role and status, search, and action modals.
+    """
+    search_query = request.GET.get('q', '').strip()
+    role_filter = request.GET.get('role', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    order_by = request.GET.get('order', '-date_joined')
+
+    users_qs = User.objects.all().select_related('staff_profile', 'student_profile')
+
+    # Total Counts
+    total_users = User.objects.count()
+    admin_count = User.objects.filter(role=User.Role.ADMIN).count()
+    teacher_count = User.objects.filter(role=User.Role.TEACHER).count()
+    accountant_count = User.objects.filter(role=User.Role.ACCOUNTANT).count()
+    student_count = User.objects.filter(role=User.Role.STUDENT).count()
+    parent_count = User.objects.filter(role=User.Role.PARENT).count()
+    active_count = User.objects.filter(is_active=True).count()
+    inactive_count = User.objects.filter(is_active=False).count()
+
+    # Search
+    if search_query:
+        users_qs = users_qs.filter(
+            Q(username__icontains=search_query) |
+            Q(first_name__icontains=search_query) |
+            Q(last_name__icontains=search_query) |
+            Q(email__icontains=search_query) |
+            Q(phone_number__icontains=search_query)
+        )
+
+    # Role filter
+    if role_filter in dict(User.Role.choices):
+        users_qs = users_qs.filter(role=role_filter)
+
+    # Status filter
+    if status_filter == 'active':
+        users_qs = users_qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        users_qs = users_qs.filter(is_active=False)
+
+    valid_orders = ['username', '-username', 'date_joined', '-date_joined', 'last_login', '-last_login', 'role', '-role']
+    if order_by in valid_orders:
+        users_qs = users_qs.order_by(order_by)
+    else:
+        users_qs = users_qs.order_by('-date_joined')
+
+    # Pagination
+    paginator = Paginator(users_qs, 25)
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+
+    context = {
+        'users': page_obj,
+        'page_obj': page_obj,
+        'search_query': search_query,
+        'role_filter': role_filter,
+        'status_filter': status_filter,
+        'order_by': order_by,
+        'total_users': total_users,
+        'admin_count': admin_count,
+        'teacher_count': teacher_count,
+        'accountant_count': accountant_count,
+        'student_count': student_count,
+        'parent_count': parent_count,
+        'active_count': active_count,
+        'inactive_count': inactive_count,
+        'role_choices': User.Role.choices,
+    }
+    return render(request, 'accounts/user_list.html', context)
+
+
+@login_required
+@admin_required
+def user_create(request):
+    """
+    Creates a new system user with designated role and password.
+    """
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip().lower()
+        password = request.POST.get('password', '').strip()
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        email = request.POST.get('email', '').strip()
+        phone = request.POST.get('phone_number', '').strip()
+        role = request.POST.get('role', User.Role.ADMIN)
+        is_active = request.POST.get('is_active') == 'on'
+
+        if not username:
+            messages.error(request, "Username is required.")
+            return redirect('user_list')
+
+        if User.objects.filter(username__iexact=username).exists():
+            messages.error(request, f"A user with username '{username}' already exists.")
+            return redirect('user_list')
+
+        if not password or len(password) < 4:
+            messages.error(request, "Password must be at least 4 characters long.")
+            return redirect('user_list')
+
+        if role not in dict(User.Role.choices):
+            role = User.Role.ADMIN
+
+        user = User.objects.create_user(
+            username=username,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            phone_number=phone,
+            role=role,
+            is_active=is_active
+        )
+        messages.success(request, f"User account '{user.username}' ({user.get_role_display()}) created successfully!")
+        return redirect('user_list')
+
+    return redirect('user_list')
+
+
+@login_required
+@admin_required
+def user_edit(request, user_id):
+    """
+    Updates basic user profile, contact, role, and active status.
+    """
+    target_user = get_object_or_404(User, id=user_id)
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip().lower()
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        email = request.POST.get('email', '').strip()
+        phone = request.POST.get('phone_number', '').strip()
+        role = request.POST.get('role', target_user.role)
+        is_active = request.POST.get('is_active') == 'on'
+
+        if username and username != target_user.username:
+            if User.objects.filter(username__iexact=username).exclude(id=target_user.id).exists():
+                messages.error(request, f"Username '{username}' is already taken.")
+                return redirect('user_list')
+            target_user.username = username
+
+        target_user.first_name = first_name
+        target_user.last_name = last_name
+        target_user.email = email
+        target_user.phone_number = phone
+
+        if role in dict(User.Role.choices):
+            target_user.role = role
+
+        # Prevent admin from deactivating themselves
+        if target_user.id == request.user.id and not is_active:
+            messages.warning(request, "You cannot deactivate your own administrative account.")
+        else:
+            target_user.is_active = is_active
+
+        target_user.save()
+        messages.success(request, f"User '{target_user.username}' updated successfully.")
+        return redirect('user_list')
+
+    return redirect('user_list')
+
+
+@login_required
+@admin_required
+def user_change_password(request, user_id):
+    """
+    Sets a new password for a user.
+    """
+    target_user = get_object_or_404(User, id=user_id)
+    if request.method == 'POST':
+        new_password = request.POST.get('password', '').strip()
+        if not new_password or len(new_password) < 4:
+            messages.error(request, "Password must be at least 4 characters long.")
+            return redirect('user_list')
+
+        target_user.set_password(new_password)
+        target_user.save()
+        messages.success(request, f"Password for '{target_user.username}' has been updated successfully.")
+        return redirect('user_list')
+
+    return redirect('user_list')
+
+
+@login_required
+@admin_required
+def user_toggle_status(request, user_id):
+    """
+    Quick 1-click toggle to activate or deactivate a user account.
+    """
+    target_user = get_object_or_404(User, id=user_id)
+    if target_user.id == request.user.id:
+        messages.error(request, "You cannot change the status of your own account.")
+        return redirect('user_list')
+
+    target_user.is_active = not target_user.is_active
+    target_user.save()
+    status_str = "activated" if target_user.is_active else "deactivated"
+    messages.success(request, f"User '{target_user.username}' has been {status_str}.")
+    return redirect('user_list')

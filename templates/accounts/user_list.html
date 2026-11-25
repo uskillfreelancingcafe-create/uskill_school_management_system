@@ -1,0 +1,613 @@
+{% extends 'base.html' %}
+
+{% block title %}User Management - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small text-muted">
+                <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-decoration-none">Dashboard</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Users & Access</li>
+            </ol>
+        </nav>
+        <h4 class="fw-bold m-0 text-dark">
+            <i class="bi bi-people-gear text-primary me-2"></i>User & Role Management
+        </h4>
+        <p class="text-muted small m-0">Control system accounts, authentication credentials, permissions, and login status</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'export_student_credentials_csv' %}" class="btn btn-outline-dark fw-semibold btn-sm d-flex align-items-center">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Logins CSV
+        </a>
+        <a href="/admin/accounts/user/" class="btn btn-outline-secondary fw-semibold btn-sm d-flex align-items-center" target="_blank" title="Open Django Backend Admin">
+            <i class="bi bi-box-arrow-up-right me-1"></i> Django Admin
+        </a>
+        <button type="button" class="btn btn-primary fw-semibold btn-sm d-flex align-items-center shadow-sm" data-bs-toggle="modal" data-bs-target="#addUserModal">
+            <i class="bi bi-person-plus-fill me-1"></i> Add New User
+        </button>
+    </div>
+</div>
+
+<!-- Modern Stat Counters Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Total Users</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1"><i class="bi bi-people"></i></span>
+            </div>
+            <h3 class="fw-bold text-dark m-0">{{ total_users }}</h3>
+            <span class="small text-muted mt-1">{{ active_count }} Active &bull; {{ inactive_count }} Inactive</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Admins</span>
+                <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1"><i class="bi bi-shield-lock-fill"></i></span>
+            </div>
+            <h3 class="fw-bold text-danger m-0">{{ admin_count }}</h3>
+            <span class="small text-muted mt-1">Full System Privileges</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Teachers</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1"><i class="bi bi-person-video3"></i></span>
+            </div>
+            <h3 class="fw-bold text-primary m-0">{{ teacher_count }}</h3>
+            <span class="small text-muted mt-1">Faculty & Evaluators</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Accountants</span>
+                <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1"><i class="bi bi-wallet2"></i></span>
+            </div>
+            <h3 class="fw-bold text-warning-emphasis m-0">{{ accountant_count }}</h3>
+            <span class="small text-muted mt-1">Finance & Billing Access</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Students</span>
+                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1"><i class="bi bi-backpack-fill"></i></span>
+            </div>
+            <h3 class="fw-bold text-success m-0">{{ student_count }}</h3>
+            <span class="small text-muted mt-1">Student Portal Logins</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Parents</span>
+                <span class="badge bg-info-subtle text-info rounded-pill px-2 py-1"><i class="bi bi-person-heart"></i></span>
+            </div>
+            <h3 class="fw-bold text-info m-0">{{ parent_count }}</h3>
+            <span class="small text-muted mt-1">Parent Guardian Accounts</span>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Filter Pills -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{% url 'user_list' %}{% if search_query %}?q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if not role_filter %}btn-dark{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        All Roles ({{ total_users }})
+    </a>
+    <a href="{% url 'user_list' %}?role=ADMIN{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if role_filter == 'ADMIN' %}btn-danger text-white{% else %}btn-outline-danger bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        <i class="bi bi-shield-lock-fill me-1"></i> Admin ({{ admin_count }})
+    </a>
+    <a href="{% url 'user_list' %}?role=TEACHER{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if role_filter == 'TEACHER' %}btn-primary text-white{% else %}btn-outline-primary bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        <i class="bi bi-person-video3 me-1"></i> Teachers ({{ teacher_count }})
+    </a>
+    <a href="{% url 'user_list' %}?role=ACCOUNTANT{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if role_filter == 'ACCOUNTANT' %}btn-warning text-dark{% else %}btn-outline-warning text-dark bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        <i class="bi bi-wallet2 me-1"></i> Accountants ({{ accountant_count }})
+    </a>
+    <a href="{% url 'user_list' %}?role=STUDENT{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if role_filter == 'STUDENT' %}btn-success text-white{% else %}btn-outline-success bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        <i class="bi bi-backpack-fill me-1"></i> Students ({{ student_count }})
+    </a>
+</div>
+
+<!-- Search & Filtering Bar -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control bg-light border-0"
+                           placeholder="Search username, full name, email, or phone...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="role" class="form-select bg-light border-0">
+                    <option value="">All Roles</option>
+                    {% for r_val, r_label in role_choices %}
+                    <option value="{{ r_val }}" {% if role_filter == r_val %}selected{% endif %}>{{ r_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select bg-light border-0">
+                    <option value="">All Statuses</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
+                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Only</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                    <i class="bi bi-funnel me-1"></i> Filter
+                </button>
+                {% if search_query or role_filter or status_filter %}
+                <a href="{% url 'user_list' %}" class="btn btn-light border" title="Clear Filters">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Users Data Table Card -->
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="card-header bg-white border-0 pt-3 pb-2 px-4 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold m-0 text-dark">
+            <i class="bi bi-people me-2 text-primary"></i>Accounts Directory
+        </h6>
+        <span class="small text-muted">
+            Showing {{ users.start_index|default:0 }}–{{ users.end_index|default:0 }} of {{ users.paginator.count }} users
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light small text-uppercase fw-semibold text-muted">
+                <tr>
+                    <th class="ps-4">User</th>
+                    <th>Role</th>
+                    <th>Linked Profile</th>
+                    <th>Contact</th>
+                    <th>Status</th>
+                    <th>Last Login</th>
+                    <th class="text-end pe-4">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <td class="ps-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="avatar-circle rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+                                 style="width: 40px; height: 40px; font-size: 14px; background: linear-gradient(135deg, {% if u.role == 'ADMIN' %}#dc3545, #b02a37{% elif u.role == 'TEACHER' %}#0d6efd, #0a58ca{% elif u.role == 'ACCOUNTANT' %}#6f42c1, #59359a{% elif u.role == 'STUDENT' %}#198754, #146c43{% else %}#0dcaf0, #0aa2c0{% endif %});">
+                                {{ u.first_name|default:u.username|slice:":1"|upper }}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">
+                                    {{ u.get_full_name|default:u.username }}
+                                </div>
+                                <div class="small font-monospace text-primary">
+                                    @{{ u.username }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if u.role == 'ADMIN' %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Admin
+                        </span>
+                        {% elif u.role == 'TEACHER' %}
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-person-video3 me-1"></i> Teacher
+                        </span>
+                        {% elif u.role == 'ACCOUNTANT' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-wallet2 me-1"></i> Accountant
+                        </span>
+                        {% elif u.role == 'STUDENT' %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-backpack-fill me-1"></i> Student
+                        </span>
+                        {% else %}
+                        <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-person me-1"></i> {{ u.get_role_display }}
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.student_profile %}
+                        <a href="{% url 'student_detail' u.student_profile.id %}" class="text-decoration-none" title="Open Student Profile">
+                            <span class="badge bg-light text-dark border">
+                                <i class="bi bi-person-badge text-success me-1"></i> Student: {{ u.student_profile.admission_number }}
+                            </span>
+                        </a>
+                        {% elif u.staff_profile %}
+                        <a href="{% url 'staff_detail' u.staff_profile.id %}" class="text-decoration-none" title="Open Staff Profile">
+                            <span class="badge bg-light text-dark border">
+                                <i class="bi bi-briefcase text-primary me-1"></i> Staff: {{ u.staff_profile.designation.title }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="text-muted small">Standalone Account</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="small">
+                            {% if u.email %}
+                            <div class="text-dark"><i class="bi bi-envelope text-muted me-1"></i>{{ u.email }}</div>
+                            {% endif %}
+                            {% if u.phone_number %}
+                            <div class="text-muted"><i class="bi bi-telephone text-muted me-1"></i>{{ u.phone_number }}</div>
+                            {% endif %}
+                            {% if not u.email and not u.phone_number %}
+                            <span class="text-muted fst-italic">No contact saved</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if u.is_active %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
+                            <i class="bi bi-check-circle-fill me-1"></i> Active
+                        </span>
+                        {% else %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1">
+                            <i class="bi bi-x-circle-fill me-1"></i> Inactive
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="small text-muted">
+                        {% if u.last_login %}
+                        {{ u.last_login|date:"M d, Y" }}<br><small>{{ u.last_login|date:"H:i" }}</small>
+                        {% else %}
+                        <span class="fst-italic text-secondary">Never</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end pe-4">
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-light border-0 rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 32px; height: 32px;">
+                                <i class="bi bi-three-dots-vertical"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 py-2">
+                                <li>
+                                    <button class="dropdown-item py-2" type="button"
+                                            onclick="openEditUserModal('{{ u.id }}', '{{ u.username|escapejs }}', '{{ u.first_name|escapejs }}', '{{ u.last_name|escapejs }}', '{{ u.email|escapejs }}', '{{ u.phone_number|default:''|escapejs }}', '{{ u.role }}', {{ u.is_active|yesno:'true,false' }});">
+                                        <i class="bi bi-pencil-square text-primary me-2"></i> Edit Account
+                                    </button>
+                                </li>
+                                <li>
+                                    <button class="dropdown-item py-2" type="button"
+                                            onclick="openChangePasswordModal('{{ u.id }}', '{{ u.username|escapejs }}');">
+                                        <i class="bi bi-key-fill text-warning me-2"></i> Set New Password
+                                    </button>
+                                </li>
+                                {% if u.student_profile %}
+                                <li>
+                                    <a class="dropdown-item py-2" href="{% url 'student_portal' %}?student_id={{ u.student_profile.id }}" target="_blank">
+                                        <i class="bi bi-eye text-info me-2"></i> Preview Student Portal
+                                    </a>
+                                </li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                {% if u.id != request.user.id %}
+                                <li>
+                                    <a class="dropdown-item py-2 {% if u.is_active %}text-danger{% else %}text-success{% endif %}"
+                                       href="{% url 'user_toggle_status' u.id %}"
+                                       onclick="return confirm('Are you sure you want to {% if u.is_active %}deactivate{% else %}activate{% endif %} account @{{ u.username }}?');">
+                                        {% if u.is_active %}
+                                        <i class="bi bi-person-x-fill text-danger me-2"></i> Deactivate Account
+                                        {% else %}
+                                        <i class="bi bi-person-check-fill text-success me-2"></i> Activate Account
+                                        {% endif %}
+                                    </a>
+                                </li>
+                                {% else %}
+                                <li>
+                                    <span class="dropdown-item py-2 text-muted fst-italic disabled small">
+                                        <i class="bi bi-lock me-2"></i> Current Logged-in User
+                                    </span>
+                                </li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-5">
+                        <i class="bi bi-people display-4 text-muted mb-2 d-block"></i>
+                        <h6 class="fw-bold text-dark">No users match your criteria</h6>
+                        <p class="text-muted small">Try refining your search keyword or clearing role filters.</p>
+                        <a href="{% url 'user_list' %}" class="btn btn-sm btn-outline-primary">View All Users</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if users.has_other_pages %}
+    <div class="card-footer bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="small text-muted">Page {{ users.number }} of {{ users.paginator.num_pages }}</span>
+        <nav aria-label="Users pagination">
+            <ul class="pagination pagination-sm m-0">
+                {% if users.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ users.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        &laquo; Prev
+                    </a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">&laquo; Prev</span></li>
+                {% endif %}
+
+                {% for p in users.paginator.page_range %}
+                    {% if p >= users.number|add:"-3" and p <= users.number|add:"3" %}
+                    <li class="page-item {% if p == users.number %}active{% endif %}">
+                        <a class="page-link" href="?page={{ p }}{% if search_query %}&q={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">{{ p }}</a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if users.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ users.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        Next &raquo;
+                    </a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ================= MODALS ================= -->
+
+<!-- 1. Add New User Modal -->
+<div class="modal fade" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form method="POST" action="{% url 'user_create' %}">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark" id="addUserModalLabel">
+                        <i class="bi bi-person-plus-fill text-primary me-2"></i>Add New System User
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Username <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><i class="bi bi-at text-muted"></i></span>
+                                <input type="text" name="username" class="form-control font-monospace" placeholder="e.g. jahanara_teacher" required autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">System Role <span class="text-danger">*</span></label>
+                            <select name="role" class="form-select" required>
+                                {% for r_val, r_label in role_choices %}
+                                <option value="{{ r_val }}" {% if r_val == 'TEACHER' %}selected{% endif %}>{{ r_label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">First Name</label>
+                            <input type="text" name="first_name" class="form-control" placeholder="e.g. Jahanara">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Last Name</label>
+                            <input type="text" name="last_name" class="form-control" placeholder="e.g. Begum">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Email Address</label>
+                            <input type="email" name="email" class="form-control" placeholder="user@school.edu.bd">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Phone Number</label>
+                            <input type="text" name="phone_number" class="form-control" placeholder="+880 1712-345678">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small text-muted">Initial Password <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><i class="bi bi-key text-muted"></i></span>
+                                <input type="password" id="newAccountPassword" name="password" class="form-control" placeholder="Enter secure password" required minlength="4">
+                                <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('newAccountPassword', this)">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" onclick="generateRandomPassword('newAccountPassword')">
+                                    <i class="bi bi-shuffle me-1"></i> Generate
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" role="switch" id="newUserActive" name="is_active" checked>
+                                <label class="form-check-label fw-semibold small text-dark" for="newUserActive">Account Active immediately</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold px-4">
+                        <i class="bi bi-check-circle me-1"></i> Create User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Edit User Modal -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form id="editUserForm" method="POST" action="">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark" id="editUserModalLabel">
+                        <i class="bi bi-pencil-square text-primary me-2"></i>Edit User Account
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Username <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><i class="bi bi-at text-muted"></i></span>
+                                <input type="text" id="edit_username" name="username" class="form-control font-monospace" required autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Role</label>
+                            <select id="edit_role" name="role" class="form-select">
+                                {% for r_val, r_label in role_choices %}
+                                <option value="{{ r_val }}">{{ r_label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">First Name</label>
+                            <input type="text" id="edit_first_name" name="first_name" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Last Name</label>
+                            <input type="text" id="edit_last_name" name="last_name" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Email Address</label>
+                            <input type="email" id="edit_email" name="email" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Phone Number</label>
+                            <input type="text" id="edit_phone_number" name="phone_number" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" role="switch" id="edit_is_active" name="is_active">
+                                <label class="form-check-label fw-semibold small text-dark" for="edit_is_active">Account Active (Allows Login)</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold px-4">
+                        <i class="bi bi-check-circle me-1"></i> Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Change Password Modal -->
+<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form id="changePasswordForm" method="POST" action="">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark" id="changePasswordModalLabel">
+                        <i class="bi bi-key-fill text-warning me-2"></i>Set New Password
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="bi bi-info-circle me-1"></i> Setting a new password for <strong id="pw_modal_username">user</strong>.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small text-muted">New Password <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="bi bi-lock text-muted"></i></span>
+                            <input type="password" id="adminCustomPassword" name="password" class="form-control" placeholder="Enter at least 4 characters" required minlength="4">
+                            <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('adminCustomPassword', this)">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary" onclick="generateRandomPassword('adminCustomPassword')">
+                                <i class="bi bi-shuffle me-1"></i> Generate
+                            </button>
+                        </div>
+                    </div>
+                    <div class="small text-muted">
+                        <i class="bi bi-shield-check text-success me-1"></i> The user will immediately be able to sign in using this new password.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-semibold px-4">
+                        <i class="bi bi-check-circle me-1"></i> Update Password
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function togglePasswordVisibility(inputId, btn) {
+    const input = document.getElementById(inputId);
+    const icon = btn.querySelector('i');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.remove('bi-eye');
+        icon.classList.add('bi-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.remove('bi-eye-slash');
+        icon.classList.add('bi-eye');
+    }
+}
+
+function generateRandomPassword(inputId) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    let pass = '';
+    for (let i = 0; i < 10; i++) {
+        pass += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const input = document.getElementById(inputId);
+    input.value = pass;
+    input.type = 'text'; // Show generated password so admin can note it
+}
+
+function openEditUserModal(id, username, firstName, lastName, email, phone, role, isActive) {
+    const form = document.getElementById('editUserForm');
+    form.action = `/users/${id}/edit/`;
+    document.getElementById('edit_username').value = username;
+    document.getElementById('edit_first_name').value = firstName;
+    document.getElementById('edit_last_name').value = lastName;
+    document.getElementById('edit_email').value = email;
+    document.getElementById('edit_phone_number').value = phone;
+    document.getElementById('edit_role').value = role;
+    document.getElementById('edit_is_active').checked = isActive;
+
+    const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
+    modal.show();
+}
+
+function openChangePasswordModal(id, username) {
+    const form = document.getElementById('changePasswordForm');
+    form.action = `/users/${id}/password/`;
+    document.getElementById('pw_modal_username').textContent = '@' + username;
+    document.getElementById('adminCustomPassword').value = '';
+
+    const modal = new bootstrap.Modal(document.getElementById('changePasswordModal'));
+    modal.show();
+}
+</script>
+{% endblock %}
