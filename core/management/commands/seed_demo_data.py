@@ -10,6 +10,7 @@ from accounts.models import User
 from core.models import SchoolSetting, AcademicSession, AcademicTerm
 from academics.models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
 from students.models import Student, StudentEnrollment
+from students.account_services import create_or_link_student_account, bulk_create_student_accounts
 from staff.models import Department, Designation, StaffProfile
 from finance.models import (
     FeeCategory, FeeStructure, PrivilegeWaiverRule,
@@ -117,11 +118,13 @@ class Command(BaseCommand):
                 cl = ClassLevel.objects.create(name=name, numeric_order=order)
             classes_map[order] = cl
 
+        # Ensure Section A exists for each class and remove any Section B or non-A sections
+        Section.objects.exclude(name__iexact='A').delete()
+
         sections_map = {}
         for order, cl in classes_map.items():
-            sec_a, _ = Section.objects.get_or_create(class_level=cl, name="A", defaults={"capacity": 50})
-            sec_b, _ = Section.objects.get_or_create(class_level=cl, name="B", defaults={"capacity": 50})
-            sections_map[order] = {"A": sec_a, "B": sec_b}
+            sec_a, _ = Section.objects.get_or_create(class_level=cl, name="A", defaults={"capacity": 60})
+            sections_map[order] = {"A": sec_a}
 
         return classes_map, sections_map
 
@@ -341,41 +344,48 @@ class Command(BaseCommand):
         first_names_male = [
             "Abdullah", "Tahsin", "Samiur", "Tanvir", "Nafis", "Zubair", "Mahir", "Sadman",
             "Abrar", "Fahim", "Rayhan", "Shahriar", "Muntasir", "Tamim", "Sohag", "Rifat",
-            "Hasibul", "Arif", "Mustafizur", "Nazmul", "Shakil", "Sourav", "Debabrata", "Biplob"
+            "Hasibul", "Arif", "Mustafizur", "Nazmul", "Shakil", "Sourav", "Debabrata", "Biplob",
+            "Ashfaq", "Jawad", "Shahadat", "Imtiaz", "Nayeem", "Saiful", "Mehedi", "Salman"
         ]
         first_names_female = [
             "Sadia", "Fatima", "Anika", "Sumaiya", "Nusrat", "Meghla", "Afroza", "Jannatul",
             "Tasnim", "Israt", "Maliha", "Farhana", "Tabassum", "Sabiha", "Rimi", "Suraiya",
-            "Tanushree", "Moumita", "Priyanka", "Nabila", "Samira", "Sabrina", "Rumana", "Tania"
+            "Tanushree", "Moumita", "Priyanka", "Nabila", "Samira", "Sabrina", "Rumana", "Tania",
+            "Lamia", "Fariha", "Mahbuba", "Ishrat", "Humaira", "Khadija", "Sharmin", "Nafisa"
         ]
         last_names = [
             "Ahmed", "Rahman", "Islam", "Hasan", "Chowdhury", "Khan", "Hossain", "Uddin",
-            "Sarker", "Mahmud", "Kalam", "Sikder", "Miah", "Roy", "Ghosh", "Das", "Biswas"
+            "Sarker", "Mahmud", "Kalam", "Sikder", "Miah", "Roy", "Ghosh", "Das", "Biswas",
+            "Bhowmik", "Talukder", "Majumder", "Akter", "Khatun", "Begum", "Ali"
         ]
         religions = ["Islam", "Islam", "Islam", "Islam", "Islam", "Hinduism"]
         blood_groups = ["A+", "A+", "B+", "B+", "O+", "O+", "AB+"]
         locations = [
             "Dhanmondi, Dhaka", "Mirpur-10, Dhaka", "Uttara Sector 7, Dhaka",
             "Mohammadpur, Dhaka", "Gulshan-1, Dhaka", "Banani, Dhaka",
-            "Badda, Dhaka", "Bashundhara R/A, Dhaka", "Shantinagar, Dhaka"
+            "Badda, Dhaka", "Bashundhara R/A, Dhaka", "Shantinagar, Dhaka",
+            "Lalmatia, Dhaka", "Malibagh, Dhaka", "Khilgaon, Dhaka"
         ]
 
-        # Definitions for target student populations:
-        # Class 6: 24 students (12 in Sec A, 12 in Sec B)
-        # Class 7: 24 students (12 in Sec A, 12 in Sec B)
-        # Class 8: existing Sec A (44 students) + add 16 students in Sec B
-        # Class 9: existing Sec A (78 students)
-        # Class 10: 30 students in Sec A (12 Science, 10 Business Studies, 8 Humanities) + 10 in Sec B
+        # Definitions for target student populations (strictly Section A):
+        # Class 6: 20 students in Section A
+        # Class 7: 20 students in Section A
+        # Class 8: 25 students in Section A
+        # Class 9: 30 students in Section A (12 Science, 10 Business Studies, 8 Humanities)
+        # Class 10: 30 students in Section A (12 Science, 10 Business Studies, 8 Humanities)
         class_plans = {
-            6: [("A", 12, None), ("B", 12, None)],
-            7: [("A", 12, None), ("B", 12, None)],
-            8: [("B", 16, None)],
+            6: [("A", 20, None)],
+            7: [("A", 20, None)],
+            8: [("A", 25, None)],
+            9: [
+                ("A", 12, "Science"),
+                ("A", 10, "Business Studies"),
+                ("A", 8, "Humanities"),
+            ],
             10: [
                 ("A", 12, "Science"),
                 ("A", 10, "Business Studies"),
                 ("A", 8, "Humanities"),
-                ("B", 6, "Science"),
-                ("B", 4, "Business Studies"),
             ]
         }
 
@@ -383,10 +393,15 @@ class Command(BaseCommand):
 
         for order, cl in classes_map.items():
             # Include already existing enrollments
-            for se in StudentEnrollment.objects.filter(session=session, class_level=cl).select_related('student'):
+            existing_enrollments = list(StudentEnrollment.objects.filter(session=session, class_level=cl).select_related('student'))
+            for se in existing_enrollments:
                 students_by_class[order].append(se.student)
 
             if order not in class_plans:
+                continue
+
+            # If class already has at least 15 students in this session, keep existing without duplicating
+            if len(existing_enrollments) >= 15:
                 continue
 
             plans = class_plans[order]
@@ -403,12 +418,12 @@ class Command(BaseCommand):
                     adm_num = f"{adm_prefix}{sec_name}{roll:03d}"
 
                     is_female = (roll % 2 == 0)
-                    fn = (first_names_female if is_female else first_names_male)[(roll + order) % len(first_names_female)]
-                    ln = last_names[(roll * 3 + order) % len(last_names)]
+                    fn = (first_names_female if is_female else first_names_male)[(roll * 3 + order * 5) % len(first_names_female)]
+                    ln = last_names[(roll * 7 + order * 3) % len(last_names)]
                     gender = 'F' if is_female else 'M'
                     rel = religions[(roll + order) % len(religions)]
-                    bg = blood_groups[roll % len(blood_groups)]
-                    loc = locations[roll % len(locations)]
+                    bg = blood_groups[(roll + order) % len(blood_groups)]
+                    loc = locations[(roll * 2 + order) % len(locations)]
 
                     privilege = 'REGULAR'
                     if roll == 3:
@@ -427,7 +442,7 @@ class Command(BaseCommand):
                             "religion": rel,
                             "privilege": privilege,
                             "parent_name": f"Md. {ln} Senior" if rel == 'Islam' else f"Shri {ln}",
-                            "parent_phone": f"+880 17{order}{sec_name}{roll:04d}"[:15],
+                            "parent_phone": f"+880 17{order}0{roll:05d}"[:15],
                             "parent_email": f"guardian.{adm_num.lower()}@gmail.com",
                             "parent_relation": "Father" if roll % 4 != 0 else "Mother",
                             "address": loc,
@@ -446,6 +461,12 @@ class Command(BaseCommand):
                         }
                     )
                     students_by_class[order].append(student)
+
+                    # Ensure portal user login account exists for each student
+                    create_or_link_student_account(student, default_password='student123')
+
+        # Run bulk account creation to guarantee 100% login coverage
+        bulk_create_student_accounts(default_password='student123')
 
         for order, cl in classes_map.items():
             total = len(students_by_class[order])
