@@ -121,6 +121,14 @@
                     <i class="bi bi-person-lines-fill me-1"></i> My Details &amp; Profile
                 </button>
             </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabNotices">
+                    <i class="bi bi-megaphone me-1"></i> School Notices
+                    {% if notices %}
+                    <span class="badge bg-primary text-white rounded-pill ms-1">{{ notices|length }}</span>
+                    {% endif %}
+                </button>
+            </li>
         </ul>
     </div>
 
@@ -548,6 +556,51 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- Tab 6: School Notices -->
+        <div class="tab-pane fade" id="tabNotices">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h6 class="fw-bold text-dark m-0"><i class="bi bi-megaphone-fill text-primary me-2"></i>Official School Circulars &amp; Notices</h6>
+                    <small class="text-muted">Stay informed with the latest administrative and academic announcements</small>
+                </div>
+            </div>
+
+            {% if notices %}
+            <div class="row g-3">
+                {% for n in notices %}
+                <div class="col-12">
+                    <div class="card border rounded-4 shadow-sm {% if n.is_pinned %}border-warning bg-warning bg-opacity-10{% endif %}">
+                        <div class="card-body p-4">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    {% if n.is_pinned %}
+                                    <span class="badge bg-warning text-dark"><i class="bi bi-pin-angle-fill me-1"></i>Pinned Notice</span>
+                                    {% endif %}
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ n.get_category_display }}</span>
+                                    <span class="text-muted small"><i class="bi bi-calendar3 me-1"></i>{{ n.published_date|date:"M d, Y" }}</span>
+                                </div>
+                                {% if n.file_attachment %}
+                                <a href="{{ n.file_attachment.url }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                    <i class="bi bi-paperclip me-1"></i> View Attachment
+                                </a>
+                                {% endif %}
+                            </div>
+                            <h5 class="fw-bold text-dark mb-2">{{ n.title }}</h5>
+                            <p class="text-secondary mb-0" style="white-space: pre-line;">{{ n.content }}</p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-bell-slash fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                <h6 class="fw-bold">No active notices at this time</h6>
+                <p class="small m-0">All official school circulars will appear here when published.</p>
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>

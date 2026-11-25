@@ -1,0 +1,474 @@
+{% extends 'base.html' %}
+
+{% block title %}Notice Manager - EduManage{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small text-muted">
+                <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-decoration-none">Dashboard</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Notice Manager</li>
+            </ol>
+        </nav>
+        <h4 class="fw-bold m-0 text-dark">
+            <i class="bi bi-megaphone-fill text-primary me-2"></i>Institutional Notice Manager
+        </h4>
+        <p class="text-muted small m-0">Publish official circulars, exam routines, admission notices, and school announcements</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'public_home' %}#notices" class="btn btn-outline-dark fw-semibold btn-sm d-flex align-items-center" target="_blank">
+            <i class="bi bi-globe me-1"></i> Public Notice Board
+        </a>
+        {% if user.is_school_admin %}
+        <button type="button" class="btn btn-primary fw-semibold btn-sm d-flex align-items-center shadow-sm" data-bs-toggle="modal" data-bs-target="#createNoticeModal">
+            <i class="bi bi-plus-circle-fill me-1"></i> Publish New Notice
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Stat Counters Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Total Notices</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1"><i class="bi bi-megaphone"></i></span>
+            </div>
+            <h3 class="fw-bold text-dark m-0">{{ total_notices }}</h3>
+            <span class="small text-muted mt-1">{{ active_count }} Published &bull; {{ total_notices|add:"-"|add:active_count }} Draft</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Pinned</span>
+                <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1"><i class="bi bi-pin-angle-fill"></i></span>
+            </div>
+            <h3 class="fw-bold text-danger m-0">{{ pinned_count }}</h3>
+            <span class="small text-muted mt-1">Featured at Top</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Academic</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1"><i class="bi bi-book"></i></span>
+            </div>
+            <h3 class="fw-bold text-primary m-0">{{ academic_count }}</h3>
+            <span class="small text-muted mt-1">Syllabus &amp; Classes</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Examinations</span>
+                <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1"><i class="bi bi-file-earmark-text"></i></span>
+            </div>
+            <h3 class="fw-bold text-danger m-0">{{ exam_count }}</h3>
+            <span class="small text-muted mt-1">Exam Schedules</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Events &amp; Sports</span>
+                <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1"><i class="bi bi-trophy"></i></span>
+            </div>
+            <h3 class="fw-bold text-warning-emphasis m-0">{{ event_count }}</h3>
+            <span class="small text-muted mt-1">Co-curriculars</span>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small text-muted fw-bold text-uppercase">Admissions</span>
+                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1"><i class="bi bi-person-plus"></i></span>
+            </div>
+            <h3 class="fw-bold text-success m-0">{{ admission_count }}</h3>
+            <span class="small text-muted mt-1">Intake &amp; Waivers</span>
+        </div>
+    </div>
+</div>
+
+<!-- Category Pills Navigation -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{% url 'notice_list' %}{% if search_query %}?q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if not category_filter %}btn-dark{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        All Notices ({{ total_notices }})
+    </a>
+    <a href="{% url 'notice_list' %}?status=pinned{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if status_filter == 'pinned' %}btn-danger text-white{% else %}btn-outline-danger bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        <i class="bi bi-pin-angle-fill me-1"></i> Pinned ({{ pinned_count }})
+    </a>
+    {% for c_val, c_label in category_choices %}
+    <a href="{% url 'notice_list' %}?category={{ c_val }}{% if search_query %}&q={{ search_query }}{% endif %}"
+       class="btn btn-sm {% if category_filter == c_val %}btn-primary text-white{% else %}btn-outline-primary bg-white{% endif %} rounded-pill px-3 fw-semibold">
+        {{ c_label }}
+    </a>
+    {% endfor %}
+</div>
+
+<!-- Search & Filtering Bar -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control bg-light border-0"
+                           placeholder="Search notices by title or content keywords...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="category" class="form-select bg-light border-0">
+                    <option value="">All Categories</option>
+                    {% for c_val, c_label in category_choices %}
+                    <option value="{{ c_val }}" {% if category_filter == c_val %}selected{% endif %}>{{ c_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select bg-light border-0">
+                    <option value="">All Statuses</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Published Only</option>
+                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Archived / Draft</option>
+                    <option value="pinned" {% if status_filter == 'pinned' %}selected{% endif %}>Pinned Only</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                    <i class="bi bi-funnel me-1"></i> Filter
+                </button>
+                {% if search_query or category_filter or status_filter %}
+                <a href="{% url 'notice_list' %}" class="btn btn-light border" title="Clear Filters">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Notices Table Card -->
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="card-header bg-white border-0 pt-3 pb-2 px-4 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold m-0 text-dark">
+            <i class="bi bi-card-text me-2 text-primary"></i>Published Circulars
+        </h6>
+        <span class="small text-muted">
+            Showing {{ notices.start_index|default:0 }}–{{ notices.end_index|default:0 }} of {{ notices.paginator.count }} notices
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light small text-uppercase fw-semibold text-muted">
+                <tr>
+                    <th class="ps-4">Notice Title</th>
+                    <th>Category</th>
+                    <th>Published Date</th>
+                    <th>Pinned</th>
+                    <th>Status</th>
+                    <th>Attachment</th>
+                    <th class="text-end pe-4">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in notices %}
+                <tr>
+                    <td class="ps-4">
+                        <div class="d-flex align-items-start gap-2">
+                            {% if n.is_pinned %}
+                            <i class="bi bi-pin-angle-fill text-danger mt-1" title="Pinned to Top"></i>
+                            {% endif %}
+                            <div>
+                                <a href="javascript:void(0)" class="fw-bold text-dark text-decoration-none"
+                                   onclick="openNoticeModal('{{ n.title|escapejs }}', '{{ n.get_category_display|escapejs }}', '{{ n.published_date|date:"F d, Y"|escapejs }}', '{{ n.content|escapejs }}', '{% if n.file_attachment %}{{ n.file_attachment.url }}{% endif %}');">
+                                    {{ n.title }}
+                                </a>
+                                <div class="small text-muted text-truncate" style="max-width: 480px;">
+                                    {{ n.content|truncatewords:15 }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if n.category == 'EXAMINATION' %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-file-earmark-text me-1"></i> Exam
+                        </span>
+                        {% elif n.category == 'ADMISSION' %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-person-plus me-1"></i> Admission
+                        </span>
+                        {% elif n.category == 'EVENT' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-trophy me-1"></i> Event
+                        </span>
+                        {% elif n.category == 'HOLIDAY' %}
+                        <span class="badge bg-purple-subtle text-purple border border-purple-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-sun me-1"></i> Holiday
+                        </span>
+                        {% else %}
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill">
+                            <i class="bi bi-book me-1"></i> Academic
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="small text-muted">
+                        <i class="bi bi-calendar3 me-1"></i>{{ n.published_date|date:"M d, Y" }}
+                    </td>
+                    <td>
+                        {% if user.is_school_admin %}
+                        <a href="{% url 'notice_toggle_pin' n.id %}" class="btn btn-sm {% if n.is_pinned %}btn-danger text-white{% else %}btn-outline-secondary text-muted{% endif %} rounded-circle" style="width: 32px; height: 32px; padding: 0; line-height: 30px;" title="{% if n.is_pinned %}Unpin Notice{% else %}Pin to Top{% endif %}">
+                            <i class="bi bi-pin-angle{% if n.is_pinned %}-fill{% endif %}"></i>
+                        </a>
+                        {% else %}
+                        {% if n.is_pinned %}<i class="bi bi-pin-angle-fill text-danger fs-5"></i>{% else %}&mdash;{% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if user.is_school_admin %}
+                        <a href="{% url 'notice_toggle_status' n.id %}" class="text-decoration-none">
+                            {% if n.is_active %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
+                                <i class="bi bi-check-circle-fill me-1"></i> Published
+                            </span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-1">
+                                <i class="bi bi-archive-fill me-1"></i> Archived
+                            </span>
+                            {% endif %}
+                        </a>
+                        {% else %}
+                            {% if n.is_active %}
+                            <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">Published</span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">Archived</span>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if n.file_attachment %}
+                        <a href="{{ n.file_attachment.url }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1" style="font-size: 0.775rem;">
+                            <i class="bi bi-paperclip me-1"></i> File
+                        </a>
+                        {% else %}
+                        <span class="text-muted small fst-italic">None</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end pe-4">
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-light border-0 rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 32px; height: 32px;">
+                                <i class="bi bi-three-dots-vertical"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 py-2">
+                                <li>
+                                    <button class="dropdown-item py-2" type="button"
+                                            onclick="openNoticeModal('{{ n.title|escapejs }}', '{{ n.get_category_display|escapejs }}', '{{ n.published_date|date:"F d, Y"|escapejs }}', '{{ n.content|escapejs }}', '{% if n.file_attachment %}{{ n.file_attachment.url }}{% endif %}');">
+                                        <i class="bi bi-eye text-primary me-2"></i> View Circular
+                                    </button>
+                                </li>
+                                {% if user.is_school_admin %}
+                                <li>
+                                    <a class="dropdown-item py-2" href="{% url 'notice_edit' n.id %}">
+                                        <i class="bi bi-pencil-square text-warning me-2"></i> Edit Notice
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item py-2" href="{% url 'notice_toggle_pin' n.id %}">
+                                        <i class="bi bi-pin-angle text-danger me-2"></i> {% if n.is_pinned %}Unpin from Top{% else %}Pin to Top{% endif %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item py-2" href="{% url 'notice_toggle_status' n.id %}">
+                                        <i class="bi bi-toggle-on text-info me-2"></i> {% if n.is_active %}Archive Notice{% else %}Publish Notice{% endif %}
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <a class="dropdown-item py-2 text-danger" href="{% url 'notice_delete' n.id %}"
+                                       onclick="return confirm('Are you sure you want to permanently delete notice: {{ n.title|escapejs }}?');">
+                                        <i class="bi bi-trash3-fill text-danger me-2"></i> Delete Notice
+                                    </a>
+                                </li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-5">
+                        <i class="bi bi-megaphone display-4 text-muted mb-2 d-block"></i>
+                        <h6 class="fw-bold text-dark">No notices found</h6>
+                        <p class="text-muted small">No circulars match your active filters.</p>
+                        {% if user.is_school_admin %}
+                        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createNoticeModal">
+                            <i class="bi bi-plus-circle me-1"></i> Publish First Notice
+                        </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if notices.has_other_pages %}
+    <div class="card-footer bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="small text-muted">Page {{ notices.number }} of {{ notices.paginator.num_pages }}</span>
+        <nav aria-label="Notices pagination">
+            <ul class="pagination pagination-sm m-0">
+                {% if notices.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ notices.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        &laquo; Prev
+                    </a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">&laquo; Prev</span></li>
+                {% endif %}
+
+                {% for p in notices.paginator.page_range %}
+                    {% if p >= notices.number|add:"-3" and p <= notices.number|add:"3" %}
+                    <li class="page-item {% if p == notices.number %}active{% endif %}">
+                        <a class="page-link" href="?page={{ p }}{% if search_query %}&q={{ search_query }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">{{ p }}</a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if notices.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ notices.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        Next &raquo;
+                    </a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ================= MODALS ================= -->
+
+<!-- 1. Create Notice Modal -->
+{% if user.is_school_admin %}
+<div class="modal fade" id="createNoticeModal" tabindex="-1" aria-labelledby="createNoticeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form method="POST" action="{% url 'notice_create' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark" id="createNoticeModalLabel">
+                        <i class="bi bi-megaphone-fill text-primary me-2"></i>Publish New Notice
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small text-muted">Notice Title <span class="text-danger">*</span></label>
+                            {{ form.title }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Notice Category <span class="text-danger">*</span></label>
+                            {{ form.category }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Publication Date <span class="text-danger">*</span></label>
+                            {{ form.published_date }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small text-muted">Notice Content &amp; Instructions <span class="text-danger">*</span></label>
+                            {{ form.content }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small text-muted">Document / File Attachment (Optional PDF or Image)</label>
+                            {{ form.file_attachment }}
+                            <div class="form-text small">Attach PDF routine, circular circular, or flyer if applicable.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch mt-2">
+                                {{ form.is_pinned }}
+                                <label class="form-check-label fw-semibold small text-dark" for="{{ form.is_pinned.id_for_label }}">
+                                    <i class="bi bi-pin-angle-fill text-danger me-1"></i> Pin Notice to Top of Board
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch mt-2">
+                                {{ form.is_active }}
+                                <label class="form-check-label fw-semibold small text-dark" for="{{ form.is_active.id_for_label }}">
+                                    <i class="bi bi-check-circle-fill text-success me-1"></i> Active (Immediately Published)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold px-4">
+                        <i class="bi bi-send-fill me-1"></i> Publish Notice
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- 2. Notice Reader Modal -->
+<div class="modal fade" id="readNoticeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-light border-0">
+                <div>
+                    <span id="readNoticeCategory" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill small mb-1">Category</span>
+                    <h5 class="modal-title fw-bold text-dark" id="readNoticeTitle">Notice Title</h5>
+                    <small class="text-muted" id="readNoticeDate">Date</small>
+                </div>
+                <button type="button" class="btn-close align-self-start" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="readNoticeContent" class="text-dark leading-relaxed" style="white-space: pre-line; font-size: 1rem;"></div>
+                <div id="readNoticeAttachmentWrap" class="mt-4 pt-3 border-top d-none">
+                    <h6 class="small fw-bold text-muted text-uppercase mb-2">Attached Document</h6>
+                    <a id="readNoticeAttachmentLink" href="#" target="_blank" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3">
+                        <i class="bi bi-download me-1"></i> Download Attachment
+                    </a>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-0">
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openNoticeModal(title, category, dateStr, content, attachmentUrl) {
+    document.getElementById('readNoticeTitle').textContent = title;
+    document.getElementById('readNoticeCategory').textContent = category;
+    document.getElementById('readNoticeDate').textContent = 'Published: ' + dateStr;
+    document.getElementById('readNoticeContent').textContent = content;
+
+    const attachWrap = document.getElementById('readNoticeAttachmentWrap');
+    const attachLink = document.getElementById('readNoticeAttachmentLink');
+    if (attachmentUrl) {
+        attachWrap.classList.remove('d-none');
+        attachLink.href = attachmentUrl;
+    } else {
+        attachWrap.classList.add('d-none');
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('readNoticeModal'));
+    modal.show();
+}
+</script>
+{% endblock %}

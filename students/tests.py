@@ -4,7 +4,7 @@ from django.test import TestCase, Client
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-from core.models import AcademicSession
+from core.models import AcademicSession, Notice
 from academics.models import ClassLevel, Section
 from students.models import Student, StudentEnrollment
 
@@ -134,12 +134,20 @@ class StudentViewsTests(TestCase):
         self.assertContains(res, "ADM-8001")
 
     def test_student_portal_view_by_student_user(self):
+        Notice.objects.create(
+            title="School Foundation Day Gala",
+            category=Notice.Category.EVENT,
+            content="All students are cordially invited to participate.",
+            is_active=True
+        )
         self.client.force_login(self.student_user)
         res = self.client.get(reverse('student_portal'))
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'students/student_portal.html')
         self.assertContains(res, "Leo Tolstoy")
         self.assertNotContains(res, "Administrator Preview Mode")
+        self.assertIn('notices', res.context)
+        self.assertContains(res, "School Foundation Day Gala")
 
     def test_student_portal_preview_mode_for_admin(self):
         self.client.force_login(self.admin)

@@ -4,7 +4,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
 from django.contrib.auth import views as auth_views
-from core.views import public_home, dashboard, school_settings
+from core.views import (
+    public_home, dashboard, school_settings,
+    notice_list, notice_create, notice_edit, notice_delete,
+    notice_toggle_pin, notice_toggle_status
+)
 from students.views import student_portal
 
 urlpatterns = [
@@ -17,6 +21,14 @@ urlpatterns = [
     # Public Institutional Website
     path('', public_home, name='public_home'),
     path('home/', public_home, name='public_home_alt'),
+
+    # Notice Manager
+    path('notices/', notice_list, name='notice_list'),
+    path('notices/create/', notice_create, name='notice_create'),
+    path('notices/<int:notice_id>/edit/', notice_edit, name='notice_edit'),
+    path('notices/<int:notice_id>/delete/', notice_delete, name='notice_delete'),
+    path('notices/<int:notice_id>/toggle-pin/', notice_toggle_pin, name='notice_toggle_pin'),
+    path('notices/<int:notice_id>/toggle-status/', notice_toggle_status, name='notice_toggle_status'),
 
     # Dashboard & Institutional Settings
     path('dashboard/', dashboard, name='dashboard'),

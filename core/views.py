@@ -12,8 +12,9 @@ from academics.models import ClassLevel, Section, Subject
 from finance.models import FeeInvoice, FeePayment, Income, Expense
 from examinations.models import Exam
 from accounts.decorators import admin_required
+from django.core.paginator import Paginator
 from .models import SchoolSetting, AcademicSession, AcademicTerm, Notice
-from .forms import SchoolSettingForm, AcademicSessionForm, AcademicTermForm
+from .forms import SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm
 
 
 def public_home(request):
@@ -581,3 +582,151 @@ def school_settings(request):
         'setting': setting,
     }
     return render(request, 'core/school_settings.html', context)
+
+
+# ================= NOTICE MANAGER VIEWS =================
+
+@login_required
+def notice_list(request):
+    """
+    Modern Notice Manager:
+    Lists all school notices with search, category filtering, stats, and action modals.
+    """
+    search_query = request.GET.get('q', '').strip()
+    category_filter = request.GET.get('category', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+
+    notices_qs = Notice.objects.all()
+
+    # Stat counters
+    total_notices = Notice.objects.count()
+    pinned_count = Notice.objects.filter(is_pinned=True).count()
+    active_count = Notice.objects.filter(is_active=True).count()
+    academic_count = Notice.objects.filter(category=Notice.Category.ACADEMIC).count()
+    exam_count = Notice.objects.filter(category=Notice.Category.EXAMINATION).count()
+    event_count = Notice.objects.filter(category=Notice.Category.EVENT).count()
+    admission_count = Notice.objects.filter(category=Notice.Category.ADMISSION).count()
+
+    # Search
+    if search_query:
+        notices_qs = notices_qs.filter(
+            Q(title__icontains=search_query) | Q(content__icontains=search_query)
+        )
+
+    # Category filter
+    if category_filter in dict(Notice.Category.choices):
+        notices_qs = notices_qs.filter(category=category_filter)
+
+    # Status filter
+    if status_filter == 'pinned':
+        notices_qs = notices_qs.filter(is_pinned=True)
+    elif status_filter == 'active':
+        notices_qs = notices_qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        notices_qs = notices_qs.filter(is_active=False)
+
+    notices_qs = notices_qs.order_by('-is_pinned', '-published_date', '-id')
+
+    # Pagination
+    paginator = Paginator(notices_qs, 15)
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+
+    form = NoticeForm()
+
+    context = {
+        'notices': page_obj,
+        'page_obj': page_obj,
+        'search_query': search_query,
+        'category_filter': category_filter,
+        'status_filter': status_filter,
+        'total_notices': total_notices,
+        'pinned_count': pinned_count,
+        'active_count': active_count,
+        'academic_count': academic_count,
+        'exam_count': exam_count,
+        'event_count': event_count,
+        'admission_count': admission_count,
+        'category_choices': Notice.Category.choices,
+        'form': form,
+    }
+    return render(request, 'core/notice_list.html', context)
+
+
+@login_required
+@admin_required
+def notice_create(request):
+    """
+    Creates a new school notice.
+    """
+    if request.method == 'POST':
+        form = NoticeForm(request.POST, request.FILES)
+        if form.is_valid():
+            notice = form.save()
+            messages.success(request, f"Notice '{notice.title}' published successfully!")
+        else:
+            messages.error(request, "Failed to create notice. Please verify all required fields.")
+    return redirect('notice_list')
+
+
+@login_required
+@admin_required
+def notice_edit(request, notice_id):
+    """
+    Updates an existing school notice.
+    """
+    notice = get_object_or_404(Notice, id=notice_id)
+    if request.method == 'POST':
+        form = NoticeForm(request.POST, request.FILES, instance=notice)
+        if form.is_valid():
+            notice = form.save()
+            messages.success(request, f"Notice '{notice.title}' updated successfully!")
+            return redirect('notice_list')
+        else:
+            messages.error(request, "Failed to update notice. Please check the entered data.")
+    else:
+        form = NoticeForm(instance=notice)
+
+    return render(request, 'core/notice_edit.html', {'form': form, 'notice': notice})
+
+
+@login_required
+@admin_required
+def notice_delete(request, notice_id):
+    """
+    Deletes a school notice.
+    """
+    notice = get_object_or_404(Notice, id=notice_id)
+    title = notice.title
+    notice.delete()
+    messages.success(request, f"Notice '{title}' has been deleted.")
+    return redirect('notice_list')
+
+
+@login_required
+@admin_required
+def notice_toggle_pin(request, notice_id):
+    """
+    Quick 1-click toggle for pinning/unpinning a notice to the top.
+    """
+    notice = get_object_or_404(Notice, id=notice_id)
+    notice.is_pinned = not notice.is_pinned
+    notice.save()
+    status_str = "pinned to top" if notice.is_pinned else "unpinned"
+    messages.success(request, f"Notice '{notice.title}' has been {status_str}.")
+    return redirect('notice_list')
+
+
+@login_required
+@admin_required
+def notice_toggle_status(request, notice_id):
+    """
+    Quick 1-click toggle for activating/deactivating (publishing/unpublishing) a notice.
+    """
+    notice = get_object_or_404(Notice, id=notice_id)
+    notice.is_active = not notice.is_active
+    notice.save()
+    status_str = "published" if notice.is_active else "archived / unpublished"
+    messages.success(request, f"Notice '{notice.title}' has been {status_str}.")
+    return redirect('notice_list')
+

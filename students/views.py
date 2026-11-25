@@ -16,7 +16,7 @@ from django.core.files.base import ContentFile
 from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm, StudentEditForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
-from core.models import AcademicSession, SchoolSetting
+from core.models import AcademicSession, SchoolSetting, Notice
 from accounts.models import User
 from accounts.decorators import teacher_required, admin_required
 from .account_services import create_or_link_student_account, bulk_create_student_accounts, clean_student_username
@@ -428,6 +428,9 @@ def student_portal(request):
     attendance_rate = round((present_att / total_att * 100), 1) if total_att > 0 else 0.0
     attendance_records = all_attendance.order_by('-date')[:15]
 
+    # Active notices for students and parents
+    notices = Notice.objects.filter(is_active=True).order_by('-is_pinned', '-published_date', '-id')[:15]
+
     # Class Timetable Matrix for this student's class and section
     timetable_matrix = []
     timetable_periods = ClassPeriod.objects.all().order_by('period_number', 'start_time')
@@ -475,6 +478,7 @@ def student_portal(request):
         'attendance_records': attendance_records,
         'timetable_matrix': timetable_matrix,
         'timetable_periods': timetable_periods,
+        'notices': notices,
         'qr_svg': get_student_qr_svg(student.admission_number, size=110),
     }
     return render(request, 'students/student_portal.html', context)

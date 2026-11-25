@@ -237,6 +237,9 @@
                 <a href="{% url 'subject_list' %}" class="nav-link">
                     <i class="bi bi-journal-bookmark-fill"></i> Subjects Catalog
                 </a>
+                <a href="{% url 'notice_list' %}" class="nav-link">
+                    <i class="bi bi-megaphone-fill"></i> Notice Board
+                </a>
 
                 {% else %}
                 <!-- Staff / Admin Navigation -->
@@ -260,6 +263,9 @@
                 </a>
                 <a href="{% url 'subject_list' %}" class="nav-link">
                     <i class="bi bi-journal-bookmark-fill"></i> Subjects Catalog
+                </a>
+                <a href="{% url 'notice_list' %}" class="nav-link">
+                    <i class="bi bi-megaphone-fill"></i> Notice Board
                 </a>
                 <a href="{% url 'subject_assignment_list' %}" class="nav-link">
                     <i class="bi bi-person-video3"></i> Teacher Assignments
@@ -339,6 +345,9 @@
 
                 {% if user.is_school_admin %}
                 <div class="sidebar-heading">System & Settings</div>
+                <a href="{% url 'notice_list' %}" class="nav-link">
+                    <i class="bi bi-megaphone-fill"></i> Notice Manager
+                </a>
                 <a href="{% url 'user_list' %}" class="nav-link">
                     <i class="bi bi-people-gear"></i> Users & Roles
                 </a>

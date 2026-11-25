@@ -493,4 +493,170 @@ class PublicPageTests(TestCase):
         self.assertTrue(self.notice.is_active)
 
 
+class NoticeManagerTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username='admin_notice', password='password123', role=User.Role.ADMIN)
+        self.teacher = User.objects.create_user(username='teacher_notice', password='password123', role=User.Role.TEACHER)
+        self.student_user = User.objects.create_user(username='student_notice', password='password123', role=User.Role.STUDENT)
+
+        self.notice1 = Notice.objects.create(
+            title="Summer Vacation Schedule",
+            category=Notice.Category.HOLIDAY,
+            content="The school will remain closed for summer vacation from June 1 to June 15.",
+            is_pinned=True,
+            is_active=True
+        )
+        self.notice2 = Notice.objects.create(
+            title="Science Fair Registration",
+            category=Notice.Category.EVENT,
+            content="Register your science fair projects with the physics department.",
+            is_pinned=False,
+            is_active=True
+        )
+        self.notice3 = Notice.objects.create(
+            title="Internal Staff Draft Notice",
+            category=Notice.Category.ACADEMIC,
+            content="This is an unpublished draft circular.",
+            is_pinned=False,
+            is_active=False
+        )
+
+    def test_notice_list_as_admin(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('notice_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/notice_list.html')
+        self.assertEqual(res.context['total_notices'], 3)
+        self.assertEqual(res.context['pinned_count'], 1)
+        self.assertEqual(res.context['active_count'], 2)
+        self.assertContains(res, "Summer Vacation Schedule")
+        self.assertContains(res, "Science Fair Registration")
+
+    def test_notice_list_as_teacher(self):
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('notice_list'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Summer Vacation Schedule")
+
+    def test_notice_list_filters_and_search(self):
+        self.client.force_login(self.admin)
+
+        # Search filter
+        res_search = self.client.get(reverse('notice_list'), {'q': 'Vacation'})
+        self.assertEqual(res_search.status_code, 200)
+        notices = list(res_search.context['notices'])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0].id, self.notice1.id)
+
+        # Category filter
+        res_cat = self.client.get(reverse('notice_list'), {'category': Notice.Category.EVENT})
+        self.assertEqual(res_cat.status_code, 200)
+        notices = list(res_cat.context['notices'])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0].id, self.notice2.id)
+
+        # Pinned filter
+        res_pin = self.client.get(reverse('notice_list'), {'status': 'pinned'})
+        self.assertEqual(res_pin.status_code, 200)
+        notices = list(res_pin.context['notices'])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0].id, self.notice1.id)
+
+        # Inactive filter
+        res_inactive = self.client.get(reverse('notice_list'), {'status': 'inactive'})
+        self.assertEqual(res_inactive.status_code, 200)
+        notices = list(res_inactive.context['notices'])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0].id, self.notice3.id)
+
+    def test_notice_create_by_admin(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'title': 'New Admission Circular 2027',
+            'category': Notice.Category.ADMISSION,
+            'published_date': '2026-11-25',
+            'content': 'Online applications for Admission 2027 are now open.',
+            'is_pinned': 'on',
+            'is_active': 'on',
+        }
+        res = self.client.post(reverse('notice_create'), post_data)
+        self.assertRedirects(res, reverse('notice_list'))
+        created = Notice.objects.get(title='New Admission Circular 2027')
+        self.assertEqual(created.category, Notice.Category.ADMISSION)
+        self.assertTrue(created.is_pinned)
+        self.assertTrue(created.is_active)
+
+    def test_notice_edit_by_admin(self):
+        self.client.force_login(self.admin)
+        # GET edit form
+        get_res = self.client.get(reverse('notice_edit', args=[self.notice2.id]))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertTemplateUsed(get_res, 'core/notice_edit.html')
+
+        # POST update
+        update_data = {
+            'title': 'Science Fair Registration Extended',
+            'category': Notice.Category.EVENT,
+            'published_date': '2026-11-25',
+            'content': 'Deadline extended to next Monday.',
+            'is_pinned': 'on',
+            'is_active': 'on',
+        }
+        post_res = self.client.post(reverse('notice_edit', args=[self.notice2.id]), update_data)
+        self.assertRedirects(post_res, reverse('notice_list'))
+        self.notice2.refresh_from_db()
+        self.assertEqual(self.notice2.title, 'Science Fair Registration Extended')
+        self.assertTrue(self.notice2.is_pinned)
+
+    def test_notice_toggle_pin(self):
+        self.client.force_login(self.admin)
+        self.assertFalse(self.notice2.is_pinned)
+        res = self.client.get(reverse('notice_toggle_pin', args=[self.notice2.id]))
+        self.assertRedirects(res, reverse('notice_list'))
+        self.notice2.refresh_from_db()
+        self.assertTrue(self.notice2.is_pinned)
+
+        # Toggle back
+        res2 = self.client.get(reverse('notice_toggle_pin', args=[self.notice2.id]))
+        self.assertRedirects(res2, reverse('notice_list'))
+        self.notice2.refresh_from_db()
+        self.assertFalse(self.notice2.is_pinned)
+
+    def test_notice_toggle_status(self):
+        self.client.force_login(self.admin)
+        self.assertTrue(self.notice1.is_active)
+        res = self.client.get(reverse('notice_toggle_status', args=[self.notice1.id]))
+        self.assertRedirects(res, reverse('notice_list'))
+        self.notice1.refresh_from_db()
+        self.assertFalse(self.notice1.is_active)
+
+    def test_notice_delete(self):
+        self.client.force_login(self.admin)
+        notice_id = self.notice3.id
+        res = self.client.get(reverse('notice_delete', args=[notice_id]))
+        self.assertRedirects(res, reverse('notice_list'))
+        self.assertFalse(Notice.objects.filter(id=notice_id).exists())
+
+    def test_notice_admin_actions_forbidden_for_teacher(self):
+        self.client.force_login(self.teacher)
+
+        # Attempting create
+        res_create = self.client.post(reverse('notice_create'), {
+            'title': 'Teacher Announcement',
+            'category': Notice.Category.ACADEMIC,
+            'content': 'Unauthorized notice.',
+        })
+        self.assertEqual(res_create.status_code, 302)  # redirected by admin_required
+
+        # Attempting edit
+        res_edit = self.client.get(reverse('notice_edit', args=[self.notice1.id]))
+        self.assertEqual(res_edit.status_code, 302)
+
+        # Attempting delete
+        res_delete = self.client.get(reverse('notice_delete', args=[self.notice1.id]))
+        self.assertEqual(res_delete.status_code, 302)
+        self.assertTrue(Notice.objects.filter(id=self.notice1.id).exists())
+
+
+
 
