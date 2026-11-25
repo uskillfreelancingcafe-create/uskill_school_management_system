@@ -17,6 +17,7 @@ from .models import Student, StudentEnrollment
 from .forms import StudentAdmissionForm, StudentEditForm
 from academics.models import ClassLevel, ClassPeriod, TimetableEntry, Section
 from core.models import AcademicSession, SchoolSetting
+from accounts.models import User
 from accounts.decorators import teacher_required, admin_required
 from .account_services import create_or_link_student_account, bulk_create_student_accounts, clean_student_username
 from .id_card_generator import generate_single_id_card_pdf, generate_bulk_id_cards_pdf, get_student_qr_svg
@@ -1590,12 +1591,43 @@ def export_student_credentials_csv(request):
 @admin_required
 def reset_student_account(request, student_id):
     """
-    Allows administrator to create or reset a single student's portal password.
+    Allows administrator to create, update credentials (username/password/active status),
+    or quick-reset a single student's portal account.
     """
     student = get_object_or_404(Student, id=student_id)
     user, created, _ = create_or_link_student_account(student, default_password='student123')
+
+    if request.method == 'POST':
+        custom_username = request.POST.get('username', '').strip().lower()
+        custom_password = request.POST.get('password', '').strip()
+        is_active_val = request.POST.get('is_active') == 'on'
+
+        # Update username if provided and changed
+        if custom_username and custom_username != user.username:
+            conflict = User.objects.filter(username__iexact=custom_username).exclude(id=user.id).exists()
+            if conflict:
+                messages.error(request, f"Username '{custom_username}' is already in use by another account.")
+                return redirect('student_detail', student_id=student.id)
+            user.username = custom_username
+
+        # Update password if provided
+        if custom_password:
+            if len(custom_password) < 4:
+                messages.error(request, "Password must be at least 4 characters long.")
+                return redirect('student_detail', student_id=student.id)
+            user.set_password(custom_password)
+            messages.success(request, f"Login credentials updated for {student.full_name}! Password changed.")
+        else:
+            messages.success(request, f"Account settings updated for {student.full_name}.")
+
+        user.is_active = is_active_val
+        user.save()
+        return redirect('student_detail', student_id=student.id)
+
+    # If GET, perform 1-click reset to default password
     if not created and user:
         user.set_password('student123')
+        user.is_active = True
         user.save()
         messages.success(request, f"Password for {student.full_name} ({user.username}) reset to 'student123'.")
     else:

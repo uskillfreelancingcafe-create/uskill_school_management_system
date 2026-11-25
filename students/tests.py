@@ -1476,6 +1476,35 @@ class StudentPortalAndTeacherRoleTests(TestCase):
         res = self.client.get(reverse('dashboard'))
         self.assertRedirects(res, reverse('student_portal'))
 
+    def test_admin_quick_reset_student_password(self):
+        from students.account_services import create_or_link_student_account
+        user, _, _ = create_or_link_student_account(self.student, default_password='customoldpassword')
+        self.client.force_login(self.admin)
+
+        # GET request triggers quick reset to 'student123'
+        res = self.client.get(reverse('reset_student_account', args=[self.student.id]), follow=True)
+        self.assertEqual(res.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('student123'))
+
+    def test_admin_update_student_credentials_custom(self):
+        from students.account_services import create_or_link_student_account
+        user, _, _ = create_or_link_student_account(self.student, default_password='student123')
+        self.client.force_login(self.admin)
+
+        # POST request with custom username, custom password, and active status
+        post_data = {
+            'username': 'rahim_updated',
+            'password': 'customNewPassword99',
+            'is_active': 'on'
+        }
+        res = self.client.post(reverse('reset_student_account', args=[self.student.id]), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.username, 'rahim_updated')
+        self.assertTrue(user.check_password('customNewPassword99'))
+        self.assertTrue(user.is_active)
+
 
 
 

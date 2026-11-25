@@ -152,7 +152,11 @@
             <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center">
                 <h5 class="fw-bold text-dark m-0"><i class="bi bi-shield-lock text-primary me-2"></i>Portal Account</h5>
                 {% if student.user %}
-                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                    {% if student.user.is_active %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                    {% else %}
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+                    {% endif %}
                 {% else %}
                 <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Not Created</span>
                 {% endif %}
@@ -173,13 +177,16 @@
                         <span>{{ student.user.last_login|date:"M d, Y H:i"|default:"Never logged in" }}</span>
                     </li>
                 </ul>
-                <div class="d-flex gap-2">
-                    <a href="{% url 'reset_student_account' student.id %}" class="btn btn-sm btn-outline-warning text-dark flex-grow-1"
-                       onclick="return confirm('Reset this student\'s password to default: student123?');">
-                        <i class="bi bi-key me-1"></i> Reset Password
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-primary flex-grow-1" data-bs-toggle="modal" data-bs-target="#editCredentialsModal">
+                        <i class="bi bi-pencil-square me-1"></i> Edit Login
+                    </button>
+                    <a href="{% url 'reset_student_account' student.id %}" class="btn btn-sm btn-outline-warning text-dark"
+                       onclick="return confirm('Reset this student\'s password to default: student123?');" title="Quick Reset to student123">
+                        <i class="bi bi-key me-1"></i> Reset Default
                     </a>
-                    <a href="{% url 'student_portal' %}?student_id={{ student.id }}" class="btn btn-sm btn-outline-primary flex-grow-1">
-                        <i class="bi bi-eye me-1"></i> View Portal
+                    <a href="{% url 'student_portal' %}?student_id={{ student.id }}" class="btn btn-sm btn-outline-secondary" title="View Student Portal">
+                        <i class="bi bi-eye"></i>
                     </a>
                 </div>
                 {% else %}
@@ -578,6 +585,75 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btnRepositionPhoto')?.addEventListener('click', launchRepositioner);
     document.getElementById('btnRepositionPhotoQuick')?.addEventListener('click', launchRepositioner);
 });
+</script>
+{% endif %}
+
+<!-- Edit Student Credentials Modal -->
+{% if student.user %}
+<div class="modal fade" id="editCredentialsModal" tabindex="-1" aria-labelledby="editCredentialsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form method="POST" action="{% url 'reset_student_account' student.id %}">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark" id="editCredentialsModalLabel">
+                        <i class="bi bi-shield-lock-fill text-primary me-2"></i>Manage Student Login
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="bi bi-info-circle me-1"></i> Managing login credentials for <strong>{{ student.full_name }}</strong> (Admission No: <code>{{ student.admission_number }}</code>).
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small text-muted">Portal Username</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="bi bi-person text-muted"></i></span>
+                            <input type="text" name="username" class="form-control font-monospace" value="{{ student.user.username }}" required autocomplete="off">
+                        </div>
+                        <div class="form-text small">Students use this username to sign in to their portal.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small text-muted">Set New Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="bi bi-key text-muted"></i></span>
+                            <input type="password" id="customStudentPassword" name="password" class="form-control" placeholder="Leave blank to keep existing password" autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('customStudentPassword', this)">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="form-text small">Leave blank to retain current password, or enter at least 4 characters to change it.</div>
+                    </div>
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="studentAccountActive" name="is_active" {% if student.user.is_active %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold small text-dark" for="studentAccountActive">Account Active (Allows Login)</label>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold px-4">
+                        <i class="bi bi-check-circle me-1"></i> Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function togglePasswordVisibility(inputId, btn) {
+    const input = document.getElementById(inputId);
+    const icon = btn.querySelector('i');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.remove('bi-eye');
+        icon.classList.add('bi-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.remove('bi-eye-slash');
+        icon.classList.add('bi-eye');
+    }
+}
 </script>
 {% endif %}
 {% endblock %}
