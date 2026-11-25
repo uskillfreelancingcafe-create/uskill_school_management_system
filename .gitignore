@@ -12,6 +12,12 @@ ENV/
 db.sqlite3
 db.sqlite3-journal
 media/
+staticfiles/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
 
 # Logs & Temporary files
 *.log

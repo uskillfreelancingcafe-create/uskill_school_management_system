@@ -1,0 +1,55 @@
+# Sample Nginx Configuration for School Management System
+# Place in /etc/nginx/sites-available/school_management and symlink to sites-enabled
+
+upstream school_app {
+    server 127.0.0.1:8000;
+}
+
+server {
+    listen 80;
+    server_name myschool.edu.bd www.myschool.edu.bd;
+
+    # Redirect all HTTP requests to HTTPS
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name myschool.edu.bd www.myschool.edu.bd;
+
+    # SSL Certificates (managed via Let's Encrypt / Certbot)
+    ssl_certificate /etc/letsencrypt/live/myschool.edu.bd/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/myschool.edu.bd/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+
+    client_max_body_size 50M;
+
+    # Static files served directly by Nginx (or WhiteNoise)
+    location /static/ {
+        alias /var/www/school_management_system/staticfiles/;
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+
+    # Media files (student photos, logos, uploads)
+    location /media/ {
+        alias /var/www/school_management_system/media/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+    }
+
+    # Reverse proxy to Gunicorn WSGI server
+    location / {
+        proxy_pass http://school_app;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+
+        # Timeouts for long reports / marksheets
+        proxy_connect_timeout 120s;
+        proxy_read_timeout 120s;
+    }
+}

@@ -1,0 +1,17 @@
+[Unit]
+Description=School Management System Gunicorn Daemon
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/school_management_system
+EnvironmentFile=/var/www/school_management_system/.env
+ExecStart=/var/www/school_management_system/venv/bin/gunicorn \
+    config.wsgi:application \
+    --config /var/www/school_management_system/gunicorn.conf.py
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
