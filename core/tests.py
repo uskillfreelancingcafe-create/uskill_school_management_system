@@ -4,7 +4,7 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth import get_user_model
-from core.models import SchoolSetting, AcademicSession, AcademicTerm
+from core.models import SchoolSetting, AcademicSession, AcademicTerm, Notice
 from core.context_processors import school_context
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
@@ -444,5 +444,53 @@ class CoreViewsTests(TestCase):
         self.assertContains(res, 'Academic Groups Breakdown')
         self.assertContains(res, 'Separated group distribution for Grade 9 and Grade 10')
         self.assertContains(res, 'Classwise Student Distribution')
+
+
+class PublicPageTests(TestCase):
+    def setUp(self):
+        self.school = SchoolSetting.objects.create(
+            school_name="Matkhola ML High School",
+            school_motto="Excellence in Education",
+            address="Dhanmondi, Dhaka",
+            phone="+880 1711-234567",
+            email="info@school.edu"
+        )
+        self.session = AcademicSession.objects.create(
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.notice = Notice.objects.create(
+            title="Annual Examination Notice 2026",
+            category=Notice.Category.EXAMINATION,
+            content="Examination will be held under NCTB creative question pattern.",
+            is_pinned=True,
+            is_active=True
+        )
+        self.admin = User.objects.create_user(username='admin_pub', password='password123', role=User.Role.ADMIN)
+
+    def test_public_home_accessible_unauthenticated(self):
+        # Unauthenticated visitor
+        res = self.client.get(reverse('public_home'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/public_home.html')
+        self.assertContains(res, "Matkhola ML High School")
+        self.assertContains(res, "Excellence in Education")
+        self.assertContains(res, "Annual Examination Notice 2026")
+        self.assertContains(res, "Portal Sign In")
+
+    def test_public_home_with_authenticated_user(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('public_home'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "admin_pub")
+        self.assertContains(res, "Go to Dashboard")
+
+    def test_notice_model(self):
+        self.assertEqual(str(self.notice), "Annual Examination Notice 2026")
+        self.assertTrue(self.notice.is_pinned)
+        self.assertTrue(self.notice.is_active)
+
 
 

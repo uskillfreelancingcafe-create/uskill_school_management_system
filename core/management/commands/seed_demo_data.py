@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import User
-from core.models import SchoolSetting, AcademicSession, AcademicTerm
+from core.models import SchoolSetting, AcademicSession, AcademicTerm, Notice
 from academics.models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
 from students.models import Student, StudentEnrollment
 from students.account_services import create_or_link_student_account, bulk_create_student_accounts
@@ -99,6 +99,25 @@ class Command(BaseCommand):
             name="Term 2",
             defaults={"is_current": False}
         )
+
+        sample_notices = [
+            ("Academic Session 2026–2027 Ongoing Enrollment & Class Guidelines", "ACADEMIC", "Regular classes and academic instruction for grades 6 through 10 are running under the official NCTB syllabus. Students are advised to follow their respective class timetables.", True, True, date(2026, 1, 5)),
+            ("Annual Examination 2026 Schedule & Center Instructions", "EXAMINATION", "The Annual Examination for all classes will commence according to the published schedule. Question pattern follows creative questions (CQ), multiple-choice (MCQ), and practical components where applicable.", True, True, date(2026, 11, 1)),
+            ("Digital Student Portal Activated: Access Report Cards & Attendance", "ACADEMIC", "All students can now log in using their admission number to view their tabulated marks, progress cards, daily attendance summary, and fee receipts online.", False, True, date(2026, 7, 10)),
+            ("Applications Invited for Merit Scholarships & Tuition Fee Waivers", "ADMISSION", "Students with outstanding academic merit or special financial need are invited to apply for full scholarship and half-tuition waivers through the administration office.", False, True, date(2026, 2, 1)),
+            ("Annual Inter-Class Science Fair & Cultural Fest Announcement", "EVENT", "The annual science exhibition and cultural competition will be held at the school campus auditorium. Project submissions open to all junior and senior groups.", False, True, date(2026, 3, 15)),
+        ]
+        for title, cat, content, pinned, active, pdate in sample_notices:
+            Notice.objects.get_or_create(
+                title=title,
+                defaults={
+                    "category": cat,
+                    "content": content,
+                    "is_pinned": pinned,
+                    "is_active": active,
+                    "published_date": pdate,
+                }
+            )
 
         return session, term1, term2
 

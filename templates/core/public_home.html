@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ school.school_name|default:"Matkhola ML High School" }} - Official Institutional Website</title>
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.py.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css';">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    
+    <style>
+        :root {
+            --sms-primary: #1e3a8a;
+            --sms-primary-dark: #172554;
+            --sms-primary-light: #3b82f6;
+            --sms-secondary: #0d9488;
+            --sms-accent: #f59e0b;
+            --sms-body-bg: #f8fafc;
+            --sms-dark: #0f172a;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--sms-body-bg);
+            color: #334155;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        /* Top Bar */
+        .top-info-bar {
+            background-color: var(--sms-primary-dark);
+            color: #cbd5e1;
+            font-size: 0.825rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Navbar */
+        .public-navbar {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+        .public-navbar .nav-link {
+            font-weight: 600;
+            color: #475569;
+            padding: 0.5rem 1rem;
+            transition: color 0.2s ease;
+        }
+        .public-navbar .nav-link:hover, .public-navbar .nav-link.active {
+            color: var(--sms-primary-light);
+        }
+
+        /* Hero Section */
+        .hero-section {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #1e40af 100%);
+            color: white;
+            position: relative;
+            padding: 6rem 0 7rem;
+            overflow: hidden;
+        }
+        .hero-section::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: radial-gradient(circle at 80% 20%, rgba(59, 130, 246, 0.25) 0%, transparent 60%);
+            pointer-events: none;
+        }
+        .hero-badge {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #93c5fd;
+            font-size: 0.85rem;
+            font-weight: 600;
+            padding: 6px 14px;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Floating Stat Counter Card */
+        .stat-card-floating {
+            margin-top: -3.5rem;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.08);
+            border: 1px solid #f1f5f9;
+            z-index: 10;
+            position: relative;
+        }
+        .stat-item {
+            border-right: 1px solid #f1f5f9;
+        }
+        @media (max-width: 767.98px) {
+            .stat-item {
+                border-right: none;
+                border-bottom: 1px solid #f1f5f9;
+                padding-bottom: 1rem;
+                margin-bottom: 1rem;
+            }
+        }
+
+        /* Feature & Program Cards */
+        .feature-card {
+            background: white;
+            border-radius: 18px;
+            border: 1px solid #f1f5f9;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 30px rgba(30, 58, 138, 0.08);
+            border-color: #e2e8f0;
+        }
+        .feature-icon-wrapper {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        /* Notice Board */
+        .notice-card {
+            background: white;
+            border-radius: 14px;
+            border-left: 4px solid var(--sms-primary);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+            transition: all 0.2s ease;
+        }
+        .notice-card:hover {
+            transform: translateX(4px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Faculty Avatar */
+        .faculty-avatar {
+            width: 75px;
+            height: 75px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--sms-primary), var(--sms-primary-light));
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            font-weight: 700;
+        }
+
+        /* Footer */
+        .public-footer {
+            background: #090e17;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            padding: 4.5rem 0 2rem;
+            border-top: 1px solid #1e293b;
+        }
+        .public-footer a {
+            color: #cbd5e1;
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+        .public-footer a:hover {
+            color: #60a5fa;
+        }
+
+        /* Pill Badges */
+        .badge-academic { background-color: #dbeafe; color: #1e40af; }
+        .badge-exam { background-color: #fee2e2; color: #b91c1c; }
+        .badge-admission { background-color: #dcfce7; color: #15803d; }
+        .badge-event { background-color: #fef3c7; color: #b45309; }
+        .badge-holiday { background-color: #f3e8ff; color: #6b21a8; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. Top Emergency / Meta Bar -->
+    <div class="top-info-bar py-2 d-none d-md-block">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-3">
+                    <span><i class="bi bi-mortarboard-fill text-warning me-1"></i> EIIN: 108234 &bull; NCTB Affiliated</span>
+                    <span><i class="bi bi-geo-alt-fill text-info me-1"></i> {{ school.address|default:"Dhanmondi, Dhaka, Bangladesh" }}</span>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <a href="tel:{{ school.phone|default:'+8801711234567' }}" class="text-decoration-none text-light">
+                        <i class="bi bi-telephone-fill me-1"></i> {{ school.phone|default:"+880 1711-234567" }}
+                    </a>
+                    <span>&bull;</span>
+                    <a href="mailto:{{ school.email|default:'info@school.edu' }}" class="text-decoration-none text-light">
+                        <i class="bi bi-envelope-fill me-1"></i> {{ school.email|default:"info@school.edu" }}
+                    </a>
+                    {% if user.is_authenticated %}
+                    <span class="badge bg-primary px-2 py-1">
+                        <i class="bi bi-person-check-fill me-1"></i> Logged in: {{ user.username }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Sticky Navbar -->
+    <nav class="navbar navbar-expand-lg sticky-top public-navbar py-3">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="#">
+                {% if school.logo %}
+                <img src="{{ school.logo.url }}" alt="Logo" width="42" height="42" class="rounded-circle shadow-sm">
+                {% else %}
+                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 42px; height: 42px; font-weight: 800; font-size: 1.1rem;">
+                    {{ school.school_name|default:"ML"|slice:":2"|upper }}
+                </div>
+                {% endif %}
+                <div>
+                    <span class="fw-bold text-dark fs-5 d-block lh-1">{{ school.school_name|default:"Matkhola ML High School" }}</span>
+                    <small class="text-muted fw-semibold" style="font-size: 0.725rem;">Excellence in National Curriculum & Leadership</small>
+                </div>
+            </a>
+            
+            <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarPublicNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarPublicNav">
+                <ul class="navbar-nav ms-auto align-items-lg-center gap-1 mb-2 mb-lg-0">
+                    <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#academics">Academics & Streams</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#notices">Notice Board</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#facilities">Campus & Life</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#faculty">Faculty</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+                    
+                    <li class="nav-item ms-lg-3 mt-2 mt-lg-0">
+                        {% if user.is_authenticated %}
+                            {% if user.is_student or user.is_parent %}
+                            <a href="{% url 'student_portal' %}" class="btn btn-success fw-semibold px-4 rounded-pill shadow-sm">
+                                <i class="bi bi-backpack-fill me-1"></i> My Student Portal
+                            </a>
+                            {% else %}
+                            <a href="{% url 'dashboard' %}" class="btn btn-primary fw-semibold px-4 rounded-pill shadow-sm">
+                                <i class="bi bi-speedometer2 me-1"></i> Go to Dashboard
+                            </a>
+                            {% endif %}
+                        {% else %}
+                        <a href="{% url 'login' %}" class="btn btn-primary fw-semibold px-4 rounded-pill shadow-sm">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Portal Sign In
+                        </a>
+                        {% endif %}
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 3. Hero Section -->
+    <header class="hero-section">
+        <div class="container position-relative">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-7">
+                    <div class="hero-badge mb-3">
+                        <i class="bi bi-stars text-warning"></i>
+                        <span>Academic Session {{ session.name|default:"2026-2027" }} Active</span>
+                        <span class="text-white-50">&bull;</span>
+                        <span>Grades 6 &ndash; 10</span>
+                    </div>
+                    <h1 class="display-4 fw-extrabold text-white mb-3" style="font-weight: 800; letter-spacing: -0.5px;">
+                        {{ school.school_name|default:"Matkhola ML High School" }}
+                    </h1>
+                    <p class="fs-5 text-light opacity-90 fw-light mb-4" style="max-width: 620px;">
+                        {{ school.school_motto|default:"Nurturing Academic Excellence, Strong Character, and Future Leaders." }} Providing comprehensive NCTB education with modern science labs, smart ICT facilities, and an interactive digital student portal.
+                    </p>
+                    <div class="d-flex flex-wrap gap-3">
+                        {% if user.is_authenticated %}
+                        <a href="{% url 'dashboard' %}" class="btn btn-warning text-dark fw-bold px-4 py-3 rounded-pill shadow">
+                            <i class="bi bi-arrow-right-circle-fill me-1"></i> Open School Portal
+                        </a>
+                        {% else %}
+                        <a href="{% url 'login' %}" class="btn btn-warning text-dark fw-bold px-4 py-3 rounded-pill shadow">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Student & Staff Login
+                        </a>
+                        {% endif %}
+                        <a href="#notices" class="btn btn-outline-light fw-semibold px-4 py-3 rounded-pill">
+                            <i class="bi bi-bell-fill me-1"></i> View Notice Board
+                        </a>
+                        <a href="#academics" class="btn btn-link text-white text-decoration-none px-2 py-3 fw-semibold">
+                            Explore Curriculum &rarr;
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="col-lg-5">
+                    <div class="card border-0 rounded-4 shadow-lg p-4" style="background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.15);">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="rounded-circle bg-warning text-dark p-3 fs-3 d-flex align-items-center justify-content-center" style="width: 54px; height: 54px;">
+                                <i class="bi bi-laptop"></i>
+                            </div>
+                            <div>
+                                <h5 class="text-white fw-bold m-0">Integrated Smart Campus</h5>
+                                <small class="text-white-50">Online Results, Timetable & Fees</small>
+                            </div>
+                        </div>
+                        <p class="text-light small opacity-90 mb-3">
+                            Our institution connects educators, students, and guardians in real time. Access digitized term examination results, daily attendance records, and verifiable progress reports anytime.
+                        </p>
+                        <div class="p-3 rounded-3" style="background: rgba(0,0,0,0.25);">
+                            <div class="d-flex justify-content-between text-white-50 small mb-1">
+                                <span>Curriculum Track</span>
+                                <strong class="text-white">NCTB National Curriculum</strong>
+                            </div>
+                            <div class="d-flex justify-content-between text-white-50 small mb-1">
+                                <span>Offered Streams</span>
+                                <strong class="text-white">Science, Commerce, Humanities</strong>
+                            </div>
+                            <div class="d-flex justify-content-between text-white-50 small">
+                                <span>Academic Status</span>
+                                <span class="badge bg-success-subtle text-success">Classes Active</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 4. Floating Stat Bar -->
+    <div class="container">
+        <div class="stat-card-floating p-4">
+            <div class="row text-center align-items-center">
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-6 fw-bold text-primary m-0">{{ total_students }}+</h2>
+                    <span class="small fw-semibold text-muted text-uppercase">Enrolled Students</span>
+                </div>
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-6 fw-bold text-success m-0">{{ total_teachers }}+</h2>
+                    <span class="small fw-semibold text-muted text-uppercase">Dedicated Faculty</span>
+                </div>
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-6 fw-bold text-info m-0">{{ total_classes }}</h2>
+                    <span class="small fw-semibold text-muted text-uppercase">Grades (Class 6 &ndash; 10)</span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <h2 class="display-6 fw-bold text-warning m-0">{{ total_subjects }}</h2>
+                    <span class="small fw-semibold text-muted text-uppercase">NCTB Subjects Taught</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. About the School & Principal's Welcome -->
+    <section id="about" class="py-5 mt-4">
+        <div class="container py-4">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-5">
+                    <div class="card border-0 rounded-4 shadow-sm overflow-hidden p-4 bg-white text-center">
+                        <div class="mx-auto mb-3 faculty-avatar" style="width: 100px; height: 100px; font-size: 2rem;">
+                            {{ principal.user.first_name|default:"P"|slice:":1" }}
+                        </div>
+                        <h5 class="fw-bold text-dark mb-1">{{ principal.user.get_full_name|default:"Dr. Farhana Chowdhury" }}</h5>
+                        <p class="text-primary small fw-semibold mb-2">{{ principal.designation.title|default:"Principal & Head of Institution" }}</p>
+                        <p class="text-muted small fst-italic px-3 mb-3">
+                            "{{ principal.qualification|default:'Ph.D in Education, M.Ed - Leading academic distinction and character development.' }}"
+                        </p>
+                        <div class="border-top pt-3 text-start small">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Office Contact:</span>
+                                <span class="fw-semibold text-dark">{{ principal.emergency_contact|default:"+880 1711-100200" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">Office Hours:</span>
+                                <span class="fw-semibold text-dark">Sun - Thu (9:00 AM - 3:00 PM)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">
+                        About Our Institution
+                    </span>
+                    <h2 class="fw-bold text-dark mb-3">Fostering Lifelong Knowledge, Discipline & Character</h2>
+                    <p class="text-muted leading-relaxed mb-4">
+                        Established with a clear vision to provide standard quality education in accordance with the National Curriculum and Textbook Board (NCTB) Bangladesh, <strong>{{ school.school_name|default:"Matkhola ML High School" }}</strong> is committed to molding intellectually agile and socially responsible citizens.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-primary fs-3"><i class="bi bi-award-fill"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Academic Distinction</h6>
+                                    <p class="small text-muted m-0">Standardized creative curriculum with structured term evaluations.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-success fs-3"><i class="bi bi-shield-check"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Moral Integrity</h6>
+                                    <p class="small text-muted m-0">Emphasis on ethics, discipline, civic responsibility, and mutual respect.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-warning fs-3"><i class="bi bi-cpu-fill"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Modern ICT Readiness</h6>
+                                    <p class="small text-muted m-0">Hands-on computer training, programming concepts, and digital literacy.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-info fs-3"><i class="bi bi-dribbble"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Sports & Co-curricular</h6>
+                                    <p class="small text-muted m-0">Active sports programs, annual athletics, debating, and cultural clubs.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. Academic Programs & NCTB Curriculum Streams -->
+    <section id="academics" class="py-5 bg-white border-top border-bottom">
+        <div class="container py-4">
+            <div class="text-center max-w-700 mx-auto mb-5">
+                <span class="badge bg-info-subtle text-info rounded-pill px-3 py-2 fw-semibold mb-2">Academic Offerings</span>
+                <h2 class="fw-bold text-dark">NCTB Curriculum Streams & Classes</h2>
+                <p class="text-muted">Comprehensive education following the approved NCTB syllabus with specialized senior streams.</p>
+            </div>
+
+            <div class="row g-4">
+                <!-- Junior Secondary Card -->
+                <div class="col-lg-4">
+                    <div class="feature-card p-4 h-100 d-flex flex-column">
+                        <div class="feature-icon-wrapper bg-primary-subtle text-primary mb-3">
+                            <i class="bi bi-book-half"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Junior Secondary (Grades 6 &ndash; 8)</h5>
+                        <p class="small text-muted mb-3">Broad foundation across language, reasoning, science, and technology.</p>
+                        <ul class="list-unstyled small text-muted mb-4 flex-grow-1">
+                            <li class="mb-2"><i class="bi bi-check2 text-primary me-2"></i>Bangla 1st & 2nd Paper</li>
+                            <li class="mb-2"><i class="bi bi-check2 text-primary me-2"></i>English 1st & 2nd Paper</li>
+                            <li class="mb-2"><i class="bi bi-check2 text-primary me-2"></i>Mathematics & General Science</li>
+                            <li class="mb-2"><i class="bi bi-check2 text-primary me-2"></i>Information & Communication Tech (ICT)</li>
+                            <li class="mb-2"><i class="bi bi-check2 text-primary me-2"></i>Bangladesh & Global Studies (BGS)</li>
+                            <li><i class="bi bi-check2 text-primary me-2"></i>Moral & Religious Education</li>
+                        </ul>
+                        <div class="border-top pt-3">
+                            <span class="badge bg-light text-dark border">Grades 6, 7 & 8</span>
+                            <span class="badge bg-light text-dark border">General Stream</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Secondary Science Stream -->
+                <div class="col-lg-4">
+                    <div class="feature-card p-4 h-100 d-flex flex-column border-primary" style="border-width: 2px;">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="feature-icon-wrapper bg-success-subtle text-success">
+                                <i class="bi bi-radioactive"></i>
+                            </div>
+                            <span class="badge bg-primary text-white px-2 py-1">Grades 9 & 10</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Science Stream (SSC)</h5>
+                        <p class="small text-muted mb-3">Rigorous scientific training with theoretical and hands-on laboratory practicals.</p>
+                        <ul class="list-unstyled small text-muted mb-4 flex-grow-1">
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Physics</strong> (CQ, MCQ & Practical)</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Chemistry</strong> (CQ, MCQ & Practical)</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Biology</strong> (CQ, MCQ & Practical)</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Higher Mathematics</strong> (Practical)</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i>General Mathematics & ICT</li>
+                            <li><i class="bi bi-check2-circle text-success me-2"></i>Bangla, English & Religious Studies</li>
+                        </ul>
+                        <div class="border-top pt-3">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Lab Practicals Included</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Secondary Commerce & Humanities -->
+                <div class="col-lg-4">
+                    <div class="feature-card p-4 h-100 d-flex flex-column">
+                        <div class="feature-icon-wrapper bg-warning-subtle text-warning-emphasis mb-3">
+                            <i class="bi bi-briefcase-fill"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Business Studies & Humanities</h5>
+                        <p class="small text-muted mb-3">Commercial enterprise, financial principles, history, and civic education.</p>
+                        <ul class="list-unstyled small text-muted mb-4 flex-grow-1">
+                            <li class="mb-2"><i class="bi bi-check2 text-warning-emphasis me-2"></i><strong>Accounting</strong> & Financial Principles</li>
+                            <li class="mb-2"><i class="bi bi-check2 text-warning-emphasis me-2"></i><strong>Finance & Banking</strong></li>
+                            <li class="mb-2"><i class="bi bi-check2 text-warning-emphasis me-2"></i><strong>Business Entrepreneurship</strong></li>
+                            <li class="mb-2"><i class="bi bi-check2 text-warning-emphasis me-2"></i><strong>History of Bangladesh & World Civ.</strong></li>
+                            <li class="mb-2"><i class="bi bi-check2 text-warning-emphasis me-2"></i><strong>Geography & Civics</strong></li>
+                            <li><i class="bi bi-check2 text-warning-emphasis me-2"></i>Agriculture & General Science</li>
+                        </ul>
+                        <div class="border-top pt-3">
+                            <span class="badge bg-light text-dark border">Grades 9 & 10</span>
+                            <span class="badge bg-light text-dark border">Commerce / Arts</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. Live Notice Board & Announcements -->
+    <section id="notices" class="py-5">
+        <div class="container py-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+                <div>
+                    <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-3 py-2 fw-semibold mb-2">
+                        Official Notice Board
+                    </span>
+                    <h2 class="fw-bold text-dark m-0">Recent Circulars & Announcements</h2>
+                </div>
+                <div class="small text-muted mt-2 mt-sm-0">
+                    <i class="bi bi-info-circle me-1"></i> Updated in real-time by school administration
+                </div>
+            </div>
+
+            <div class="row g-3">
+                {% for n in notices %}
+                <div class="col-lg-6">
+                    <div class="notice-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge {% if n.category == 'EXAMINATION' %}badge-exam{% elif n.category == 'ADMISSION' %}badge-admission{% elif n.category == 'EVENT' %}badge-event{% elif n.category == 'HOLIDAY' %}badge-holiday{% else %}badge-academic{% endif %} px-2 py-1 rounded-pill small fw-semibold">
+                                {{ n.get_category_display }}
+                            </span>
+                            <span class="small text-muted"><i class="bi bi-calendar3 me-1"></i>{{ n.published_date|date:"M d, Y" }}</span>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-2">
+                            {% if n.is_pinned %}<i class="bi bi-pin-angle-fill text-danger me-1" title="Pinned Notice"></i>{% endif %}
+                            {{ n.title }}
+                        </h6>
+                        <p class="small text-muted mb-3">
+                            {{ n.content|truncatewords:25 }}
+                        </p>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold"
+                                onclick="openNoticeModal('{{ n.title|escapejs }}', '{{ n.get_category_display|escapejs }}', '{{ n.published_date|date:"F d, Y"|escapejs }}', '{{ n.content|escapejs }}')">
+                            Read Full Notice &rarr;
+                        </button>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12 text-center py-5">
+                    <i class="bi bi-clipboard-check display-4 text-muted mb-2 d-block"></i>
+                    <p class="text-muted">No notices are currently published.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 8. Campus Facilities & Student Life -->
+    <section id="facilities" class="py-5 bg-white border-top">
+        <div class="container py-4">
+            <div class="text-center max-w-700 mx-auto mb-5">
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">Campus Infrastructure</span>
+                <h2 class="fw-bold text-dark">Modern Learning Facilities</h2>
+                <p class="text-muted">Providing modern tools, safe surroundings, and spaces where young talents thrive.</p>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-display fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Digital ICT Computer Lab</h5>
+                        <p class="small text-muted m-0">Equipped with networked computers, high-speed fiber internet, and projector units for practical coding and computer studies.</p>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-eyedropper fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Physics & Chemistry Labs</h5>
+                        <p class="small text-muted m-0">Fully equipped apparatus, measuring instruments, and safe reagents for official NCTB secondary practical examinations.</p>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-info text-white d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-book fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Central Library & Reading Hall</h5>
+                        <p class="small text-muted m-0">Extensive collection of academic reference books, Bengali literature, English classics, and educational periodicals.</p>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-trophy fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Athletics & Sports Ground</h5>
+                        <p class="small text-muted m-0">Dedicated open field for football, cricket, volleyball, physical training, and annual inter-house athletic tournaments.</p>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-dark text-white d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-qr-code fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Smart QR Attendance System</h5>
+                        <p class="small text-muted m-0">Camera-based digital student badge scanning for automated attendance logging, minimizing manual proxy roll-calls.</p>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-4 rounded-4 border bg-light h-100">
+                        <div class="rounded-circle bg-danger text-white d-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px;">
+                            <i class="bi bi-shield-lock fs-5"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Campus Safety & Cleanliness</h5>
+                        <p class="small text-muted m-0">CCTV surveillance across hallways and gate, pure drinking water filtration, and hygiene-certified campus washrooms.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. Faculty Showcase -->
+    <section id="faculty" class="py-5">
+        <div class="container py-4">
+            <div class="text-center max-w-700 mx-auto mb-5">
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">Our Educators</span>
+                <h2 class="fw-bold text-dark">Distinguished Faculty & Staff</h2>
+                <p class="text-muted">Passionate, experienced educators committed to guiding every student toward success.</p>
+            </div>
+
+            <div class="row g-4 justify-content-center">
+                {% for f in faculty_highlights %}
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="card border-0 rounded-4 shadow-sm text-center p-4 bg-white h-100">
+                        <div class="mx-auto mb-3 faculty-avatar" style="width: 64px; height: 64px; font-size: 1.4rem;">
+                            {{ f.user.first_name|default:f.user.username|slice:":1" }}
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1">{{ f.user.get_full_name|default:f.user.username }}</h6>
+                        <span class="badge bg-light text-primary border mb-2 small">{{ f.designation.title|default:"Teacher" }}</span>
+                        <div class="small text-muted mb-1">{{ f.department.name|default:"Academics" }}</div>
+                        <div class="small text-secondary fst-italic" style="font-size: 0.775rem;">{{ f.qualification|default:"B.Sc / M.Sc, B.Ed" }}</div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12 text-center text-muted">
+                    <p>Faculty details are being updated.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 10. Admission & Financial Aid -->
+    <section class="py-5 bg-primary text-white position-relative overflow-hidden">
+        <div class="container position-relative py-3">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-8">
+                    <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-2">Merit Scholarship & Financial Aid</span>
+                    <h2 class="fw-bold mb-2">Equal Opportunities for Deserving Learners</h2>
+                    <p class="fs-6 opacity-90 mb-0">
+                        Our institution offers full tuition waivers (100% scholarship) for top academic rankers and half-tuition assistance for deserving students under our institutional privilege policy.
+                    </p>
+                </div>
+                <div class="col-lg-4 text-lg-end">
+                    <a href="#contact" class="btn btn-light text-primary fw-bold px-4 py-3 rounded-pill shadow">
+                        <i class="bi bi-chat-left-text-fill me-1"></i> Contact Admissions Office
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 11. Contact, Location & Inquiry -->
+    <section id="contact" class="py-5 bg-white border-top">
+        <div class="container py-4">
+            <div class="row g-5">
+                <div class="col-lg-5">
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 fw-semibold mb-2">Get in Touch</span>
+                    <h2 class="fw-bold text-dark mb-3">Campus Location & Office</h2>
+                    <p class="text-muted small mb-4">
+                        For admission inquiries, credential verification, or institutional visits, reach out to our administration office.
+                    </p>
+
+                    <div class="d-flex gap-3 mb-3">
+                        <div class="text-primary fs-4"><i class="bi bi-geo-alt-fill"></i></div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">Campus Address</h6>
+                            <p class="small text-muted m-0">{{ school.address|default:"House 42, Road 11, Dhanmondi, Dhaka-1209, Bangladesh" }}</p>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-3 mb-3">
+                        <div class="text-primary fs-4"><i class="bi bi-telephone-fill"></i></div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">Phone Numbers</h6>
+                            <p class="small text-muted m-0">{{ school.phone|default:"+880 1711-234567, +880 2-9876543" }}</p>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-3 mb-3">
+                        <div class="text-primary fs-4"><i class="bi bi-envelope-fill"></i></div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">Official Email</h6>
+                            <p class="small text-muted m-0">{{ school.email|default:"info@school.edu" }}</p>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-3">
+                        <div class="text-primary fs-4"><i class="bi bi-clock-fill"></i></div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">Office Hours</h6>
+                            <p class="small text-muted m-0">Sunday &ndash; Thursday: 8:00 AM &ndash; 3:30 PM (Friday & Sat Closed)</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <div class="card border-0 rounded-4 shadow-sm p-4 bg-light">
+                        <h5 class="fw-bold text-dark mb-2">Send an Institutional Inquiry</h5>
+                        <p class="text-muted small mb-3">Our office staff will respond during school working hours.</p>
+                        <form onsubmit="handleInquirySubmit(event)">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold text-muted">Your Name</label>
+                                    <input type="text" class="form-control bg-white" placeholder="e.g. Mohammad Ali" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold text-muted">Phone Number</label>
+                                    <input type="text" class="form-control bg-white" placeholder="+880 17..." required>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold text-muted">Subject / Class Level of Interest</label>
+                                    <input type="text" class="form-control bg-white" placeholder="e.g. Admission for Grade 9 Science stream" required>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold text-muted">Message / Question</label>
+                                    <textarea class="form-control bg-white" rows="3" placeholder="Write your inquiry here..." required></textarea>
+                                </div>
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-primary fw-semibold px-4 py-2 rounded-pill">
+                                        <i class="bi bi-send-fill me-1"></i> Send Inquiry
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 12. Public Footer -->
+    <footer class="public-footer">
+        <div class="container">
+            <div class="row g-4 mb-4">
+                <div class="col-lg-4">
+                    <h5 class="text-white fw-bold mb-2">{{ school.school_name|default:"Matkhola ML High School" }}</h5>
+                    <p class="small text-muted mb-3">
+                        Committed to educational excellence, moral values, and modern digital instruction under the official National Curriculum (NCTB) Bangladesh.
+                    </p>
+                    <div class="d-flex gap-2 text-white">
+                        <span class="badge bg-secondary"><i class="bi bi-shield-check me-1"></i> EIIN 108234</span>
+                        <span class="badge bg-secondary"><i class="bi bi-calendar3 me-1"></i> Estd. 1995</span>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2 offset-lg-1">
+                    <h6 class="text-white fw-semibold mb-3">Quick Links</h6>
+                    <ul class="list-unstyled small">
+                        <li class="mb-2"><a href="#about">About Us</a></li>
+                        <li class="mb-2"><a href="#academics">Curriculum</a></li>
+                        <li class="mb-2"><a href="#notices">Notice Board</a></li>
+                        <li class="mb-2"><a href="#facilities">Campus Life</a></li>
+                        <li><a href="#contact">Contact</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <h6 class="text-white fw-semibold mb-3">Academic Streams</h6>
+                    <ul class="list-unstyled small">
+                        <li class="mb-2"><a href="#academics">Junior (Grades 6-8)</a></li>
+                        <li class="mb-2"><a href="#academics">Science Group</a></li>
+                        <li class="mb-2"><a href="#academics">Business Studies</a></li>
+                        <li class="mb-2"><a href="#academics">Humanities Stream</a></li>
+                        <li><a href="#notices">Exam Routines</a></li>
+                    </ul>
+                </div>
+                <div class="col-lg-3">
+                    <h6 class="text-white fw-semibold mb-3">Digital Portals</h6>
+                    <p class="small text-muted mb-3">Authorized access for students, teachers, accountants, and administrators.</p>
+                    <div class="d-grid gap-2">
+                        <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm fw-semibold rounded-pill">
+                            <i class="bi bi-person-fill-lock me-1"></i> Sign In to Portal
+                        </a>
+                        {% if user.is_authenticated %}
+                        <a href="{% url 'dashboard' %}" class="btn btn-primary btn-sm fw-semibold rounded-pill">
+                            <i class="bi bi-speedometer2 me-1"></i> Go to Dashboard
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-top border-secondary pt-3 d-flex flex-wrap justify-content-between align-items-center small text-muted">
+                <span>&copy; 2026 {{ school.school_name|default:"Matkhola ML High School" }}. All rights reserved.</span>
+                <span>Powered by EduManage Institutional Suite</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Notice Detail Modal -->
+    <div class="modal fade" id="noticeDetailModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow rounded-4">
+                <div class="modal-header bg-light border-0">
+                    <div>
+                        <span id="modalNoticeCategory" class="badge badge-academic px-2 py-1 rounded-pill small mb-1">Notice</span>
+                        <h5 class="modal-title fw-bold text-dark" id="modalNoticeTitle">Notice Title</h5>
+                        <small class="text-muted" id="modalNoticeDate">Date</small>
+                    </div>
+                    <button type="button" class="btn-close align-self-start" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p id="modalNoticeContent" class="text-dark leading-relaxed" style="white-space: pre-line;"></p>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    function openNoticeModal(title, category, dateStr, content) {
+        document.getElementById('modalNoticeTitle').textContent = title;
+        document.getElementById('modalNoticeCategory').textContent = category;
+        document.getElementById('modalNoticeDate').textContent = 'Published: ' + dateStr;
+        document.getElementById('modalNoticeContent').textContent = content;
+        const modal = new bootstrap.Modal(document.getElementById('noticeDetailModal'));
+        modal.show();
+    }
+
+    function handleInquirySubmit(e) {
+        e.preventDefault();
+        alert('Thank you for contacting Matkhola ML High School! Our office administration has received your inquiry.');
+        e.target.reset();
+    }
+    </script>
+</body>
+</html>

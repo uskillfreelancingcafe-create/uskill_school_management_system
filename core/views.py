@@ -8,11 +8,73 @@ from django.db.models import Sum, Count, Q
 from django.utils import timezone
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile, Department, Designation
-from academics.models import ClassLevel, Section
+from academics.models import ClassLevel, Section, Subject
 from finance.models import FeeInvoice, FeePayment, Income, Expense
+from examinations.models import Exam
 from accounts.decorators import admin_required
-from .models import SchoolSetting, AcademicSession, AcademicTerm
+from .models import SchoolSetting, AcademicSession, AcademicTerm, Notice
 from .forms import SchoolSettingForm, AcademicSessionForm, AcademicTermForm
+
+
+def public_home(request):
+    """
+    Public Institutional Website:
+    Displays public school profile, academic programs, notices, faculty highlights,
+    campus facilities, contact information, and portal access gateway.
+    """
+    school = SchoolSetting.objects.first()
+    current_session = AcademicSession.objects.filter(is_current=True).first()
+
+    # Core Public Statistics
+    total_students = Student.objects.filter(is_active=True).count()
+    total_teachers = StaffProfile.objects.filter(is_active=True, user__role='TEACHER').count()
+    if total_teachers == 0:
+        total_teachers = StaffProfile.objects.filter(is_active=True).count()
+    total_classes = ClassLevel.objects.count()
+    total_subjects = Subject.objects.count()
+
+    # Classes & Curriculum
+    classes_list = ClassLevel.objects.all().order_by('numeric_order').prefetch_related('offered_subjects')
+
+    # Principal Profile
+    principal = StaffProfile.objects.filter(
+        designation__title__icontains='Principal',
+        is_active=True
+    ).select_related('user', 'designation', 'department').first()
+    if not principal:
+        principal = StaffProfile.objects.filter(is_active=True).select_related('user', 'designation', 'department').first()
+
+    # Faculty Highlights (Educators)
+    faculty_highlights = StaffProfile.objects.filter(
+        is_active=True,
+        user__role='TEACHER'
+    ).select_related('user', 'designation', 'department')[:8]
+
+    # Department List
+    departments = Department.objects.annotate(staff_count=Count('staffprofile')).filter(staff_count__gt=0)
+
+    # Notices
+    notices = Notice.objects.filter(is_active=True).order_by('-is_pinned', '-published_date')[:6]
+
+    # Published Exams
+    recent_exams = Exam.objects.filter(is_published=True).order_by('-start_date')[:3]
+
+    context = {
+        'school': school,
+        'session': current_session,
+        'total_students': total_students,
+        'total_teachers': total_teachers,
+        'total_classes': total_classes,
+        'total_subjects': total_subjects,
+        'classes_list': classes_list,
+        'principal': principal,
+        'faculty_highlights': faculty_highlights,
+        'departments': departments,
+        'notices': notices,
+        'recent_exams': recent_exams,
+    }
+    return render(request, 'core/public_home.html', context)
+
 
 @login_required
 def dashboard(request):

@@ -4,7 +4,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
 from django.contrib.auth import views as auth_views
-from core.views import dashboard, school_settings
+from core.views import public_home, dashboard, school_settings
 from students.views import student_portal
 
 urlpatterns = [
@@ -14,8 +14,12 @@ urlpatterns = [
     path('login/', auth_views.LoginView.as_view(template_name='accounts/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
 
+    # Public Institutional Website
+    path('', public_home, name='public_home'),
+    path('home/', public_home, name='public_home_alt'),
+
     # Dashboard & Institutional Settings
-    path('', dashboard, name='dashboard'),
+    path('dashboard/', dashboard, name='dashboard'),
     path('settings/', school_settings, name='school_settings'),
     path('portal/', student_portal, name='student_portal'),
     path('users/', include('accounts.urls')),

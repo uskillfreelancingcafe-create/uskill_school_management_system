@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 class SchoolSetting(models.Model):
     """General school identity details used on report cards, fee slips, etc."""
@@ -47,3 +48,26 @@ class AcademicTerm(models.Model):
 
     def __str__(self):
         return f"{self.name} - {self.session.name}"
+
+
+class Notice(models.Model):
+    class Category(models.TextChoices):
+        ACADEMIC = 'ACADEMIC', 'Academic'
+        EXAMINATION = 'EXAMINATION', 'Examination'
+        ADMISSION = 'ADMISSION', 'Admission'
+        EVENT = 'EVENT', 'Event & Sports'
+        HOLIDAY = 'HOLIDAY', 'Holiday'
+
+    title = models.CharField(max_length=200)
+    category = models.CharField(max_length=30, choices=Category.choices, default=Category.ACADEMIC)
+    content = models.TextField()
+    published_date = models.DateField(default=timezone.localdate)
+    is_pinned = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    file_attachment = models.FileField(upload_to='notices/', blank=True, null=True)
+
+    class Meta:
+        ordering = ['-is_pinned', '-published_date', '-id']
+
+    def __str__(self):
+        return self.title
