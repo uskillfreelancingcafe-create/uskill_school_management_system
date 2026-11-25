@@ -7,7 +7,9 @@ from django.contrib.auth import views as auth_views
 from core.views import (
     public_home, dashboard, school_settings,
     notice_list, notice_create, notice_edit, notice_delete,
-    notice_toggle_pin, notice_toggle_status
+    notice_toggle_pin, notice_toggle_status,
+    school_register, school_explore,
+    platform_dashboard, platform_toggle_school
 )
 from students.views import student_portal
 
@@ -21,6 +23,12 @@ urlpatterns = [
     # Public Institutional Website
     path('', public_home, name='public_home'),
     path('home/', public_home, name='public_home_alt'),
+    path('register-school/', school_register, name='school_register'),
+    path('schools/', school_explore, name='school_explore'),
+
+    # SaaS Multi-School Platform Control (SuperAdmin)
+    path('platform/', platform_dashboard, name='platform_dashboard'),
+    path('platform/schools/<int:school_id>/toggle/', platform_toggle_school, name='platform_toggle_school'),
 
     # Notice Manager
     path('notices/', notice_list, name='notice_list'),

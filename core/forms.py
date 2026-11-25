@@ -1,6 +1,9 @@
+import re
 from django import forms
+from django.core.exceptions import ValidationError
 from django.utils import timezone
-from .models import SchoolSetting, AcademicSession, AcademicTerm, Notice
+from accounts.models import User
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
 
 class SchoolSettingForm(forms.ModelForm):
     class Meta:
@@ -59,4 +62,98 @@ class NoticeForm(forms.ModelForm):
         if not val:
             return timezone.localdate()
         return val
+
+
+class SchoolRegistrationForm(forms.Form):
+    """
+    Self-service registration form for new school onboarding.
+    Allows 100+ schools to register their institution and immediately launch their portal.
+    """
+    # School details
+    school_name = forms.CharField(
+        max_length=200,
+        widget=forms.TextInput(attrs={'class': 'form-control form-control-lg', 'placeholder': 'e.g. Greenwood International High School'})
+    )
+    slug = forms.CharField(
+        max_length=50,
+        help_text="Your unique portal subdomain or code",
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. greenwood'})
+    )
+    motto = forms.CharField(
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Inspiring Excellence, Fostering Innovation'})
+    )
+    phone = forms.CharField(
+        max_length=50,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '+880 1711-234567'})
+    )
+    address = forms.CharField(
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Campus street address and city...'}),
+        required=False
+    )
+
+    # Administrator details
+    admin_name = forms.CharField(
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Dr. Robert Frost'})
+    )
+    admin_username = forms.CharField(
+        max_length=150,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. greenwood_admin'})
+    )
+    admin_email = forms.EmailField(
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'admin@greenwood.edu'})
+    )
+    admin_password = forms.CharField(
+        min_length=6,
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Minimum 6 characters'})
+    )
+    admin_password_confirm = forms.CharField(
+        min_length=6,
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Confirm password'})
+    )
+
+    def clean_slug(self):
+        slug = self.cleaned_data.get('slug', '').strip().lower()
+        if not re.match(r'^[a-z0-9][a-z0-9\-]*[a-z0-9]$', slug):
+            raise ValidationError("Subdomain can only contain lowercase letters, numbers, and hyphens (min 2 chars).")
+        reserved = {'www', 'app', 'admin', 'api', 'platform', 'mail', 'static', 'media', 'test'}
+        if slug in reserved:
+            raise ValidationError(f"The subdomain '{slug}' is reserved for platform operations. Please pick another.")
+        if School.objects.filter(slug__iexact=slug).exists():
+            raise ValidationError(f"The subdomain '{slug}' is already taken by another registered school.")
+        return slug
+
+    def clean_admin_username(self):
+        username = self.cleaned_data.get('admin_username', '').strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError(f"Username '{username}' is already taken. Please choose another username.")
+        return username
+
+    def clean(self):
+        cleaned_data = super().clean()
+        p1 = cleaned_data.get('admin_password')
+        p2 = cleaned_data.get('admin_password_confirm')
+        if p1 and p2 and p1 != p2:
+            self.add_error('admin_password_confirm', "Passwords do not match.")
+        return cleaned_data
+
+
+class SchoolTenantEditForm(forms.ModelForm):
+    """Allows administrators to edit their school tenant profile."""
+    class Meta:
+        model = School
+        fields = ['name', 'motto', 'address', 'phone', 'email', 'logo', 'domain']
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-control'}),
+            'motto': forms.TextInput(attrs={'class': 'form-control'}),
+            'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'phone': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'logo': forms.FileInput(attrs={'class': 'form-control'}),
+            'domain': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. portal.myschool.edu'}),
+        }
+
 

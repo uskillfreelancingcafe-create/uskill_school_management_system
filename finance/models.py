@@ -19,7 +19,8 @@ class FeeCategory(models.Model):
         ('PER_TERM', 'Per Term (2x/year)'),
     ]
 
-    name = models.CharField(max_length=100, unique=True)
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='fee_categories')
+    name = models.CharField(max_length=100)
     frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES, default='ANNUAL')
     is_tuition = models.BooleanField(default=False, help_text="Tuition fee eligible for Half Tuition / Scholarship waivers")
     description = models.TextField(blank=True, null=True)
@@ -37,6 +38,9 @@ class FeeCategory(models.Model):
     class Meta:
         verbose_name_plural = "Fee Categories"
         ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_school_fee_category')
+        ]
 
 
 class FeeStructure(models.Model):
@@ -146,7 +150,8 @@ class FeeInvoice(models.Model):
         ('PAID', 'Paid'),
     ]
 
-    invoice_number = models.CharField(max_length=50, unique=True, editable=False)
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='invoices')
+    invoice_number = models.CharField(max_length=50, editable=False)
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='invoices')
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE)
     title = models.CharField(max_length=255, help_text="e.g. November 2026 Tuition & Lab Fee")
@@ -154,6 +159,11 @@ class FeeInvoice(models.Model):
     due_date = models.DateField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='UNPAID')
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'invoice_number'], name='unique_school_invoice_number')
+        ]
 
     def save(self, *args, **kwargs):
         if not self.invoice_number:
@@ -213,13 +223,19 @@ class FeePayment(models.Model):
         ('MOBILE', 'Mobile Banking'),
     ]
 
-    receipt_number = models.CharField(max_length=50, unique=True, editable=False)
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='payments')
+    receipt_number = models.CharField(max_length=50, editable=False)
     invoice = models.ForeignKey(FeeInvoice, on_delete=models.CASCADE, related_name='payments')
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHODS, default='CASH')
     payment_date = models.DateField()
     transaction_id = models.CharField(max_length=100, blank=True, null=True, help_text="For Bank/Mobile Banking")
     received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'receipt_number'], name='unique_school_receipt_number')
+        ]
 
     def save(self, *args, **kwargs):
         if not self.receipt_number:
@@ -236,15 +252,20 @@ class FeePayment(models.Model):
 # ====================
 
 class IncomeCategory(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='income_categories')
+    name = models.CharField(max_length=100)
     def __str__(self):
         return self.name
     class Meta:
         verbose_name_plural = "Income Categories"
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_school_income_category')
+        ]
 
 
 class Income(models.Model):
     """Other income sources like donations, canteen rent, hall rentals"""
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='incomes')
     title = models.CharField(max_length=150)
     category = models.ForeignKey(IncomeCategory, on_delete=models.SET_NULL, null=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
@@ -257,15 +278,20 @@ class Income(models.Model):
 
 
 class ExpenseCategory(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='expense_categories')
+    name = models.CharField(max_length=100)
     def __str__(self):
         return self.name
     class Meta:
         verbose_name_plural = "Expense Categories"
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_school_expense_category')
+        ]
 
 
 class Expense(models.Model):
     """School running expenses: electricity, supplies, internet, repairs"""
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='expenses')
     title = models.CharField(max_length=150)
     category = models.ForeignKey(ExpenseCategory, on_delete=models.SET_NULL, null=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)

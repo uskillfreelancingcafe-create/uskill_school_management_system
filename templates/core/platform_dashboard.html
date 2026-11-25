@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+
+{% block title %}SaaS Platform Hub - SuperAdmin Control{% endblock %}
+
+{% block content %}
+<div class="py-2">
+    <!-- Top Bar -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-danger text-white rounded-pill px-3 py-1 text-uppercase fw-bold">Platform Master</span>
+                <h3 class="fw-bold text-dark m-0">SaaS Multi-School Management Hub</h3>
+            </div>
+            <small class="text-muted">Master control panel monitoring all 100+ tenant school institutions across the platform</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-3 shadow-sm fw-semibold">
+                <i class="bi bi-plus-circle me-1"></i> Provision New School
+            </a>
+            <a href="{% url 'school_explore' %}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
+                <i class="bi bi-buildings me-1"></i> Public Directory
+            </a>
+        </div>
+    </div>
+
+    <!-- Platform Stat Metrics -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold">Total Institutions</small>
+                <h2 class="fw-bold text-primary m-0 mt-1">{{ total_schools }}</h2>
+                <small class="text-muted mt-1">Tenant Workspaces</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold">Active Institutions</small>
+                <h2 class="fw-bold text-success m-0 mt-1">{{ active_schools }}</h2>
+                <small class="text-success mt-1"><i class="bi bi-check-circle-fill me-1"></i>Online &amp; Operational</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold">Global Students</small>
+                <h2 class="fw-bold text-dark m-0 mt-1">{{ total_students }}</h2>
+                <small class="text-muted mt-1">Across all schools</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
+                <small class="text-muted text-uppercase fw-bold">Global Educators</small>
+                <h2 class="fw-bold text-info m-0 mt-1">{{ total_staff }}</h2>
+                <small class="text-muted mt-1">Faculty &amp; Staff Members</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-7">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control bg-light border-0" 
+                           placeholder="Search school name, subdomain slug, or contact email...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="status" class="form-select bg-light border-0" onchange="this.form.submit()">
+                    <option value="">All Statuses (Active &amp; Suspended)</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
+                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Suspended Only</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary rounded-pill px-3 flex-grow-1 fw-semibold">Filter</button>
+                {% if search_query or status_filter %}
+                <a href="{% url 'platform_dashboard' %}" class="btn btn-outline-secondary rounded-pill px-3">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Schools Data Table -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-white border-0 py-3 px-4 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold text-dark m-0"><i class="bi bi-building-fill text-primary me-2"></i>Registered School Tenants ({{ total_schools }})</h6>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-uppercase text-secondary">
+                    <tr>
+                        <th class="ps-4">School Name &amp; Subdomain</th>
+                        <th>Contact Email &amp; Phone</th>
+                        <th class="text-center">Students</th>
+                        <th class="text-center">Teachers</th>
+                        <th class="text-center">Classes</th>
+                        <th>Registered Date</th>
+                        <th class="text-center">Tenant Status</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sc in schools %}
+                    <tr>
+                        <td class="ps-4">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="rounded-3 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                     style="width: 42px; height: 42px; font-size: 1.1rem;">
+                                    {{ sc.name|first|upper }}
+                                </div>
+                                <div>
+                                    <strong class="d-block text-dark">{{ sc.name }}</strong>
+                                    <span class="badge bg-light text-dark border font-monospace small">https://{{ sc.slug }}.edumanage.com</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="small">
+                                <div><i class="bi bi-envelope text-muted me-1"></i>{{ sc.email|default:"Not specified" }}</div>
+                                {% if sc.phone %}<div><i class="bi bi-telephone text-muted me-1"></i>{{ sc.phone }}</div>{% endif %}
+                            </div>
+                        </td>
+                        <td class="text-center fw-bold text-dark">{{ sc.student_count }}</td>
+                        <td class="text-center fw-bold text-dark">{{ sc.staff_count }}</td>
+                        <td class="text-center fw-bold text-dark">{{ sc.class_count }}</td>
+                        <td class="small text-muted">{{ sc.created_at|date:"M d, Y" }}</td>
+                        <td class="text-center">
+                            {% if sc.is_active %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
+                                <i class="bi bi-check-circle-fill me-1"></i> Active
+                            </span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1">
+                                <i class="bi bi-pause-circle-fill me-1"></i> Suspended
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-4">
+                            <div class="btn-group">
+                                <a href="{% url 'platform_toggle_school' sc.id %}" 
+                                   class="btn btn-sm {% if sc.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} rounded-pill px-3"
+                                   onclick="return confirm('Are you sure you want to {% if sc.is_active %}suspend{% else %}activate{% endif %} {{ sc.name }}?');">
+                                    {% if sc.is_active %}
+                                    <i class="bi bi-pause-fill me-1"></i> Suspend
+                                    {% else %}
+                                    <i class="bi bi-play-fill me-1"></i> Activate
+                                    {% endif %}
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="bi bi-buildings fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                            <h6 class="fw-bold">No schools found</h6>
+                            <p class="small m-0">No registered school matches the search criteria.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

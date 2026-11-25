@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+
+{% block title %}Participating Institutions - EduManage SaaS Platform{% endblock %}
+
+{% block content %}
+<div class="py-3">
+    <!-- Header banner -->
+    <div class="card border-0 shadow-sm rounded-4 text-white overflow-hidden mb-4" 
+         style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
+        <div class="card-body p-4 p-md-5">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <span class="badge bg-white text-dark px-3 py-2 rounded-pill fw-bold text-uppercase mb-2 shadow-sm">
+                        <i class="bi bi-buildings-fill me-1"></i> Institution Network
+                    </span>
+                    <h2 class="fw-bold mb-2 text-white">Participating Schools &amp; Institutions</h2>
+                    <p class="text-white-50 fs-6 m-0" style="max-width: 580px;">
+                        Explore modern K-12 institutions powered by the EduManage multi-tenant school management cloud platform.
+                    </p>
+                </div>
+                <a href="{% url 'school_register' %}" class="btn btn-dark btn-lg rounded-pill px-4 fw-bold shadow">
+                    <i class="bi bi-plus-circle-fill me-2"></i> Register Your School
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter bar -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-9">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ query }}" class="form-control bg-light border-0" 
+                           placeholder="Search by school name, city, or subdomain slug...">
+                </div>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary rounded-pill px-4 flex-grow-1 fw-semibold">
+                    Search Schools
+                </button>
+                {% if query %}
+                <a href="{% url 'school_explore' %}" class="btn btn-outline-secondary rounded-pill px-3">
+                    Reset
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Schools Grid -->
+    <div class="row g-4 mb-4">
+        {% for sc in schools %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white hover-shadow transition-all overflow-hidden">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                 style="width: 55px; height: 55px; font-size: 1.5rem;">
+                                {{ sc.name|first|upper }}
+                            </div>
+                            <div>
+                                <h5 class="fw-bold text-dark m-0">{{ sc.name }}</h5>
+                                <span class="badge bg-light text-dark border font-monospace mt-1">@{{ sc.slug }}</span>
+                            </div>
+                        </div>
+
+                        {% if sc.motto %}
+                        <p class="text-muted small fst-italic mb-3">"{{ sc.motto }}"</p>
+                        {% endif %}
+
+                        <div class="small text-secondary mb-3">
+                            {% if sc.address %}
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <i class="bi bi-geo-alt text-muted"></i>
+                                <span>{{ sc.address|truncatechars:40 }}</span>
+                            </div>
+                            {% endif %}
+                            {% if sc.phone %}
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-telephone text-muted"></i>
+                                <span>{{ sc.phone }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
+                            <i class="bi bi-people-fill me-1"></i> {{ sc.students_count }} Students
+                        </span>
+                        <a href="{% url 'public_home' %}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                            Visit Portal <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center py-5">
+            <div class="py-5 text-muted">
+                <i class="bi bi-building-x fs-1 text-secondary opacity-50 d-block mb-3"></i>
+                <h5 class="fw-bold">No schools found matching your search.</h5>
+                <p class="small">Try adjusting your keywords or register a new institution.</p>
+                <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-4 mt-2">
+                    <i class="bi bi-plus-lg me-1"></i> Register a New School
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+</div>
+{% endblock %}

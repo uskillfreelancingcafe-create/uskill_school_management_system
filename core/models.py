@@ -1,8 +1,44 @@
 from django.db import models
 from django.utils import timezone
 
+
+class School(models.Model):
+    """
+    Tenant institution model for multi-school SaaS.
+    Allows 100+ schools to operate on the same deployment with full data isolation.
+    """
+    name = models.CharField(max_length=200, help_text="Official institution name")
+    slug = models.SlugField(max_length=60, unique=True, help_text="Unique subdomain or identifier (e.g. greenwood)")
+    domain = models.CharField(max_length=150, unique=True, blank=True, null=True, help_text="Optional custom domain (e.g. portal.greenwood.edu)")
+    motto = models.CharField(max_length=255, blank=True, null=True)
+    address = models.TextField(blank=True, null=True)
+    phone = models.CharField(max_length=50, blank=True, null=True)
+    email = models.EmailField(blank=True, null=True)
+    logo = models.ImageField(upload_to='school_logos/', blank=True, null=True)
+    is_active = models.BooleanField(default=True, help_text="If inactive, users of this school cannot log in")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = "School Tenant"
+        verbose_name_plural = "School Tenants"
+
+    def __str__(self):
+        return f"{self.name} ({self.slug})"
+
+    @property
+    def school_name(self):
+        return self.name
+
+    @property
+    def school_motto(self):
+        return self.motto
+
+
 class SchoolSetting(models.Model):
     """General school identity details used on report cards, fee slips, etc."""
+    school = models.OneToOneField(School, on_delete=models.CASCADE, null=True, blank=True, related_name='setting')
     school_name = models.CharField(max_length=200, default="My School")
     school_motto = models.CharField(max_length=255, blank=True, null=True)
     address = models.TextField(blank=True, null=True)
@@ -20,15 +56,25 @@ class SchoolSetting(models.Model):
 
 class AcademicSession(models.Model):
     """E.g., 2026-2027"""
-    name = models.CharField(max_length=50, unique=True, help_text="e.g. 2026-2027")
+    school = models.ForeignKey(School, on_delete=models.CASCADE, null=True, blank=True, related_name='academic_sessions')
+    name = models.CharField(max_length=50, help_text="e.g. 2026-2027")
     start_date = models.DateField()
     end_date = models.DateField()
-    is_current = models.BooleanField(default=False, help_text="Only one session should be active at a time")
+    is_current = models.BooleanField(default=False, help_text="Only one session should be active at a time per school")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_school_academic_session')
+        ]
+        ordering = ['-start_date']
 
     def save(self, *args, **kwargs):
-        # Ensure only one session is marked as current
+        # Ensure only one session is marked as current per school
         if self.is_current:
-            AcademicSession.objects.filter(is_current=True).exclude(pk=self.pk).update(is_current=False)
+            qs = AcademicSession.objects.filter(is_current=True).exclude(pk=self.pk)
+            if self.school_id:
+                qs = qs.filter(school_id=self.school_id)
+            qs.update(is_current=False)
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -58,6 +104,7 @@ class Notice(models.Model):
         EVENT = 'EVENT', 'Event & Sports'
         HOLIDAY = 'HOLIDAY', 'Holiday'
 
+    school = models.ForeignKey(School, on_delete=models.CASCADE, null=True, blank=True, related_name='notices')
     title = models.CharField(max_length=200)
     category = models.CharField(max_length=30, choices=Category.choices, default=Category.ACADEMIC)
     content = models.TextField()

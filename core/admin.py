@@ -1,5 +1,12 @@
 from django.contrib import admin
-from .models import SchoolSetting, AcademicSession, AcademicTerm, Notice
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
+
+@admin.register(School)
+class SchoolAdmin(admin.ModelAdmin):
+    list_display = ('name', 'slug', 'domain', 'phone', 'email', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name', 'slug', 'domain')
+    prepopulated_fields = {'slug': ('name',)}
 
 @admin.register(SchoolSetting)
 class SchoolSettingAdmin(admin.ModelAdmin):

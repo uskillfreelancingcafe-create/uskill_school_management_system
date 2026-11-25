@@ -4,11 +4,12 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth import get_user_model
-from core.models import SchoolSetting, AcademicSession, AcademicTerm, Notice
+from core.models import SchoolSetting, AcademicSession, AcademicTerm, Notice, School
+from core.school_provisioning import provision_new_school
 from core.context_processors import school_context
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
-from academics.models import ClassLevel, Section
+from academics.models import ClassLevel, Section, Subject
 from finance.models import FeeInvoice, FeePayment, Income, Expense, IncomeCategory, ExpenseCategory
 
 User = get_user_model()
@@ -16,12 +17,16 @@ User = get_user_model()
 class CoreModelsAndContextTests(TestCase):
     def test_school_context_fallback_when_empty(self):
         # Empty DB
+        School.objects.all().delete()
+        SchoolSetting.objects.all().delete()
         context = school_context(None)
         self.assertIn('school', context)
         self.assertEqual(context['school'].school_name, "EduManage International School")
         self.assertIsNone(context['active_session'])
 
     def test_school_context_with_database_entry(self):
+        School.objects.all().delete()
+        SchoolSetting.objects.all().delete()
         setting = SchoolSetting.objects.create(
             school_name="Westbridge Academy",
             school_motto="Knowledge is Power",
@@ -656,6 +661,211 @@ class NoticeManagerTests(TestCase):
         res_delete = self.client.get(reverse('notice_delete', args=[self.notice1.id]))
         self.assertEqual(res_delete.status_code, 302)
         self.assertTrue(Notice.objects.filter(id=self.notice1.id).exists())
+
+
+class MultiTenantProvisioningAndRegistrationTests(TestCase):
+    def test_provision_new_school_service(self):
+        school, admin_user = provision_new_school(
+            school_name="Willow Creek Academy",
+            slug="willowcreek",
+            admin_name="Dr. Alice Smith",
+            admin_username="willow_admin",
+            admin_email="alice@willowcreek.edu",
+            admin_password="Password123!",
+            phone="+880 1711-998877",
+            address="Gulshan 2, Dhaka",
+            motto="Empowering Minds, Inspiring Futures",
+        )
+
+        self.assertIsNotNone(school.id)
+        self.assertEqual(school.slug, "willowcreek")
+        self.assertEqual(school.name, "Willow Creek Academy")
+        self.assertTrue(school.is_active)
+
+        # Admin user
+        self.assertEqual(admin_user.school, school)
+        self.assertEqual(admin_user.role, User.Role.ADMIN)
+        self.assertTrue(admin_user.check_password("Password123!"))
+
+        # Pre-configured classes & Section A
+        classes = ClassLevel.objects.filter(school=school)
+        self.assertEqual(classes.count(), 5)
+        for cl in classes:
+            self.assertTrue(Section.objects.filter(class_level=cl, name="A").exists())
+
+        # Pre-configured NCTB subjects
+        subjects = Subject.objects.filter(school=school)
+        self.assertGreaterEqual(subjects.count(), 9)
+
+        # Pre-configured Session & Term
+        sessions = AcademicSession.objects.filter(school=school, is_current=True)
+        self.assertEqual(sessions.count(), 1)
+        self.assertEqual(AcademicTerm.objects.filter(session=sessions.first()).count(), 1)
+
+        # Welcome Notice
+        notices = Notice.objects.filter(school=school)
+        self.assertEqual(notices.count(), 1)
+        self.assertIn("Welcome", notices.first().title)
+
+    def test_school_register_view_get(self):
+        res = self.client.get(reverse('school_register'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/school_register.html')
+        self.assertContains(res, "Register Your School Institution")
+
+    def test_school_register_view_post_success(self):
+        post_data = {
+            'school_name': 'Horizon International School',
+            'slug': 'horizon-intl',
+            'motto': 'Excellence in Global Learning',
+            'phone': '+880 1711-554433',
+            'address': 'Uttara, Dhaka',
+            'admin_name': 'Principal David Miller',
+            'admin_username': 'horizon_admin',
+            'admin_email': 'miller@horizon.edu',
+            'admin_password': 'SafePassword123!',
+            'admin_password_confirm': 'SafePassword123!',
+        }
+        res = self.client.post(reverse('school_register'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        # Check school created
+        school = School.objects.get(slug='horizon-intl')
+        self.assertEqual(school.name, 'Horizon International School')
+
+        # Check admin created and logged in
+        user = User.objects.get(username='horizon_admin')
+        self.assertEqual(user.school, school)
+        self.assertEqual(int(self.client.session['_auth_user_id']), user.id)
+
+    def test_school_register_duplicate_slug_rejected(self):
+        School.objects.create(name="Existing High School", slug="existing-slug")
+        post_data = {
+            'school_name': 'Duplicate Attempt School',
+            'slug': 'existing-slug',
+            'admin_name': 'Mr. Test',
+            'admin_username': 'test_admin_unique',
+            'admin_email': 'test@existing.edu',
+            'admin_password': 'Password123!',
+            'admin_password_confirm': 'Password123!',
+        }
+        res = self.client.post(reverse('school_register'), post_data)
+        self.assertEqual(res.status_code, 200)
+        self.assertFormError(res.context['form'], 'slug', "The subdomain 'existing-slug' is already taken by another registered school.")
+
+
+class MultiTenantDataIsolationTests(TestCase):
+    def setUp(self):
+        self.school_a = School.objects.create(name="School Alpha", slug="alpha")
+        self.school_b = School.objects.create(name="School Beta", slug="beta")
+
+        self.admin_a = User.objects.create_user(
+            username="admin_a", password="password123", role=User.Role.ADMIN, school=self.school_a
+        )
+        self.admin_b = User.objects.create_user(
+            username="admin_b", password="password123", role=User.Role.ADMIN, school=self.school_b
+        )
+
+        # Notices in School A and School B
+        self.notice_a = Notice.objects.create(
+            school=self.school_a,
+            title="Notice for School Alpha Only",
+            category=Notice.Category.ACADEMIC,
+            content="Confidential announcement for Alpha.",
+            is_active=True
+        )
+        self.notice_b = Notice.objects.create(
+            school=self.school_b,
+            title="Notice for School Beta Only",
+            category=Notice.Category.ACADEMIC,
+            content="Confidential announcement for Beta.",
+            is_active=True
+        )
+
+        # Same Class Name in both schools (verifies per-school uniqueness)
+        self.class_a = ClassLevel.objects.create(school=self.school_a, name="Grade 10", numeric_order=10)
+        self.class_b = ClassLevel.objects.create(school=self.school_b, name="Grade 10", numeric_order=10)
+
+        # Same Admission Number in both schools
+        self.student_a = Student.objects.create(
+            school=self.school_a,
+            admission_number="ADM-COMMON-001",
+            first_name="Alpha",
+            last_name="Student",
+            gender="M",
+            parent_name="Parent A",
+            parent_phone="111-222-333",
+            address="Alpha Street"
+        )
+        self.student_b = Student.objects.create(
+            school=self.school_b,
+            admission_number="ADM-COMMON-001",
+            first_name="Beta",
+            last_name="Student",
+            gender="F",
+            parent_name="Parent B",
+            parent_phone="444-555-666",
+            address="Beta Avenue"
+        )
+
+    def test_same_identifiers_coexist_across_different_schools(self):
+        # Both schools have Class 'Grade 10' and Student 'ADM-COMMON-001'
+        self.assertEqual(self.class_a.name, self.class_b.name)
+        self.assertNotEqual(self.class_a.id, self.class_b.id)
+        self.assertEqual(self.student_a.admission_number, self.student_b.admission_number)
+        self.assertNotEqual(self.student_a.id, self.student_b.id)
+
+    def test_cross_tenant_access_blocked_by_middleware(self):
+        # Login as User of School A
+        self.client.force_login(self.admin_a)
+
+        # Request with Host of School B (e.g. beta.localhost)
+        res = self.client.get(reverse('dashboard'), HTTP_HOST="beta.localhost:8000")
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Institution Boundary Protection", res.content.decode('utf-8'))
+
+    def test_directory_lists_active_schools(self):
+        res = self.client.get(reverse('school_explore'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "School Alpha")
+        self.assertContains(res, "School Beta")
+
+
+class PlatformSuperadminTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(username="platform_boss", password="password123")
+        self.regular_admin = User.objects.create_user(username="regular_principal", password="password123", role=User.Role.ADMIN)
+        self.school = School.objects.create(name="Starlight Academy", slug="starlight", is_active=True)
+
+    def test_platform_dashboard_restricted_from_regular_admin(self):
+        self.client.force_login(self.regular_admin)
+        res = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res.status_code, 302)  # Redirects away because not superuser
+
+    def test_platform_dashboard_accessible_by_superuser(self):
+        self.client.force_login(self.superuser)
+        res = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/platform_dashboard.html')
+        self.assertContains(res, "Starlight Academy")
+        self.assertContains(res, "SaaS Multi-School Management Hub")
+
+    def test_platform_toggle_school_suspension(self):
+        self.client.force_login(self.superuser)
+        self.assertTrue(self.school.is_active)
+
+        # Suspend
+        res = self.client.get(reverse('platform_toggle_school', args=[self.school.id]))
+        self.assertRedirects(res, reverse('platform_dashboard'))
+        self.school.refresh_from_db()
+        self.assertFalse(self.school.is_active)
+
+        # Reactivate
+        res2 = self.client.get(reverse('platform_toggle_school', args=[self.school.id]))
+        self.assertRedirects(res2, reverse('platform_dashboard'))
+        self.school.refresh_from_db()
+        self.assertTrue(self.school.is_active)
+
 
 
 

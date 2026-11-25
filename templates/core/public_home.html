@@ -240,6 +240,8 @@
                     <li class="nav-item"><a class="nav-link" href="#facilities">Campus & Life</a></li>
                     <li class="nav-item"><a class="nav-link" href="#faculty">Faculty</a></li>
                     <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+                    <li class="nav-item"><a class="nav-link text-primary fw-bold" href="{% url 'school_register' %}"><i class="bi bi-building-add me-1"></i> Register School</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% url 'school_explore' %}"><i class="bi bi-buildings me-1"></i> Directory</a></li>
                     
                     <li class="nav-item ms-lg-3 mt-2 mt-lg-0">
                         {% if user.is_authenticated %}

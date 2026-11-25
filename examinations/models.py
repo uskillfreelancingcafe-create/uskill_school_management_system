@@ -10,6 +10,7 @@ class GradeScale(models.Model):
     """
     Grading rules (e.g., 80-100 = A+ / GPA 5.0, 70-79 = A / GPA 4.0, etc.)
     """
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='grade_scales')
     grade_name = models.CharField(max_length=10, help_text="e.g. A+, A, B, F")
     min_score = models.DecimalField(max_digits=5, decimal_places=2, help_text="Minimum marks percentage (e.g. 80.00)")
     max_score = models.DecimalField(max_digits=5, decimal_places=2, help_text="Maximum marks percentage (e.g. 100.00)")
@@ -27,6 +28,7 @@ class Exam(models.Model):
     """
     An examination event (e.g., First Term Exam 2026, Annual Exam)
     """
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='exams')
     name = models.CharField(max_length=150, help_text="e.g. Mid-Term Examination")
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name='exams')
     term = models.ForeignKey(AcademicTerm, on_delete=models.SET_NULL, null=True, blank=True, related_name='exams')

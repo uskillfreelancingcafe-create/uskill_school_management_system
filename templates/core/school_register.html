@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+
+{% block title %}Register Your School - Launch Online Portal{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-lg-10 col-xl-9">
+        
+        <!-- Registration Hero Banner -->
+        <div class="card border-0 shadow-sm rounded-4 text-white overflow-hidden mb-4" 
+             style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);">
+            <div class="card-body p-4 p-md-5">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                    <div>
+                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold text-uppercase mb-3 shadow-sm">
+                            <i class="bi bi-rocket-takeoff-fill me-1"></i> Multi-School Cloud Platform
+                        </span>
+                        <h2 class="fw-bold mb-2 text-white">Register Your School Institution</h2>
+                        <p class="text-white-50 fs-6 m-0" style="max-width: 620px;">
+                            Launch your dedicated, isolated school management portal in seconds. Pre-configured with NCTB curriculum, 
+                            Class 6–10 classes, GPA 5.0 grading rules, attendance, and student self-service portal.
+                        </p>
+                    </div>
+                    <div class="text-md-end text-white">
+                        <div class="bg-white bg-opacity-10 border border-white border-opacity-25 rounded-4 p-3 d-inline-block text-center">
+                            <h3 class="fw-bold text-warning m-0">100% Free</h3>
+                            <small class="text-white-50">Instant Zero-Setup Cloud Portal</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Registration Form Card -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-body p-4 p-md-5">
+                <form method="post" action="{% url 'school_register' %}" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.errors %}
+                    <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                            <strong class="fw-bold">Please correct the following errors:</strong>
+                        </div>
+                        <ul class="m-0 ps-3">
+                            {% for field in form %}
+                                {% for error in field.errors %}
+                                <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                                {% endfor %}
+                            {% endfor %}
+                            {% for error in form.non_field_errors %}
+                            <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    <!-- Step 1: Institutional Identity -->
+                    <div class="mb-5">
+                        <div class="d-flex align-items-center gap-3 mb-4 pb-2 border-bottom">
+                            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold"
+                                 style="width: 36px; height: 36px; font-size: 1.1rem;">1</div>
+                            <div>
+                                <h5 class="fw-bold text-dark m-0">Institutional Identity &amp; Portal Subdomain</h5>
+                                <small class="text-muted">General institution profile and web address</small>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label class="form-label fw-bold text-dark small">Official School Name <span class="text-danger">*</span></label>
+                                {{ form.school_name }}
+                                <small class="text-muted">e.g. Maple Leaf International High School</small>
+                            </div>
+
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold text-dark small">Portal Subdomain Code <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light text-muted small">https://</span>
+                                    {{ form.slug }}
+                                    <span class="input-group-text bg-light text-muted small">.edumanage.com</span>
+                                </div>
+                                <small class="text-muted">Unique identifier (letters, numbers, hyphens only).</small>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-dark small">School Motto / Tagline</label>
+                                {{ form.motto }}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-dark small">Campus Phone / Mobile</label>
+                                {{ form.phone }}
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-bold text-dark small">Campus Physical Address</label>
+                                {{ form.address }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Master Administrator Account -->
+                    <div class="mb-5">
+                        <div class="d-flex align-items-center gap-3 mb-4 pb-2 border-bottom">
+                            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold"
+                                 style="width: 36px; height: 36px; font-size: 1.1rem;">2</div>
+                            <div>
+                                <h5 class="fw-bold text-dark m-0">Master Administrator Account</h5>
+                                <small class="text-muted">This account will have full administrative control over this institution's portal</small>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-dark small">Administrator Full Name <span class="text-danger">*</span></label>
+                                {{ form.admin_name }}
+                                <small class="text-muted">Principal or System Administrator name</small>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-dark small">Official Admin Email <span class="text-danger">*</span></label>
+                                {{ form.admin_email }}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark small">Admin Username <span class="text-danger">*</span></label>
+                                {{ form.admin_username }}
+                                <small class="text-muted">Login username for the admin</small>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark small">Admin Password <span class="text-danger">*</span></label>
+                                {{ form.admin_password }}
+                                <small class="text-muted">Min. 6 characters</small>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark small">Confirm Password <span class="text-danger">*</span></label>
+                                {{ form.admin_password_confirm }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Instant Provisioning Checklist -->
+                    <div class="card border rounded-4 bg-light p-4 mb-4">
+                        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-stars text-warning me-2"></i>What Happens When You Click Register:</h6>
+                        <div class="row g-3 small">
+                            <div class="col-md-6 d-flex align-items-start gap-2">
+                                <i class="bi bi-check-circle-fill text-success fs-6 mt-1"></i>
+                                <div><strong>Zero Data Bleed Isolation:</strong> A dedicated, private institution workspace is created exclusively for your school.</div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-start gap-2">
+                                <i class="bi bi-check-circle-fill text-success fs-6 mt-1"></i>
+                                <div><strong>Instant Curriculum Setup:</strong> Standard NCTB Classes 6 to 10 and 9 core subjects automatically pre-configured.</div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-start gap-2">
+                                <i class="bi bi-check-circle-fill text-success fs-6 mt-1"></i>
+                                <div><strong>Grading &amp; Fee Rules:</strong> GPA 5.0 grading brackets and monthly tuition fee structures automatically initialized.</div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-start gap-2">
+                                <i class="bi bi-check-circle-fill text-success fs-6 mt-1"></i>
+                                <div><strong>Immediate Access:</strong> You are automatically logged in as Principal / Administrator to start adding teachers and students.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Submit Actions -->
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 pt-3">
+                        <a href="{% url 'public_home' %}" class="btn btn-outline-secondary rounded-pill px-4">
+                            <i class="bi bi-arrow-left me-1"></i> Back to Home
+                        </a>
+                        <button type="submit" class="btn btn-primary btn-lg rounded-pill px-5 fw-bold shadow">
+                            <i class="bi bi-building-add me-2"></i> Create &amp; Launch My School Portal
+                        </button>
+                    </div>
+
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

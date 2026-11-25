@@ -33,6 +33,16 @@ class Student(models.Model):
         ('Other', 'Other'),
     ]
 
+    # School tenant
+    school = models.ForeignKey(
+        'core.School',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='students',
+        help_text="School this student belongs to"
+    )
+
     # Optional login account for the student
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -41,7 +51,7 @@ class Student(models.Model):
         blank=True,
         related_name='student_profile'
     )
-    admission_number = models.CharField(max_length=50, unique=True, help_text="e.g. ADM-2026-0001")
+    admission_number = models.CharField(max_length=50, help_text="e.g. ADM-2026-0001")
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
@@ -65,6 +75,11 @@ class Student(models.Model):
         if not self.privilege:
             self.privilege = 'REGULAR'
         super().save(*args, **kwargs)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'admission_number'], name='unique_school_admission_number')
+        ]
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.admission_number})"

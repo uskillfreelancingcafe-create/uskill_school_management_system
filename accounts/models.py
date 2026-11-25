@@ -9,6 +9,14 @@ class User(AbstractUser):
         STUDENT = 'STUDENT', 'Student'
         PARENT = 'PARENT', 'Parent'
 
+    school = models.ForeignKey(
+        'core.School',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='users',
+        help_text="The school tenant this user belongs to"
+    )
     role = models.CharField(
         max_length=20,
         choices=Role.choices,

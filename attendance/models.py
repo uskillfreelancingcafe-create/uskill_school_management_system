@@ -14,6 +14,7 @@ class StudentAttendance(models.Model):
         ('EXCUSED', 'Excused'),
     ]
 
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='student_attendance_records')
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='attendance_records')
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE)
     class_level = models.ForeignKey(ClassLevel, on_delete=models.CASCADE)
@@ -42,6 +43,7 @@ class StaffAttendance(models.Model):
         ('LEAVE', 'On Leave'),
     ]
 
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='staff_attendance_records')
     staff = models.ForeignKey(StaffProfile, on_delete=models.CASCADE, related_name='attendance_records')
     date = models.DateField(default=timezone.now)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PRESENT')

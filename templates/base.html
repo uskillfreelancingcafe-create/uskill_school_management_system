@@ -363,6 +363,15 @@
                 <a href="/admin/" class="nav-link">
                     <i class="bi bi-gear-fill"></i> Django Admin Panel
                 </a>
+                {% if user.is_superuser %}
+                <div class="sidebar-heading text-warning">SaaS Platform</div>
+                <a href="{% url 'platform_dashboard' %}" class="nav-link text-warning">
+                    <i class="bi bi-cloud-check-fill"></i> Multi-School Hub
+                </a>
+                <a href="{% url 'school_register' %}" class="nav-link">
+                    <i class="bi bi-building-add"></i> Provision School
+                </a>
+                {% endif %}
                 {% endif %}
                 {% endif %}
             </div>

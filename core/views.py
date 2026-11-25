@@ -1,7 +1,8 @@
 from datetime import date
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth import login
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Sum, Count, Q
@@ -13,8 +14,12 @@ from finance.models import FeeInvoice, FeePayment, Income, Expense
 from examinations.models import Exam
 from accounts.decorators import admin_required
 from django.core.paginator import Paginator
-from .models import SchoolSetting, AcademicSession, AcademicTerm, Notice
-from .forms import SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
+from .forms import (
+    SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm,
+    SchoolRegistrationForm, SchoolTenantEditForm
+)
+from .school_provisioning import provision_new_school
 
 
 def public_home(request):
@@ -729,4 +734,136 @@ def notice_toggle_status(request, notice_id):
     status_str = "published" if notice.is_active else "archived / unpublished"
     messages.success(request, f"Notice '{notice.title}' has been {status_str}.")
     return redirect('notice_list')
+
+
+# ================= MULTI-TENANT SAAS SCHOOL ONBOARDING =================
+
+def school_register(request):
+    """
+    Self-Service Multi-Tenant Onboarding:
+    Allows 100+ schools to register online and instantly provision their isolated portal.
+    """
+    if request.method == 'POST':
+        form = SchoolRegistrationForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                school, admin_user = provision_new_school(
+                    school_name=data['school_name'],
+                    slug=data['slug'],
+                    admin_name=data['admin_name'],
+                    admin_username=data['admin_username'],
+                    admin_email=data['admin_email'],
+                    admin_password=data['admin_password'],
+                    phone=data.get('phone'),
+                    address=data.get('address'),
+                    motto=data.get('motto'),
+                )
+                # Automatically authenticate and log in the new school administrator
+                login(request, admin_user)
+                request.school = school
+                messages.success(
+                    request,
+                    f"🎉 Welcome to EduManage! '{school.name}' has been provisioned successfully. "
+                    f"Your school portal is now live with default classes, NCTB curriculum, and academic session!"
+                )
+                return redirect('dashboard')
+            except Exception as e:
+                messages.error(request, f"An error occurred while provisioning your school: {str(e)}")
+        else:
+            messages.error(request, "Please review the form errors below and complete all required fields.")
+    else:
+        form = SchoolRegistrationForm()
+
+    return render(request, 'core/school_register.html', {'form': form})
+
+
+def school_explore(request):
+    """
+    Public School Directory:
+    Lists participating institutions using the SaaS platform with search and portal links.
+    """
+    query = request.GET.get('q', '').strip()
+    schools = School.objects.filter(is_active=True).annotate(
+        students_count=Count('students', filter=Q(students__is_active=True))
+    )
+
+    if query:
+        schools = schools.filter(
+            Q(name__icontains=query) | Q(address__icontains=query) | Q(slug__icontains=query)
+        )
+
+    schools = schools.order_by('name')
+
+    context = {
+        'schools': schools,
+        'query': query,
+        'total_schools': schools.count(),
+    }
+    return render(request, 'core/school_explore.html', context)
+
+
+# ================= SAAS PLATFORM SUPERADMIN MANAGEMENT =================
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_dashboard(request):
+    """
+    SaaS Platform Central Dashboard (SuperAdmin only):
+    Monitors all 100+ school tenants, active subscriptions, student volumes, and institutional controls.
+    """
+    schools_qs = School.objects.all().annotate(
+        student_count=Count('students', distinct=True),
+        staff_count=Count('staff_profiles', distinct=True),
+        class_count=Count('classes', distinct=True),
+    ).order_by('-created_at')
+
+    search_query = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+
+    if search_query:
+        schools_qs = schools_qs.filter(
+            Q(name__icontains=search_query) | Q(slug__icontains=search_query) | Q(email__icontains=search_query)
+        )
+
+    if status_filter == 'active':
+        schools_qs = schools_qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        schools_qs = schools_qs.filter(is_active=False)
+
+    total_schools = School.objects.count()
+    active_schools = School.objects.filter(is_active=True).count()
+    total_students = Student.objects.filter(is_active=True).count()
+    total_staff = StaffProfile.objects.filter(is_active=True).count()
+
+    paginator = Paginator(schools_qs, 20)
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+
+    context = {
+        'page_obj': page_obj,
+        'schools': page_obj,
+        'total_schools': total_schools,
+        'active_schools': active_schools,
+        'total_students': total_students,
+        'total_staff': total_staff,
+        'search_query': search_query,
+        'status_filter': status_filter,
+    }
+    return render(request, 'core/platform_dashboard.html', context)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_toggle_school(request, school_id):
+    """
+    Toggles the active status of a school tenant (Suspend or Activate).
+    """
+    school = get_object_or_404(School, id=school_id)
+    school.is_active = not school.is_active
+    school.save()
+    status_str = "activated" if school.is_active else "suspended / deactivated"
+    messages.success(request, f"Institution '{school.name}' has been {status_str}.")
+    return redirect('platform_dashboard')
+
 

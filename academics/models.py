@@ -3,13 +3,17 @@ from django.conf import settings
 
 class ClassLevel(models.Model):
     """E.g., Grade 1, Grade 10, Class 6"""
-    name = models.CharField(max_length=50, unique=True, help_text="e.g. Grade 10")
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='classes')
+    name = models.CharField(max_length=50, help_text="e.g. Grade 10")
     numeric_order = models.PositiveSmallIntegerField(help_text="For ordering (e.g. 10 for Grade 10)")
 
     class Meta:
         ordering = ['numeric_order']
         verbose_name = "Class / Grade"
         verbose_name_plural = "Classes / Grades"
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='unique_school_class_level')
+        ]
 
     def __str__(self):
         return self.name
@@ -36,8 +40,9 @@ class Section(models.Model):
 
 class Subject(models.Model):
     """E.g., Mathematics, English, Physics"""
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='subjects')
     name = models.CharField(max_length=100)
-    code = models.CharField(max_length=20, unique=True, help_text="e.g. MATH101")
+    code = models.CharField(max_length=20, help_text="e.g. MATH101")
     is_optional = models.BooleanField(default=False)
     classes = models.ManyToManyField('ClassLevel', blank=True, related_name='offered_subjects')
 
@@ -61,6 +66,11 @@ class Subject(models.Model):
         max_length=50, blank=True, null=True,
         help_text="e.g. Science, Humanities, Business Studies, General"
     )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'code'], name='unique_school_subject_code')
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
@@ -104,6 +114,7 @@ class ClassSubject(models.Model):
 
 class ClassPeriod(models.Model):
     """Defines a period / time slot in the school daily schedule"""
+    school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='class_periods')
     name = models.CharField(max_length=50, help_text="e.g. Period 1, Morning Assembly, Recess")
     period_number = models.PositiveSmallIntegerField(default=1, help_text="Sequence order of the period")
     start_time = models.TimeField()
