@@ -116,6 +116,13 @@
                     <div>
                         <!-- Role Title & Description -->
                         <div class="mb-4">
+                            {% if matched_school or school.name %}
+                            <div class="mb-2">
+                                <span class="badge bg-light text-primary border rounded-pill px-3 py-1">
+                                    <i class="bi bi-building me-1"></i> {{ matched_school.name|default:school.name }}
+                                </span>
+                            </div>
+                            {% endif %}
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="badge bg-primary text-white rounded-pill px-3 py-1 fw-bold text-uppercase" id="roleBadge">School Admin</span>
                             </div>
@@ -127,10 +134,10 @@
                         {% if form.non_field_errors %}
                         <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4">
                             <div class="d-flex align-items-center gap-2">
-                                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                                <i class="bi bi-shield-exclamation fs-4 text-danger flex-shrink-0"></i>
                                 <div>
-                                    <strong class="d-block">Invalid Credentials</strong>
-                                    <small>{{ form.non_field_errors.0 }}</small>
+                                    <strong class="d-block text-danger">Access Restricted</strong>
+                                    <small class="text-dark">{{ form.non_field_errors.0 }}</small>
                                 </div>
                             </div>
                         </div>
@@ -146,9 +153,11 @@
                             </button>
                         </div>
 
-                        <!-- Sign In Form (Submits to standard Django LoginView) -->
-                        <form method="post" action="{% url 'login' %}">
+                        <!-- Sign In Form (Role-Enforced Authentication) -->
+                        <form method="post" action="{% if matched_school %}{% url 'school_login' matched_school.slug %}{% else %}{% url 'login' %}{% endif %}">
                             {% csrf_token %}
+                            <input type="hidden" name="role" id="selectedRole" value="{{ initial_role|default:'school_admin' }}">
+                            <input type="hidden" name="school_slug" id="selectedSchoolSlug" value="{{ active_school_slug|default:'' }}">
 
                             <!-- Username Field -->
                             <div class="mb-3">
@@ -252,6 +261,11 @@ let currentSelectedRole = 'school_admin';
 function selectRole(roleKey) {
     currentSelectedRole = roleKey;
 
+    const roleInput = document.getElementById('selectedRole');
+    if (roleInput) {
+        roleInput.value = roleKey;
+    }
+
     // Reset card borders
     ['school_admin', 'student', 'website_admin'].forEach(r => {
         const card = document.getElementById('card-' + r);
@@ -344,7 +358,8 @@ function togglePasswordVisibility(inputId, btn) {
 
 document.addEventListener('DOMContentLoaded', function() {
     const urlParams = new URLSearchParams(window.location.search);
-    const initialRole = urlParams.get('role') || 'school_admin';
+    const roleInput = document.getElementById('selectedRole');
+    const initialRole = (roleInput && roleInput.value) || urlParams.get('role') || 'school_admin';
     selectRole(initialRole);
 });
 </script>

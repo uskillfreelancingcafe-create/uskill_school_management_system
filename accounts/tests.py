@@ -295,4 +295,116 @@ class ModernUserManagementTests(TestCase):
         self.assertEqual(res.status_code, 200)
 
 
+class RoleBasedAuthenticationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username='school_admin_user', password='password123', role=User.Role.ADMIN)
+        self.teacher = User.objects.create_user(username='teacher_user', password='password123', role=User.Role.TEACHER)
+        self.student = User.objects.create_user(username='student_user', password='password123', role=User.Role.STUDENT)
+        self.parent = User.objects.create_user(username='parent_user', password='password123', role=User.Role.PARENT)
+        self.superuser = User.objects.create_superuser(username='master_super', password='password123')
+
+    def test_student_cannot_login_as_school_admin(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.student.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Access Denied: A Student or Parent account cannot sign in as a School Administrator. Please select the 'Student / Parent' portal to sign in.")
+
+    def test_parent_cannot_login_as_school_admin(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.parent.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Access Denied: A Student or Parent account cannot sign in as a School Administrator. Please select the 'Student / Parent' portal to sign in.")
+
+    def test_school_admin_cannot_login_as_student(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.admin.username,
+            'password': 'password123',
+            'role': 'student'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Access Denied: School staff and administrator accounts cannot sign in through the Student / Parent portal. Please select the 'School Admin' portal to sign in.")
+
+    def test_teacher_cannot_login_as_student(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.teacher.username,
+            'password': 'password123',
+            'role': 'student'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Access Denied: School staff and administrator accounts cannot sign in through the Student / Parent portal. Please select the 'School Admin' portal to sign in.")
+
+    def test_regular_admin_cannot_login_as_website_admin(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.admin.username,
+            'password': 'password123',
+            'role': 'website_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Access Denied: Only Platform Website Administrators (SuperAdmins) can access the Website Admin portal.")
+
+    def test_website_admin_logging_in_as_school_admin_cannot_access_platform_features(self):
+        # Website Admin logs in under 'school_admin' role
+        res = self.client.post(reverse('login'), {
+            'username': self.superuser.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.context['user'].is_authenticated)
+        self.assertEqual(self.client.session.get('login_role'), 'school_admin')
+
+        # Navbar should NOT show Platform Master or Manage Schools
+        self.assertNotContains(res, "Platform Master")
+        self.assertNotContains(res, "Manage Schools")
+
+        # Directly navigating to /platform/ should be blocked
+        res_platform = self.client.get(reverse('platform_dashboard'))
+        self.assertRedirects(res_platform, reverse('dashboard'))
+
+        # Directly navigating to /schools/ directory should be blocked
+        res_explore = self.client.get(reverse('school_explore'))
+        self.assertRedirects(res_explore, reverse('dashboard'))
+
+    def test_website_admin_logging_in_as_website_admin_has_platform_access(self):
+        # Website Admin logs in under 'website_admin' role
+        res = self.client.post(reverse('login'), {
+            'username': self.superuser.username,
+            'password': 'password123',
+            'role': 'website_admin'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.context['user'].is_authenticated)
+        self.assertEqual(self.client.session.get('login_role'), 'website_admin')
+        self.assertTemplateUsed(res, 'core/platform_dashboard.html')
+
+        # Navigating to platform dashboard works
+        res_platform = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res_platform.status_code, 200)
+        self.assertContains(res_platform, "My Platform Dashboard")
+
+    def test_student_logging_in_as_student_redirects_to_student_portal(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.student.username,
+            'password': 'password123',
+            'role': 'student'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.context['user'].is_authenticated)
+        self.assertEqual(self.client.session.get('login_role'), 'student')
+        template_names = [t.name for t in res.templates]
+        self.assertTrue('students/student_portal.html' in template_names or 'students/no_profile.html' in template_names)
+
+
+
 

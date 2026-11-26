@@ -54,6 +54,10 @@ class TenantMiddleware(MiddlewareMixin):
                 slug_candidate = path_segments[1]
                 school = School.objects.filter(slug__iexact=slug_candidate, is_active=True).first()
 
+        # 3b. Check Session School Slug (bound via School Admin login or tenant selection)
+        if not school and hasattr(request, 'session') and request.session.get('current_school_slug'):
+            school = School.objects.filter(slug__iexact=request.session['current_school_slug'], is_active=True).first()
+
         # 4. Check Authenticated User's Bound School
         user = getattr(request, 'user', None)
         if user and user.is_authenticated and getattr(user, 'school', None):

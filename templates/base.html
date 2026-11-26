@@ -360,7 +360,7 @@
                 <a href="{% url 'public_home' %}" class="nav-link" target="_blank">
                     <i class="bi bi-globe"></i> View Public Website
                 </a>
-                {% if user.is_superuser %}
+                {% if user.is_superuser and request.session.login_role != 'school_admin' %}
                 <div class="sidebar-heading text-warning">Platform Master</div>
                 <a href="{% url 'platform_dashboard' %}" class="nav-link text-warning fw-semibold">
                     <i class="bi bi-cloud-check-fill"></i> Manage Schools
@@ -469,12 +469,18 @@
                         <a href="{% url 'public_home' %}" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold d-none d-md-inline-flex align-items-center gap-1" title="View Website as an outside visitor">
                             <i class="bi bi-eye"></i> <span>See as Public</span>
                         </a>
-                        {% if user.is_superuser %}
+                        {% if user.is_superuser and request.session.login_role != 'school_admin' %}
                         <a href="{% url 'platform_dashboard' %}" class="btn btn-danger btn-sm rounded-pill fw-semibold px-3 shadow-sm d-flex align-items-center gap-1">
                             <i class="bi bi-shield-shaded"></i> <span class="d-none d-sm-inline">Manage Schools</span>
                         </a>
                         {% endif %}
+                        {% if request.session.login_role == 'school_admin' %}
+                        <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">School Admin</span>
+                        {% elif request.session.login_role == 'website_admin' %}
+                        <span class="badge bg-danger px-2 px-md-3 py-1 py-md-2 rounded-pill small">Website Admin</span>
+                        {% else %}
                         <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">{{ user.get_role_display }}</span>
+                        {% endif %}
                         <div class="dropdown">
                             <button class="btn btn-light dropdown-toggle d-flex align-items-center gap-1 gap-md-2 border py-1 px-2"
                                 type="button" data-bs-toggle="dropdown">

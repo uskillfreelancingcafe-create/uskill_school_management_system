@@ -120,7 +120,8 @@ def dashboard(request, slug=None):
         return teacher_dashboard(request)
 
     # SuperAdmin / Platform Owner lands on their Platform Dashboard to manage schools
-    if request.user.is_superuser and not getattr(request.user, 'school_id', None) and not request.GET.get('school_view'):
+    # ONLY when in Website Admin mode (request.session.get('login_role') != 'school_admin')
+    if request.user.is_superuser and request.session.get('login_role') != 'school_admin' and not getattr(request.user, 'school_id', None) and not request.GET.get('school_view'):
         return redirect('platform_dashboard')
 
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
@@ -852,7 +853,7 @@ def school_explore(request):
     Accessible only to the Platform SuperAdmin to monitor participating institutions.
     Regular school users and public visitors are redirected to prevent cross-school data visibility.
     """
-    if not request.user.is_superuser:
+    if not request.user.is_superuser or request.session.get('login_role') == 'school_admin':
         messages.warning(request, "Access restricted: Institution network directory is only available to platform administrators.")
         return redirect('dashboard')
 
@@ -885,6 +886,10 @@ def platform_dashboard(request):
     SaaS Platform Central Dashboard (SuperAdmin only):
     Monitors all 100+ school tenants, active subscriptions, student volumes, and institutional controls.
     """
+    if request.session.get('login_role') == 'school_admin':
+        messages.error(request, "Access Denied: You are currently signed in as a School Administrator. Switch to Website Admin login to access platform management.")
+        return redirect('dashboard')
+
     schools_qs = School.objects.all().annotate(
         student_count=Count('students', distinct=True),
         staff_count=Count('staff_profiles', distinct=True),
@@ -932,6 +937,10 @@ def platform_toggle_school(request, school_id):
     """
     Toggles the active status of a school tenant (Suspend or Activate).
     """
+    if request.session.get('login_role') == 'school_admin':
+        messages.error(request, "Permission denied in School Admin mode.")
+        return redirect('dashboard')
+
     school = get_object_or_404(School, id=school_id)
     school.is_active = not school.is_active
     school.save()
@@ -950,6 +959,10 @@ def platform_delete_school(request, school_id):
       - Requires SuperAdmin privilege.
       - Disassociates superadmin account to prevent accidental cascade deletion.
     """
+    if request.session.get('login_role') == 'school_admin':
+        messages.error(request, "Permission denied in School Admin mode.")
+        return redirect('dashboard')
+
     school = get_object_or_404(School, id=school_id)
 
     if request.method == 'POST' or request.GET.get('confirm') == '1':

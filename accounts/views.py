@@ -302,3 +302,69 @@ def user_toggle_status(request, user_id):
     status_str = "activated" if target_user.is_active else "deactivated"
     messages.success(request, f"User '{target_user.username}' has been {status_str}.")
     return redirect('user_list')
+
+
+# ================= ROLE-AWARE LOGIN VIEW =================
+
+from django.contrib.auth.views import LoginView
+from django.urls import reverse
+from .forms import RoleBasedAuthenticationForm
+from core.models import School
+
+
+class RoleBasedLoginView(LoginView):
+    """
+    Role-Aware and Tenant-Aware Login View.
+    Binds the active role mode in session ('school_admin', 'student', 'website_admin').
+    If Website Admin logs in under School Admin, restricts platform features in session.
+    """
+    template_name = 'accounts/login.html'
+    authentication_form = RoleBasedAuthenticationForm
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        slug = self.kwargs.get('slug')
+        matched_school = None
+        if slug:
+            matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        context['matched_school'] = matched_school
+        context['initial_role'] = self.request.POST.get('role') or self.request.GET.get('role') or 'school_admin'
+        school_tenant = getattr(self.request, 'school', None)
+        context['active_school_slug'] = (matched_school.slug if matched_school else getattr(school_tenant, 'slug', ''))
+        return context
+
+    def get_success_url(self):
+        login_role = self.request.session.get('login_role')
+        if login_role == 'student':
+            return reverse('student_portal')
+        elif login_role == 'website_admin':
+            return reverse('platform_dashboard')
+        elif login_role == 'school_admin':
+            slug = self.request.session.get('current_school_slug')
+            if slug:
+                return reverse('school_dashboard', kwargs={'slug': slug})
+            return reverse('dashboard')
+        return super().get_success_url()
+
+    def form_valid(self, form):
+        role = (form.cleaned_data.get('role') or '').strip().lower()
+        user = form.get_user()
+
+        # If role was not supplied (e.g. programmatic test or standard form), infer from user
+        if not role:
+            if user.role in [User.Role.STUDENT, User.Role.PARENT] or getattr(user, 'is_student', False) or getattr(user, 'is_parent', False):
+                role = 'student'
+            elif user.is_superuser:
+                role = 'website_admin'
+            else:
+                role = 'school_admin'
+
+        self.request.session['login_role'] = role
+
+        # School slug binding
+        school_slug = form.cleaned_data.get('school_slug') or self.kwargs.get('slug')
+        if school_slug:
+            self.request.session['current_school_slug'] = school_slug
+
+        return super().form_valid(form)
+
