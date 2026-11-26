@@ -15,7 +15,9 @@ from .models import (
     resolve_overall_grade_and_remark, get_subject_religion_type,
     is_student_applicable_for_subject, get_subject_order_priority,
     get_short_subject_name, get_tabulation_subject_short_name, build_tabulation_columns,
-    ensure_exam_subjects_for_class, get_student_marksheet_marks
+    ensure_exam_subjects_for_class, get_student_marksheet_marks,
+    compute_merit_sort_key, passing_student_merit_key, failing_student_merit_key,
+    extract_bangla_1st_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
 from core.models import AcademicTerm, AcademicSession, SchoolSetting, get_tenant_school_filter
@@ -819,6 +821,7 @@ def report_card(request, student_id, exam_id):
             s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=cl)]
             s_res = calculate_student_exam_result(enr.student, s_marks, cl)
             is_inc = s_res['is_incomplete'] or (len(s_marks) < len(app_es))
+            b1_marks = float(s_res.get('bangla_1st_marks', 0.0))
             ranked_students.append({
                 'student_id': enr.student_id,
                 'section_id': enr.section_id,
@@ -827,11 +830,12 @@ def report_card(request, student_id, exam_id):
                 'is_incomplete': is_inc,
                 'gpa': float(s_res['gpa']) if (s_res['gpa'] is not None and not is_inc) else 0.00,
                 'roll_number': enr.roll_number,
+                'bangla_1st_marks': b1_marks,
             })
 
-        # Only passed and completed students receive merit ranks
+        # Only passed and completed students receive official merit ranks
         passed_and_ranked = [s for s in ranked_students if s['is_passed'] and not s['is_incomplete']]
-        passed_and_ranked.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['roll_number']))
+        passed_and_ranked.sort(key=passing_student_merit_key)
 
         cur_rank = 1
         for st in passed_and_ranked:
@@ -1025,23 +1029,24 @@ def dual_report_card(request, student_id, exam1_id=None, exam2_id=None):
                 st_m = st_marks_map.get(e.student_id, [])
                 r = calculate_student_exam_result(e.student, st_m, cl)
                 tot = sum(m.marks_obtained for m in st_m if not m.is_absent and not getattr(m, 'is_unmarked', False))
+                b1_marks = float(r.get('bangla_1st_marks', 0.0))
                 rankings.append({
                     'student_id': e.student_id,
                     'section_id': e.section_id,
                     'is_passed': r['all_passed'] and not r['is_incomplete'],
                     'gpa': float(r['gpa'] or 0.00),
                     'total': float(tot),
+                    'bangla_1st_marks': b1_marks,
+                    'roll_number': e.roll_number,
                 })
-            rankings.sort(key=lambda x: (not x['is_passed'], -x['gpa'], -x['total']))
-            for r_idx, item in enumerate(rankings):
-                if item['student_id'] == student.id:
-                    class_rank = r_idx + 1 if item['is_passed'] else '-'
-                    break
-            sec_rankings = [x for x in rankings if x['section_id'] == enrollment.section_id]
-            for r_idx, item in enumerate(sec_rankings):
-                if item['student_id'] == student.id:
-                    section_rank = r_idx + 1 if item['is_passed'] else '-'
-                    break
+            passed_rankings = [x for x in rankings if x['is_passed']]
+            passed_rankings.sort(key=passing_student_merit_key)
+            class_ranks = {item['student_id']: idx for idx, item in enumerate(passed_rankings, start=1)}
+            class_rank = class_ranks.get(student.id, '-')
+
+            sec_passed = [x for x in passed_rankings if x['section_id'] == enrollment.section_id]
+            sec_ranks = {item['student_id']: idx for idx, item in enumerate(sec_passed, start=1)}
+            section_rank = sec_ranks.get(student.id, '-')
 
         # Compute Class Highest & Average for this exam and class
         if cl and exam_obj:
@@ -1216,6 +1221,7 @@ def batch_report_cards(request, exam_id, class_level_id):
         s_marks = [m for m in s_marks_raw if is_student_applicable_for_subject(enr, m.exam_subject.subject, class_level=class_level)]
         s_res = calculate_student_exam_result(enr.student, s_marks, class_level)
         is_inc = s_res['is_incomplete'] or (len(s_marks) < len(app_es))
+        b1_marks = float(s_res.get('bangla_1st_marks', 0.0))
         ranked_students.append({
             'student_id': enr.student_id,
             'section_id': enr.section_id,
@@ -1224,10 +1230,11 @@ def batch_report_cards(request, exam_id, class_level_id):
             'is_incomplete': is_inc,
             'gpa': float(s_res['gpa']) if (s_res['gpa'] is not None and not is_inc) else 0.00,
             'roll_number': enr.roll_number,
+            'bangla_1st_marks': b1_marks,
         })
 
     passed_and_ranked = [s for s in ranked_students if s['is_passed'] and not s['is_incomplete']]
-    passed_and_ranked.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['roll_number']))
+    passed_and_ranked.sort(key=passing_student_merit_key)
 
     class_rank_map = {}
     for idx, st in enumerate(passed_and_ranked, start=1):
@@ -1520,17 +1527,26 @@ def tabulation_sheet(request):
                 'overall_remark': overall_remark,
                 'is_passed': overall_pass,
                 'is_incomplete': is_incomplete,
+                'bangla_1st_marks': float(s_res.get('bangla_1st_marks', 0.0)),
+                'failed_count': len(s_res.get('failed_subjects', [])),
             })
 
-        # Calculate ranks: passed students ranked by GPA desc, then total desc, then roll asc
+        # Calculate ranks: passed students ranked by GPA desc, then total desc, then Bangla 1st desc, then roll asc
         passed_rows = [r for r in student_rows if r['is_passed'] and not r['is_incomplete']]
-        passed_rows.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['enrollment'].roll_number))
+        passed_rows.sort(key=passing_student_merit_key)
         for rank_idx, r in enumerate(passed_rows, start=1):
             r['rank'] = rank_idx
+            r['merit_serial'] = rank_idx
 
-        for r in student_rows:
-            if not r['is_passed'] or r['is_incomplete']:
-                r['rank'] = '-'
+        # Failed rows ranked by fewer failing subjects, then total desc, then Bangla 1st desc, then roll asc
+        failed_rows = [r for r in student_rows if not r['is_passed'] or r['is_incomplete']]
+        failed_rows.sort(key=failing_student_merit_key)
+        for f_idx, r in enumerate(failed_rows, start=1):
+            r['rank'] = '-'
+            r['merit_serial'] = len(passed_rows) + f_idx
+            r['failing_serial'] = f_idx
+
+        student_rows = passed_rows + failed_rows
 
         total_students = len(enrollments)
         pass_rate = round((passed_count / total_students * 100), 1) if total_students > 0 else 0.0
@@ -2015,19 +2031,23 @@ def result_sheet(request):
                 'failed_subjects': failed_subjects,
                 'failed_count': len(failed_subjects),
                 'failed_code': f"F{len(failed_subjects)}" if failed_subjects else ('Inc' if is_incomplete else '-'),
+                'bangla_1st_marks': float(s_res.get('bangla_1st_marks', 0.0)),
             })
 
-        # Calculate merit ranks: passed and complete students ranked by GPA desc, then total desc, then roll asc
+        # Calculate merit ranks: passed and complete students ranked by GPA desc, then total desc, then Bangla 1st desc, then roll asc
         passed_rows = [r for r in raw_student_data if r['is_passed'] and not r['is_incomplete']]
-        passed_rows.sort(key=lambda x: (-float(x['gpa']), -float(x['total_obtained']), x['enrollment'].roll_number))
+        passed_rows.sort(key=passing_student_merit_key)
         for rank_idx, r in enumerate(passed_rows, start=1):
             r['rank'] = rank_idx
+            r['merit_serial'] = rank_idx
 
-        # Failed rows
+        # Failed rows ranked by fewer failing subjects, then total desc, then Bangla 1st desc, then roll asc
         failed_rows = [r for r in raw_student_data if not r['is_passed'] or r['is_incomplete']]
-        failed_rows.sort(key=lambda x: (-float(x['total_obtained']), x['enrollment'].roll_number))
-        for r in failed_rows:
+        failed_rows.sort(key=failing_student_merit_key)
+        for f_idx, r in enumerate(failed_rows, start=1):
             r['rank'] = '-'
+            r['merit_serial'] = len(passed_rows) + f_idx
+            r['failing_serial'] = f_idx
 
         # Combine: passed first, then failed
         combined_rows = passed_rows + failed_rows
@@ -2175,15 +2195,17 @@ def export_result_sheet_csv(request):
             'is_passed': overall_pass,
             'is_incomplete': is_incomplete,
             'failed_str': f"F{len(failed_subjects)}" if failed_subjects else "-",
+            'failed_count': len(failed_subjects),
+            'bangla_1st_marks': float(s_res.get('bangla_1st_marks', 0.0)),
         })
 
     passed_recs = [r for r in records if r['is_passed'] and not r['is_incomplete']]
-    passed_recs.sort(key=lambda x: (-float(x['gpa']), -float(x['total']), x['roll']))
+    passed_recs.sort(key=passing_student_merit_key)
     for idx, r in enumerate(passed_recs, start=1):
         r['rank'] = idx
 
     failed_recs = [r for r in records if not r['is_passed'] or r['is_incomplete']]
-    failed_recs.sort(key=lambda x: (-float(x['total']), x['roll']))
+    failed_recs.sort(key=failing_student_merit_key)
     for r in failed_recs:
         r['rank'] = '-'
 
@@ -2282,24 +2304,24 @@ def batch_dual_report_cards(request, exam1_id, exam2_id, class_level_id):
             st_m = m_by_st.get(e.student_id, [])
             r = calculate_student_exam_result(e.student, st_m, class_level)
             tot = sum(m.marks_obtained for m in st_m if not m.is_absent and not getattr(m, 'is_unmarked', False))
+            b1_marks = float(r.get('bangla_1st_marks', 0.0))
             rank_list.append({
                 'student_id': e.student_id,
                 'section_id': e.section_id,
                 'is_passed': r['all_passed'] and not r['is_incomplete'],
                 'gpa': float(r['gpa'] or 0.00),
                 'total': float(tot),
+                'bangla_1st_marks': b1_marks,
+                'roll_number': e.roll_number,
             })
-        rank_list.sort(key=lambda x: (not x['is_passed'], -x['gpa'], -x['total']))
-        c_ranks = {}
+        passed_ranks = [x for x in rank_list if x['is_passed']]
+        passed_ranks.sort(key=passing_student_merit_key)
+        c_ranks = {item['student_id']: idx for idx, item in enumerate(passed_ranks, start=1)}
         s_ranks = {}
-        for idx, item in enumerate(rank_list):
-            if item['is_passed']:
-                c_ranks[item['student_id']] = idx + 1
-        for s_id in set(x['section_id'] for x in rank_list):
-            sec_items = [x for x in rank_list if x['section_id'] == s_id]
-            for idx, item in enumerate(sec_items):
-                if item['is_passed']:
-                    s_ranks[item['student_id']] = idx + 1
+        for s_id in set(x['section_id'] for x in passed_ranks):
+            sec_items = [x for x in passed_ranks if x['section_id'] == s_id]
+            for idx, item in enumerate(sec_items, start=1):
+                s_ranks[item['student_id']] = idx
         return c_ranks, s_ranks
 
     c_ranks1, s_ranks1 = precompute_rankings(exam1)
@@ -2544,6 +2566,13 @@ def compute_promotion_evaluation(exam1, exam2, class_level, section=None, w1=Dec
             status_label = f'Retained ({failed_count} Failed)'
             badge_class = 'bg-danger'
 
+        b1_marks = 0.0
+        for sr in subject_results:
+            subj = sr['subject']
+            if get_combined_subject_type(getattr(subj, 'code', ''), getattr(subj, 'name', '')) == ('BANGLA', 1):
+                b1_marks = float(sr['weighted_score'])
+                break
+
         student_records.append({
             'student': st,
             'enrollment': enr,
@@ -2564,19 +2593,25 @@ def compute_promotion_evaluation(exam1, exam2, class_level, section=None, w1=Dec
             'status': promotion_status,
             'status_label': status_label,
             'badge_class': badge_class,
+            'bangla_1st_marks': b1_marks,
         })
 
-    status_priority = {'PROMOTED': 1, 'CONDITIONAL': 2, 'RETAINED': 3}
-    student_records.sort(key=lambda x: (
-        status_priority.get(x['status'], 99),
-        -x['cumulative_gpa'],
-        -x['cumulative_total'],
-        x['roll']
-    ))
+    # Sort passing students by (-GPA, -Total, -Bangla 1st, Roll)
+    passed_students = [r for r in student_records if r['status'] == 'PROMOTED']
+    passed_students.sort(key=lambda x: (-x['cumulative_gpa'], -x['cumulative_total'], -x.get('bangla_1st_marks', 0.0), x['roll']))
+    for idx, r in enumerate(passed_students, start=1):
+        r['merit_rank'] = idx
+        r['merit_serial'] = idx
 
-    for idx, r in enumerate(student_records):
-        r['merit_rank'] = idx + 1 if r['status'] == 'PROMOTED' else '-'
+    # Sort failing students by (Fewer failed subjects, -Total, -Bangla 1st, Roll)
+    failing_students = [r for r in student_records if r['status'] != 'PROMOTED']
+    failing_students.sort(key=lambda x: (x['failed_count'], -x['cumulative_total'], -x.get('bangla_1st_marks', 0.0), x['roll']))
+    for f_idx, r in enumerate(failing_students, start=1):
+        r['merit_rank'] = '-'
+        r['merit_serial'] = len(passed_students) + f_idx
+        r['failing_serial'] = f_idx
 
+    student_records = passed_students + failing_students
     return student_records
 
 

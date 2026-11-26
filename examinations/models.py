@@ -1276,6 +1276,7 @@ def calculate_student_exam_result(student, marks, class_level=None):
             'is_incomplete': False,
             'total_obtained': Decimal('0.00'),
             'total_full_marks': Decimal('0.00'),
+            'bangla_1st_marks': Decimal('0.00'),
             'failed_subjects': [],
             'compulsory_count': 0,
             'optional_bonus': Decimal('0.00'),
@@ -1292,6 +1293,17 @@ def calculate_student_exam_result(student, marks, class_level=None):
 
     # 2. Link combined marks
     link_combined_marks(applicable_marks, cl)
+
+    # Extract Bangla 1st Paper marks for merit tie-breaking
+    bangla_1st_marks = Decimal('0.00')
+    for m in applicable_marks:
+        sub = getattr(getattr(m, 'exam_subject', None), 'subject', None)
+        if sub:
+            c_type = get_combined_subject_type(getattr(sub, 'code', ''), getattr(sub, 'name', ''))
+            if c_type == ('BANGLA', 1):
+                if not getattr(m, 'is_absent', False) and not getattr(m, 'is_unmarked', False):
+                    bangla_1st_marks = Decimal(str(m.marks_obtained or '0.00'))
+                break
 
     # 3. Group into curriculum units
     units = []
@@ -1388,12 +1400,124 @@ def calculate_student_exam_result(student, marks, class_level=None):
         'is_incomplete': is_incomplete,
         'total_obtained': total_obtained,
         'total_full_marks': total_full_marks,
+        'bangla_1st_marks': bangla_1st_marks,
         'failed_subjects': failed_names,
         'compulsory_count': comp_count,
         'optional_bonus': optional_bonus,
         'grade_points': [float(gp) for gp in comp_gps],
         'units': units,
     }
+
+
+def extract_bangla_1st_marks(marks):
+    """
+    Extracts marks obtained in Bangla 1st Paper from an iterable of StudentMark objects or mark dicts.
+    NCTB Bangla 1st Paper is identified via subject code ('101', 'BAN101') or name ('BANGLA 1ST PAPER', 'BANGLA 1').
+    Returns float value (0.0 if missing, absent, unmarked, or exempt).
+    """
+    if not marks:
+        return 0.0
+    items = marks.values() if isinstance(marks, dict) else marks
+    for m in items:
+        sub = None
+        if hasattr(m, 'exam_subject') and getattr(m.exam_subject, 'subject', None):
+            sub = m.exam_subject.subject
+        elif isinstance(m, dict) and 'subject' in m:
+            sub = m['subject']
+        elif isinstance(m, dict) and 'exam_subject' in m and hasattr(m['exam_subject'], 'subject'):
+            sub = m['exam_subject'].subject
+
+        if not sub:
+            continue
+
+        c_type = get_combined_subject_type(getattr(sub, 'code', ''), getattr(sub, 'name', ''))
+        if c_type == ('BANGLA', 1):
+            is_abs = getattr(m, 'is_absent', False) if not isinstance(m, dict) else m.get('is_absent', False)
+            is_unmk = getattr(m, 'is_unmarked', False) if not isinstance(m, dict) else m.get('is_unmarked', False)
+            if is_abs or is_unmk:
+                return 0.0
+            obt = getattr(m, 'marks_obtained', None) if not isinstance(m, dict) else m.get('marks_obtained')
+            return float(obt or 0.0)
+    return 0.0
+
+
+def compute_merit_sort_key(is_passed, gpa=0.0, total=0.0, bangla_1st=0.0, roll=999999, failed_count=0, is_incomplete=False):
+    """
+    Universal Merit Ranking Key:
+    - Tier 0: PASSING Students (all applicable subjects passed and complete)
+        1. Highest GPA (descending -> -gpa)
+        2. Total Marks (descending -> -total)
+        3. Bangla 1st Paper Marks (descending -> -bangla_1st)
+        4. Previous Roll Number (ascending -> roll)
+    - Tier 1: FAILING Students (one or more failed subjects, or incomplete)
+        1. Less Failing Subjects (ascending -> failed_count: fewer failed subjects ranks higher)
+        2. Total Marks (descending -> -total)
+        3. Bangla 1st Paper Marks (descending -> -bangla_1st)
+        4. Previous Roll Number (ascending -> roll)
+    """
+    g = float(gpa or 0.0)
+    tot = float(total or 0.0)
+    b1 = float(bangla_1st or 0.0)
+    try:
+        r = int(roll) if roll is not None else 999999
+    except (ValueError, TypeError):
+        r = 999999
+    fc = int(failed_count or 0)
+    if is_incomplete and fc == 0:
+        fc = 99
+
+    if is_passed and not is_incomplete:
+        return (0, -g, -tot, -b1, r)
+    else:
+        return (1, fc, -tot, -b1, r)
+
+
+def passing_student_merit_key(item):
+    """
+    Merit sort key for passed students:
+    1. Highest GPA (descending)
+    2. Total Marks (descending)
+    3. Bangla 1st Paper Marks (descending)
+    4. Previous Roll Number (ascending)
+    """
+    gpa = float(item.get('gpa') or 0.0)
+    tot = float(item.get('total_obtained') if item.get('total_obtained') is not None else (item.get('total') or 0.0))
+    b1 = float(item.get('bangla_1st_marks') or 0.0)
+    roll = item.get('roll_number') if item.get('roll_number') is not None else item.get('roll')
+    if roll is None and 'enrollment' in item and hasattr(item['enrollment'], 'roll_number'):
+        roll = item['enrollment'].roll_number
+    try:
+        r = int(roll) if roll is not None else 999999
+    except (ValueError, TypeError):
+        r = 999999
+    return (-gpa, -tot, -b1, r)
+
+
+def failing_student_merit_key(item):
+    """
+    Merit serial sort key for failing students:
+    1. Less Failing Subjects (ascending: fewer failed subjects ranks higher)
+    2. Total Marks (descending)
+    3. Bangla 1st Paper Marks (descending)
+    4. Previous Roll Number (ascending)
+    """
+    fc = item.get('failed_count')
+    if fc is None:
+        fc = len(item.get('failed_subjects', []))
+    fc = int(fc)
+    if item.get('is_incomplete') and fc == 0:
+        fc = 99
+    tot = float(item.get('total_obtained') if item.get('total_obtained') is not None else (item.get('total') or 0.0))
+    b1 = float(item.get('bangla_1st_marks') or 0.0)
+    roll = item.get('roll_number') if item.get('roll_number') is not None else item.get('roll')
+    if roll is None and 'enrollment' in item and hasattr(item['enrollment'], 'roll_number'):
+        roll = item['enrollment'].roll_number
+    try:
+        r = int(roll) if roll is not None else 999999
+    except (ValueError, TypeError):
+        r = 999999
+    return (fc, -tot, -b1, r)
+
 
 
 class StudentMark(models.Model):

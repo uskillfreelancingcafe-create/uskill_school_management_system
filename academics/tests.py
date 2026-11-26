@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import date, time
 from django.test import TestCase, Client
 from django.urls import reverse
@@ -773,6 +774,87 @@ class AcademicsViewsTests(TestCase):
             sub = Subject.objects.filter(code=code).first()
             self.assertIsNotNone(sub, f"Subject with code {code} must exist.")
             self.assertEqual(sub.name, expected_name)
+
+    def test_student_promotion_merit_ranking_bangla_1st_tie_breaker(self):
+        """
+        Verify promotion auto-assigns new rolls using:
+        - Passing students: GPA desc -> Total desc -> Bangla 1st desc -> Roll asc
+        - Failing students: Less failing subjects -> Total desc -> Bangla 1st desc -> Roll asc
+        """
+        from examinations.models import Exam, ExamSubject, StudentMark
+        s1 = AcademicSession.objects.create(name="2025", start_date=date(2025, 1, 1), end_date=date(2025, 12, 31))
+        s2 = AcademicSession.objects.create(name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        c8 = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        c9 = ClassLevel.objects.create(name="Class 9", numeric_order=9)
+        sec8 = Section.objects.create(name="A", class_level=c8)
+        sec9 = Section.objects.create(name="A", class_level=c9)
+
+        sub_b1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="101", full_marks=100, pass_marks=33)
+        sub_b2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="102J", full_marks=50, pass_marks=17)
+        sub_m = Subject.objects.create(name="MATHEMATICS", code="109", full_marks=100, pass_marks=33)
+
+        # Student 1: Old Roll 10, GPA 5.00, Total 230, Bangla 1st 80
+        st1 = Student.objects.create(admission_number="ADM-P1", first_name="Amina", last_name="LowerB1", gender="F")
+        StudentEnrollment.objects.create(student=st1, session=s1, class_level=c8, section=sec8, roll_number=10)
+
+        # Student 2: Old Roll 20, GPA 5.00, Total 230, Bangla 1st 90 (Should get Rank 1 and New Roll 1!)
+        st2 = Student.objects.create(admission_number="ADM-P2", first_name="Bob", last_name="HigherB1", gender="M")
+        StudentEnrollment.objects.create(student=st2, session=s1, class_level=c8, section=sec8, roll_number=20)
+
+        # Student 3: Old Roll 5, 1 fail in math (20 marks)
+        st3 = Student.objects.create(admission_number="ADM-F1", first_name="Charlie", last_name="OneFail", gender="M")
+        StudentEnrollment.objects.create(student=st3, session=s1, class_level=c8, section=sec8, roll_number=5)
+
+        exam = Exam.objects.create(name="Final Exam", session=s1, start_date=date(2025, 11, 1), end_date=date(2025, 11, 20))
+        es_b1 = ExamSubject.objects.create(exam=exam, subject=sub_b1, class_level=c8, full_marks=100, pass_marks=33)
+        es_b2 = ExamSubject.objects.create(exam=exam, subject=sub_b2, class_level=c8, full_marks=50, pass_marks=17)
+        es_m = ExamSubject.objects.create(exam=exam, subject=sub_m, class_level=c8, full_marks=100, pass_marks=33)
+
+        # Marks for Student 1
+        StudentMark.objects.create(exam_subject=es_b1, student=st1, marks_obtained=Decimal('80.00'))
+        StudentMark.objects.create(exam_subject=es_b2, student=st1, marks_obtained=Decimal('50.00'))
+        StudentMark.objects.create(exam_subject=es_m, student=st1, marks_obtained=Decimal('100.00'))
+
+        # Marks for Student 2 (Higher Bangla 1st Paper score: 90 vs 80)
+        StudentMark.objects.create(exam_subject=es_b1, student=st2, marks_obtained=Decimal('90.00'))
+        StudentMark.objects.create(exam_subject=es_b2, student=st2, marks_obtained=Decimal('40.00'))
+        StudentMark.objects.create(exam_subject=es_m, student=st2, marks_obtained=Decimal('100.00'))
+
+        # Marks for Student 3 (Failed math)
+        StudentMark.objects.create(exam_subject=es_b1, student=st3, marks_obtained=Decimal('70.00'))
+        StudentMark.objects.create(exam_subject=es_b2, student=st3, marks_obtained=Decimal('30.00'))
+        StudentMark.objects.create(exam_subject=es_m, student=st3, marks_obtained=Decimal('20.00'))
+
+        self.client.force_login(self.admin)
+        get_params = {
+            'from_session': s1.id,
+            'from_class': c8.id,
+            'from_section': sec8.id,
+            'to_session': s2.id,
+            'to_class': c9.id,
+            'to_section': sec9.id,
+        }
+        res = self.client.get(reverse('student_promotion'), get_params)
+        self.assertEqual(res.status_code, 200)
+
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 3)
+
+        # Bob has higher Bangla 1st -> Merit rank 1, Default new roll 1
+        self.assertEqual(rows[0]['student'].id, st2.id)
+        self.assertEqual(rows[0]['class_merit_rank'], 1)
+        self.assertEqual(rows[0]['default_roll'], 1)
+
+        # Amina -> Merit rank 2, Default new roll 2
+        self.assertEqual(rows[1]['student'].id, st1.id)
+        self.assertEqual(rows[1]['class_merit_rank'], 2)
+        self.assertEqual(rows[1]['default_roll'], 2)
+
+        # Charlie (Failing student) -> Merit rank 3, Default new roll 3
+        self.assertEqual(rows[2]['student'].id, st3.id)
+        self.assertEqual(rows[2]['class_merit_rank'], 3)
+        self.assertEqual(rows[2]['default_roll'], 3)
+
 
 
 

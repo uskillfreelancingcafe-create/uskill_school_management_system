@@ -13,7 +13,9 @@ from examinations.models import (
     is_student_applicable_for_subject, is_student_applicable_for_subject_group,
     prepare_marksheet_marks, get_short_subject_name, get_tabulation_subject_short_name,
     get_tabulation_column_group, build_tabulation_columns,
-    ensure_exam_subjects_for_class, get_student_marksheet_marks
+    ensure_exam_subjects_for_class, get_student_marksheet_marks,
+    compute_merit_sort_key, passing_student_merit_key, failing_student_merit_key,
+    extract_bangla_1st_marks
 )
 
 User = get_user_model()
@@ -3765,6 +3767,160 @@ class AnnualPromotionSheetTests(TestCase):
         self.assertIn("Merit Rank,Roll No,Student Name", content)
         self.assertIn("Amina Pass", content)
         self.assertIn("Promoted", content)
+
+
+class MeritRankingTieBreakerTests(TestCase):
+    def setUp(self):
+        GradeScale.objects.create(grade_name='A+', min_score=80.00, max_score=100.00, grade_point=5.00, remark='Outstanding')
+        GradeScale.objects.create(grade_name='A', min_score=70.00, max_score=79.99, grade_point=4.00, remark='Very Good')
+        GradeScale.objects.create(grade_name='A-', min_score=60.00, max_score=69.99, grade_point=3.50, remark='Good')
+        GradeScale.objects.create(grade_name='B', min_score=50.00, max_score=59.99, grade_point=3.00, remark='Satisfactory')
+        GradeScale.objects.create(grade_name='C', min_score=40.00, max_score=49.99, grade_point=2.00, remark='Pass')
+        GradeScale.objects.create(grade_name='D', min_score=33.00, max_score=39.99, grade_point=1.00, remark='Barely Pass')
+        GradeScale.objects.create(grade_name='F', min_score=0.00, max_score=32.99, grade_point=0.00, remark='Fail')
+
+        self.session = AcademicSession.objects.create(
+            name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class_level = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.section = Section.objects.create(name="A", class_level=self.class_level)
+
+        self.exam = Exam.objects.create(
+            name="Annual Exam 2026", session=self.session,
+            start_date=date(2026, 11, 1), end_date=date(2026, 11, 20), is_published=True
+        )
+
+        self.sub_ban1 = Subject.objects.create(name="BANGLA 1ST PAPER", code="101", full_marks=100, pass_marks=33)
+        self.sub_ban2 = Subject.objects.create(name="BANGLA 2ND PAPER", code="102", full_marks=100, pass_marks=33)
+        self.sub_math = Subject.objects.create(name="MATHEMATICS", code="109", full_marks=100, pass_marks=33)
+        self.sub_eng = Subject.objects.create(name="ENGLISH 1ST PAPER", code="107", full_marks=100, pass_marks=33)
+
+        self.es_ban1 = ExamSubject.objects.create(exam=self.exam, subject=self.sub_ban1, class_level=self.class_level, full_marks=100, pass_marks=33)
+        self.es_ban2 = ExamSubject.objects.create(exam=self.exam, subject=self.sub_ban2, class_level=self.class_level, full_marks=100, pass_marks=33)
+        self.es_math = ExamSubject.objects.create(exam=self.exam, subject=self.sub_math, class_level=self.class_level, full_marks=100, pass_marks=33)
+        self.es_eng = ExamSubject.objects.create(exam=self.exam, subject=self.sub_eng, class_level=self.class_level, full_marks=100, pass_marks=33)
+
+        self.admin = User.objects.create_user(username="merit_admin", password="password123", role=User.Role.ADMIN)
+
+    def test_passing_students_sort_key_logic(self):
+        """
+        Passing students:
+        1. Highest GPA
+        2. If same GPA -> Total marks
+        3. If same Total marks -> Highest marks in Bangla 1st paper
+        4. If same Bangla 1st marks -> Previous roll (ascending)
+        """
+        # S1 vs S2: Same GPA (5.00), same Total (350), S2 has higher Bangla 1st (90 vs 85)
+        s1 = {'is_passed': True, 'gpa': 5.00, 'total': 350.0, 'bangla_1st_marks': 85.0, 'roll': 1}
+        s2 = {'is_passed': True, 'gpa': 5.00, 'total': 350.0, 'bangla_1st_marks': 90.0, 'roll': 2}
+        self.assertLess(passing_student_merit_key(s2), passing_student_merit_key(s1))
+
+        # S3: Same GPA (5.00), higher Total (360), lower Bangla 1st (75) -> S3 ranks #1
+        s3 = {'is_passed': True, 'gpa': 5.00, 'total': 360.0, 'bangla_1st_marks': 75.0, 'roll': 3}
+        self.assertLess(passing_student_merit_key(s3), passing_student_merit_key(s2))
+
+        # S4 vs S1: Same GPA (5.00), same Total (350), same Bangla 1st (85), S1 roll 1 vs S4 roll 5 -> S1 ranks higher
+        s4 = {'is_passed': True, 'gpa': 5.00, 'total': 350.0, 'bangla_1st_marks': 85.0, 'roll': 5}
+        self.assertLess(passing_student_merit_key(s1), passing_student_merit_key(s4))
+
+        # Full sort check
+        cohort = [s1, s2, s3, s4]
+        cohort.sort(key=passing_student_merit_key)
+        self.assertEqual(cohort, [s3, s2, s1, s4])
+
+    def test_failing_students_sort_key_logic(self):
+        """
+        Failing students:
+        1. Less failing subjects (ascending)
+        2. If same failed subjects -> Total marks (descending)
+        3. If same Total marks -> Bangla 1st paper marks (descending)
+        4. If same Bangla 1st marks -> Previous roll (ascending)
+        """
+        # f1: 1 fail, total 250, bangla 1st 60, roll 10
+        f1 = {'is_passed': False, 'failed_count': 1, 'total': 250.0, 'bangla_1st_marks': 60.0, 'roll': 10}
+        # f2: 2 fails, total 300, bangla 1st 70, roll 2 (higher total, but more fails -> ranks lower)
+        f2 = {'is_passed': False, 'failed_count': 2, 'total': 300.0, 'bangla_1st_marks': 70.0, 'roll': 2}
+        self.assertLess(failing_student_merit_key(f1), failing_student_merit_key(f2))
+
+        # f3: 1 fail, higher total 270 -> ranks above f1
+        f3 = {'is_passed': False, 'failed_count': 1, 'total': 270.0, 'bangla_1st_marks': 50.0, 'roll': 12}
+        self.assertLess(failing_student_merit_key(f3), failing_student_merit_key(f1))
+
+        # f4: 1 fail, same total 250, higher bangla 1st 75 -> ranks above f1
+        f4 = {'is_passed': False, 'failed_count': 1, 'total': 250.0, 'bangla_1st_marks': 75.0, 'roll': 15}
+        self.assertLess(failing_student_merit_key(f4), failing_student_merit_key(f1))
+
+        # f5: 1 fail, same total 250, same bangla 1st 60, higher roll 20 -> f1 (roll 10) ranks above f5
+        f5 = {'is_passed': False, 'failed_count': 1, 'total': 250.0, 'bangla_1st_marks': 60.0, 'roll': 20}
+        self.assertLess(failing_student_merit_key(f1), failing_student_merit_key(f5))
+
+        # Full sort check
+        failed_cohort = [f2, f5, f1, f3, f4]
+        failed_cohort.sort(key=failing_student_merit_key)
+        self.assertEqual(failed_cohort, [f3, f4, f1, f5, f2])
+
+    def test_result_sheet_view_merit_ranking_with_bangla_1st_tie_breaker(self):
+        """
+        Verify that in the published Result Sheet:
+        - Students with same GPA and same total are tie-broken by Bangla 1st Paper marks.
+        - Failing students appear sorted by less failing subjects, total, Bangla 1st, roll.
+        """
+        # Student A: Roll 10, GPA 5.00, Total 340, Bangla 1st: 80
+        st_a = Student.objects.create(admission_number="ST-A", first_name="Amina", last_name="Pass", gender="F")
+        enr_a = StudentEnrollment.objects.create(student=st_a, session=self.session, class_level=self.class_level, section=self.section, roll_number=10)
+        StudentMark.objects.create(exam_subject=self.es_ban1, student=st_a, marks_obtained=Decimal('80.00'))
+        StudentMark.objects.create(exam_subject=self.es_ban2, student=st_a, marks_obtained=Decimal('80.00'))
+        StudentMark.objects.create(exam_subject=self.es_math, student=st_a, marks_obtained=Decimal('90.00'))
+        StudentMark.objects.create(exam_subject=self.es_eng, student=st_a, marks_obtained=Decimal('90.00'))
+
+        # Student B: Roll 20, GPA 5.00, Total 340, Bangla 1st: 90 (Should rank #1 due to higher Bangla 1st!)
+        st_b = Student.objects.create(admission_number="ST-B", first_name="Bob", last_name="TopBangla", gender="M")
+        enr_b = StudentEnrollment.objects.create(student=st_b, session=self.session, class_level=self.class_level, section=self.section, roll_number=20)
+        StudentMark.objects.create(exam_subject=self.es_ban1, student=st_b, marks_obtained=Decimal('90.00'))
+        StudentMark.objects.create(exam_subject=self.es_ban2, student=st_b, marks_obtained=Decimal('70.00'))
+        StudentMark.objects.create(exam_subject=self.es_math, student=st_b, marks_obtained=Decimal('90.00'))
+        StudentMark.objects.create(exam_subject=self.es_eng, student=st_b, marks_obtained=Decimal('90.00'))
+
+        # Student C: Roll 5, 1 Failed subject (Math 20), Total 240, Bangla 1st: 70
+        st_c = Student.objects.create(admission_number="ST-C", first_name="Charlie", last_name="OneFail", gender="M")
+        enr_c = StudentEnrollment.objects.create(student=st_c, session=self.session, class_level=self.class_level, section=self.section, roll_number=5)
+        StudentMark.objects.create(exam_subject=self.es_ban1, student=st_c, marks_obtained=Decimal('70.00'))
+        StudentMark.objects.create(exam_subject=self.es_ban2, student=st_c, marks_obtained=Decimal('70.00'))
+        StudentMark.objects.create(exam_subject=self.es_math, student=st_c, marks_obtained=Decimal('20.00'))
+        StudentMark.objects.create(exam_subject=self.es_eng, student=st_c, marks_obtained=Decimal('80.00'))
+
+        # Student D: Roll 2, 2 Failed subjects (Math 20, Eng 20), Total 250, Bangla 1st: 85
+        st_d = Student.objects.create(admission_number="ST-D", first_name="David", last_name="TwoFails", gender="M")
+        enr_d = StudentEnrollment.objects.create(student=st_d, session=self.session, class_level=self.class_level, section=self.section, roll_number=2)
+        StudentMark.objects.create(exam_subject=self.es_ban1, student=st_d, marks_obtained=Decimal('85.00'))
+        StudentMark.objects.create(exam_subject=self.es_ban2, student=st_d, marks_obtained=Decimal('75.00'))
+        StudentMark.objects.create(exam_subject=self.es_math, student=st_d, marks_obtained=Decimal('20.00'))
+        StudentMark.objects.create(exam_subject=self.es_eng, student=st_d, marks_obtained=Decimal('20.00'))
+
+        self.client.force_login(self.admin)
+        url = reverse('result_sheet') + f"?exam={self.exam.id}&class_level={self.class_level.id}&section={self.section.id}"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        rows = res.context['student_rows']
+        self.assertEqual(len(rows), 4)
+
+        # 1st: Bob (GPA 5.00, Total 340, Bangla 1st: 90) -> Rank 1
+        self.assertEqual(rows[0]['student'].id, st_b.id)
+        self.assertEqual(rows[0]['rank'], 1)
+
+        # 2nd: Amina (GPA 5.00, Total 340, Bangla 1st: 80) -> Rank 2
+        self.assertEqual(rows[1]['student'].id, st_a.id)
+        self.assertEqual(rows[1]['rank'], 2)
+
+        # 3rd in list: Charlie (1 fail) -> Rank '-', but ordered before David (2 fails)
+        self.assertEqual(rows[2]['student'].id, st_c.id)
+        self.assertEqual(rows[2]['rank'], '-')
+
+        # 4th in list: David (2 fails) -> Rank '-'
+        self.assertEqual(rows[3]['student'].id, st_d.id)
+        self.assertEqual(rows[3]['rank'], '-')
+
 
 
 

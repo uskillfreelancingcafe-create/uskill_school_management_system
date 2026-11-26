@@ -179,6 +179,7 @@ def student_promotion(request):
                     total_obt = float(res.get('total_obtained') or 0.0)
                     total_full = float(res.get('total_full_marks') or 100.0)
                     pct = round((total_obt / total_full * 100), 1) if total_full > 0 else 0.0
+                    b1_marks = float(res.get('bangla_1st_marks', 0.0))
                     eval_map[enr.student.id] = {
                         'student': enr.student,
                         'enrollment': enr,
@@ -191,12 +192,14 @@ def student_promotion(request):
                         'percentage': pct,
                         'final_grade': res.get('overall_grade', 'F' if not is_passed else 'D'),
                         'failed_count': failed_count,
+                        'bangla_1st_marks': b1_marks,
                     }
             except Exception:
                 eval_map = {}
 
         if not eval_map and enrollments:
             # Fallback to direct StudentMarks in from_session
+            from examinations.models import extract_bangla_1st_marks
             for enr in enrollments:
                 marks = list(StudentMark.objects.filter(student=enr.student, exam_subject__exam__session=from_session))
                 if marks:
@@ -216,17 +219,25 @@ def student_promotion(request):
                         'percentage': pct,
                         'final_grade': 'F' if has_failed else 'Pass',
                         'failed_count': sum(1 for m in marks if not m.is_passed),
+                        'bangla_1st_marks': extract_bangla_1st_marks(marks),
                     }
 
-        # Sort enrollments in Academic Merit Order: Status (PROMOTED > CONDITIONAL > RETAINED) -> GPA desc -> Total desc -> roll asc
+        # Sort enrollments in Academic Merit Order:
+        # Passing students: Highest GPA -> Total marks -> Bangla 1st paper marks -> Previous roll
+        # Failing students: Less failing subjects -> Total marks -> Bangla 1st paper marks -> Previous roll
         def student_merit_key(enr):
             ev = eval_map.get(enr.student.id)
             if not ev:
-                return (99, 0, 0, enr.roll_number)
-            status_prio = {'PROMOTED': 1, 'CONDITIONAL': 2, 'RETAINED': 3}.get(ev.get('status'), 5)
+                return (1, 999, 0, 0, enr.roll_number)
+            is_promoted = (ev.get('status') == 'PROMOTED')
             gpa = float(ev.get('cumulative_gpa', ev.get('gpa', 0.0)) or 0.0)
             total = float(ev.get('cumulative_total', ev.get('total_obtained', 0.0)) or 0.0)
-            return (status_prio, -gpa, -total, enr.roll_number)
+            b1 = float(ev.get('bangla_1st_marks', 0.0))
+            fc = int(ev.get('failed_count', 0))
+            if is_promoted:
+                return (0, -gpa, -total, -b1, enr.roll_number)
+            else:
+                return (1, fc, -total, -b1, enr.roll_number)
 
         enrollments.sort(key=student_merit_key)
 
