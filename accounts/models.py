@@ -23,6 +23,16 @@ class User(AbstractUser):
         default=Role.ADMIN,
         help_text="Designated role of the user in the school system"
     )
+    initial_password = models.CharField(
+        max_length=128,
+        blank=True,
+        null=True,
+        help_text="Initial or last admin-reset temporary password accessible to administrators"
+    )
+    must_change_password = models.BooleanField(
+        default=False,
+        help_text="Flags whether the user must change their temporary password upon login"
+    )
     phone_number = models.CharField(max_length=20, blank=True, null=True)
     address = models.TextField(blank=True, null=True)
     profile_picture = models.ImageField(upload_to='profiles/', blank=True, null=True)

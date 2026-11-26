@@ -107,6 +107,40 @@ class StaffViewsTests(TestCase):
         self.assertEqual(new_staff.user.username, 'm_curie')
         self.assertTrue(new_staff.user.check_password('safePassword99'))
 
+    def test_staff_create_with_auto_generated_password(self):
+        post_data = {
+            'first_name': 'Isaac',
+            'last_name': 'Newton',
+            'username': 'i_newton',
+            'email': 'newton@school.edu',
+            'role': User.Role.TEACHER,
+            'password': '',  # Blank: should auto-generate random password
+            'employee_id': 'EMP-404',
+            'department': self.dept.id,
+            'designation': self.desig.id,
+            'gender': 'M',
+            'date_of_joining': '2026-02-01',
+            'basic_salary': '6000.00',
+            'is_active': True,
+        }
+        res = self.client.post(reverse('staff_create'), data=post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        staff_newton = StaffProfile.objects.filter(employee_id='EMP-404').first()
+        self.assertIsNotNone(staff_newton)
+        self.assertIsNotNone(staff_newton.user.initial_password)
+        self.assertEqual(len(staff_newton.user.initial_password), 8)
+        self.assertTrue(staff_newton.user.check_password(staff_newton.user.initial_password))
+        self.assertTrue(staff_newton.user.must_change_password)
+
+    def test_reset_staff_account(self):
+        res = self.client.get(reverse('reset_staff_account', args=[self.staff.id]), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.staff.user.refresh_from_db()
+        self.assertIsNotNone(self.staff.user.initial_password)
+        self.assertEqual(len(self.staff.user.initial_password), 8)
+        self.assertTrue(self.staff.user.check_password(self.staff.user.initial_password))
+        self.assertTrue(self.staff.user.must_change_password)
+
     def test_department_list_get_and_post_actions(self):
         # GET
         res = self.client.get(reverse('department_list'))

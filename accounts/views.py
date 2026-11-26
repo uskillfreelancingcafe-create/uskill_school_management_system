@@ -1,6 +1,8 @@
 import csv
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -8,6 +10,7 @@ from django.http import HttpResponse
 from core.models import get_tenant_school_filter
 from accounts.models import User
 from accounts.decorators import admin_required
+from accounts.utils import generate_random_password
 
 
 @login_required
@@ -116,7 +119,9 @@ def user_create(request):
             messages.error(request, f"A user with username '{username}' already exists.")
             return redirect('user_list')
 
-        if not password or len(password) < 4:
+        if not password:
+            password = generate_random_password()
+        elif len(password) < 4:
             messages.error(request, "Password must be at least 4 characters long.")
             return redirect('user_list')
 
@@ -134,7 +139,13 @@ def user_create(request):
             role=role,
             is_active=is_active
         )
-        messages.success(request, f"User account '{user.username}' ({user.get_role_display()}) created successfully!")
+        user.initial_password = password
+        user.must_change_password = True
+        user.save(update_fields=['initial_password', 'must_change_password'])
+        messages.success(
+            request,
+            f"User account '{user.username}' ({user.get_role_display()}) created successfully! Initial Password: '{password}'."
+        )
         return redirect('user_list')
 
     return redirect('user_list')
@@ -207,11 +218,67 @@ def user_change_password(request, user_id):
             return redirect('user_list')
 
         target_user.set_password(new_password)
+        target_user.initial_password = new_password
+        target_user.must_change_password = True
         target_user.save()
-        messages.success(request, f"Password for '{target_user.username}' has been updated successfully.")
+        messages.success(request, f"Password for '{target_user.username}' has been updated to '{new_password}'.")
         return redirect('user_list')
 
     return redirect('user_list')
+
+
+@login_required
+@admin_required
+def user_reset_password(request, user_id):
+    """
+    Quick 1-click action to reset any user account password with a fresh random password.
+    """
+    school = getattr(request, 'school', None)
+    if request.user.is_superuser:
+        target_user = get_object_or_404(User, id=user_id)
+    else:
+        target_user = get_object_or_404(User, get_tenant_school_filter(school), id=user_id)
+
+    new_pwd = generate_random_password()
+    target_user.set_password(new_pwd)
+    target_user.initial_password = new_pwd
+    target_user.must_change_password = True
+    target_user.is_active = True
+    target_user.save()
+
+    messages.success(
+        request,
+        f"Password for user '@{target_user.username}' ({target_user.get_role_display()}) has been reset! New Temporary Password: '{new_pwd}'"
+    )
+    return redirect('user_list')
+
+
+@login_required
+def change_my_password(request):
+    """
+    Allows any authenticated user (teacher, staff, admin) to securely change their own password.
+    Clears the temporary/initial password and sets must_change_password to False.
+    """
+    if request.method == 'POST':
+        form = PasswordChangeForm(request.user, request.POST)
+        if form.is_valid():
+            user = form.save(commit=False)
+            user.initial_password = None  # Clear initial password for user privacy
+            user.must_change_password = False
+            user.save()
+            update_session_auth_hash(request, user)
+            messages.success(request, "Your password has been changed successfully!")
+            if user.role == User.Role.STUDENT:
+                return redirect('student_portal')
+            return redirect('dashboard')
+        else:
+            for error_list in form.errors.values():
+                for err in error_list:
+                    messages.error(request, err)
+    else:
+        form = PasswordChangeForm(request.user)
+
+    return render(request, 'accounts/password_change.html', {'form': form})
 
 
 @login_required

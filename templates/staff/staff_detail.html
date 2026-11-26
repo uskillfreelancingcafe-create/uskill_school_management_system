@@ -49,7 +49,49 @@
 <div class="row g-4">
     <!-- Left Column: Personal & Employment Details -->
     <div class="col-lg-5">
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100">
+        <!-- Account & Credentials Card -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark m-0">
+                    <i class="bi bi-shield-lock text-primary me-2"></i>Account & Access
+                </h5>
+                <span class="badge bg-light text-muted border">Credentials</span>
+            </div>
+            <ul class="list-group list-group-flush small mb-3">
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                    <span class="text-muted">Username:</span>
+                    <strong class="font-monospace text-primary">@{{ staff.user.username }}</strong>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                    <span class="text-muted">Temporary / Current Password:</span>
+                    {% if staff.user.initial_password %}
+                    <span class="badge bg-secondary-subtle text-dark font-monospace border px-2 py-1">
+                        <i class="bi bi-key-fill text-warning me-1"></i>{{ staff.user.initial_password }}
+                    </span>
+                    {% else %}
+                    <span class="badge bg-light text-muted border px-2 py-1">
+                        <i class="bi bi-shield-check text-success me-1"></i>Private (User Changed)
+                    </span>
+                    {% endif %}
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                    <span class="text-muted">Role:</span>
+                    <span>{{ staff.user.get_role_display }}</span>
+                </li>
+                <li class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                    <span class="text-muted">Last Login:</span>
+                    <span>{{ staff.user.last_login|date:"M d, Y H:i"|default:"Never logged in" }}</span>
+                </li>
+            </ul>
+            <div class="d-flex gap-2">
+                <a href="{% url 'reset_staff_account' staff.id %}" class="btn btn-sm btn-outline-warning text-dark flex-grow-1 fw-semibold"
+                   onclick="return confirm('Generate a new random password for staff member {{ staff.user.get_full_name|default:staff.user.username }}?');">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Reset Password (Random)
+                </a>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
             <h5 class="fw-bold text-dark mb-3"><i class="bi bi-person-lines-fill text-primary me-2"></i>Employment Info</h5>
             
             <ul class="list-group list-group-flush">

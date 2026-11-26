@@ -5,7 +5,11 @@ from .models import Department, Designation, StaffProfile
 User = get_user_model()
 
 class StaffUserForm(forms.ModelForm):
-    password = forms.CharField(widget=forms.PasswordInput, required=True, help_text="Temporary login password")
+    password = forms.CharField(
+        widget=forms.PasswordInput,
+        required=False,
+        help_text="Leave blank to auto-generate a random, secure password"
+    )
 
     class Meta:
         model = User

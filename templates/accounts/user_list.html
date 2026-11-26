@@ -196,6 +196,24 @@
                                 <div class="small font-monospace text-primary">
                                     @{{ u.username }}
                                 </div>
+                                {% if u.initial_password %}
+                                <div class="mt-1 d-flex align-items-center gap-1">
+                                    <span class="badge bg-secondary-subtle text-dark border font-monospace" title="Default/Temporary Password accessible to Admin">
+                                        <i class="bi bi-key-fill text-warning me-1"></i>{{ u.initial_password }}
+                                    </span>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-muted text-decoration-none"
+                                            onclick="navigator.clipboard.writeText('{{ u.initial_password }}'); this.innerHTML='<i class=\'bi bi-check text-success\'></i>'; setTimeout(() => this.innerHTML='<i class=\'bi bi-clipboard\'></i>', 2000);"
+                                            title="Copy temporary password">
+                                        <i class="bi bi-clipboard"></i>
+                                    </button>
+                                </div>
+                                {% else %}
+                                <div class="mt-1">
+                                    <span class="badge bg-light text-muted border small" title="Password has been changed and is private to user">
+                                        <i class="bi bi-shield-check text-success me-1"></i>Private (User Changed)
+                                    </span>
+                                </div>
+                                {% endif %}
                             </div>
                         </div>
                     </td>
@@ -285,8 +303,15 @@
                                 <li>
                                     <button class="dropdown-item py-2" type="button"
                                             onclick="openChangePasswordModal('{{ u.id }}', '{{ u.username|escapejs }}');">
-                                        <i class="bi bi-key-fill text-warning me-2"></i> Set New Password
+                                        <i class="bi bi-key-fill text-warning me-2"></i> Set Custom Password
                                     </button>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item py-2 text-warning-emphasis"
+                                       href="{% url 'user_reset_password' u.id %}"
+                                       onclick="return confirm('Generate a new random password for user @{{ u.username }}?');">
+                                        <i class="bi bi-arrow-clockwise text-warning me-2"></i> Reset to Random Password
+                                    </a>
                                 </li>
                                 {% if u.student_profile %}
                                 <li>
@@ -420,16 +445,19 @@
                             <input type="text" name="phone_number" class="form-control" placeholder="+880 1712-345678">
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-semibold small text-muted">Initial Password <span class="text-danger">*</span></label>
+                            <label class="form-label fw-semibold small text-muted">Initial Password <small class="text-muted fw-normal">(Leave blank to auto-generate)</small></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white"><i class="bi bi-key text-muted"></i></span>
-                                <input type="password" id="newAccountPassword" name="password" class="form-control" placeholder="Enter secure password" required minlength="4">
+                                <input type="password" id="newAccountPassword" name="password" class="form-control" placeholder="Leave blank to auto-generate random password" minlength="4">
                                 <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('newAccountPassword', this)">
                                     <i class="bi bi-eye"></i>
                                 </button>
                                 <button type="button" class="btn btn-outline-primary" onclick="generateRandomPassword('newAccountPassword')">
                                     <i class="bi bi-shuffle me-1"></i> Generate
                                 </button>
+                            </div>
+                            <div class="form-text small">
+                                <i class="bi bi-info-circle me-1"></i> If left empty, a secure 8-character random password will automatically be created.
                             </div>
                         </div>
                         <div class="col-12">

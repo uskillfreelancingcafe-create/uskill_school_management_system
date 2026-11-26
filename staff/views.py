@@ -81,8 +81,13 @@ def staff_create(request):
                 user = user_form.save(commit=False)
                 if school and not user.school_id:
                     user.school = school
-                password = user_form.cleaned_data['password']
-                user.set_password(password)
+                raw_pwd = user_form.cleaned_data.get('password')
+                if not raw_pwd:
+                    from accounts.utils import generate_random_password
+                    raw_pwd = generate_random_password()
+                user.set_password(raw_pwd)
+                user.initial_password = raw_pwd
+                user.must_change_password = True
                 user.save()
 
                 profile = profile_form.save(commit=False)
@@ -91,7 +96,10 @@ def staff_create(request):
                     profile.school = school
                 profile.save()
 
-            messages.success(request, f"Staff member '{user.get_full_name() or user.username}' ({profile.employee_id}) registered successfully!")
+            messages.success(
+                request,
+                f"Staff member '{user.get_full_name() or user.username}' ({profile.employee_id}) registered successfully! Username: '@{user.username}', Temporary Password: '{raw_pwd}'."
+            )
             return redirect('staff_detail', staff_id=profile.id)
     else:
         user_form = StaffUserForm()
@@ -102,6 +110,31 @@ def staff_create(request):
         'profile_form': profile_form,
     }
     return render(request, 'staff/staff_form.html', context)
+
+
+@login_required
+@admin_required
+def reset_staff_account(request, staff_id):
+    """
+    Resets a teacher/staff member's login password with a fresh, random password.
+    """
+    from accounts.utils import generate_random_password
+    school = getattr(request, 'school', None)
+    profile = get_object_or_404(StaffProfile.objects.filter(get_tenant_school_filter(school)), id=staff_id)
+    user = profile.user
+
+    new_pwd = generate_random_password()
+    user.set_password(new_pwd)
+    user.initial_password = new_pwd
+    user.must_change_password = True
+    user.is_active = True
+    user.save()
+
+    messages.success(
+        request,
+        f"Password for staff member '{user.get_full_name() or user.username}' (@{user.username}) has been reset! New Temporary Password: '{new_pwd}'"
+    )
+    return redirect('staff_detail', staff_id=profile.id)
 
 
 @login_required

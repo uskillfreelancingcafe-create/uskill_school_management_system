@@ -1432,7 +1432,8 @@ class StudentPortalAndTeacherRoleTests(TestCase):
         res = self.client.get(reverse('export_student_credentials_csv'))
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res['Content-Type'], 'text/csv')
-        self.assertIn('student123', res.content.decode())
+        self.student.refresh_from_db()
+        self.assertIn(self.student.user.initial_password, res.content.decode())
         self.assertIn('ADM-TEST-001', res.content.decode())
 
     def test_student_portal_profile_and_password_change(self):
@@ -1489,11 +1490,13 @@ class StudentPortalAndTeacherRoleTests(TestCase):
         user, _, _ = create_or_link_student_account(self.student, default_password='customoldpassword')
         self.client.force_login(self.admin)
 
-        # GET request triggers quick reset to 'student123'
+        # GET request triggers quick reset with a fresh random password
         res = self.client.get(reverse('reset_student_account', args=[self.student.id]), follow=True)
         self.assertEqual(res.status_code, 200)
         user.refresh_from_db()
-        self.assertTrue(user.check_password('student123'))
+        self.assertNotEqual(user.initial_password, 'customoldpassword')
+        self.assertTrue(user.check_password(user.initial_password))
+        self.assertTrue(user.must_change_password)
 
     def test_admin_update_student_credentials_custom(self):
         from students.account_services import create_or_link_student_account

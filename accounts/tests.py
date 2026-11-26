@@ -215,3 +215,51 @@ class ModernUserManagementTests(TestCase):
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.is_active)
 
+    def test_user_create_with_auto_generated_password(self):
+        self.client.force_login(self.admin)
+        post_data = {
+            'username': 'random_pwd_teacher',
+            'password': '',  # Blank: should auto-generate
+            'first_name': 'Random',
+            'last_name': 'Teacher',
+            'email': 'rand_t@school.edu.bd',
+            'role': User.Role.TEACHER,
+            'is_active': 'on'
+        }
+        res = self.client.post(reverse('user_create'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        u = User.objects.get(username='random_pwd_teacher')
+        self.assertIsNotNone(u.initial_password)
+        self.assertEqual(len(u.initial_password), 8)
+        self.assertTrue(u.check_password(u.initial_password))
+        self.assertTrue(u.must_change_password)
+
+    def test_user_reset_password_view(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('user_reset_password', args=[self.teacher.id]), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.teacher.refresh_from_db()
+        self.assertIsNotNone(self.teacher.initial_password)
+        self.assertTrue(self.teacher.check_password(self.teacher.initial_password))
+        self.assertTrue(self.teacher.must_change_password)
+
+    def test_change_my_password_clears_initial_password(self):
+        self.teacher.initial_password = 'tempPassword1'
+        self.teacher.must_change_password = True
+        self.teacher.set_password('tempPassword1')
+        self.teacher.save()
+
+        self.client.force_login(self.teacher)
+        post_data = {
+            'old_password': 'tempPassword1',
+            'new_password1': 'NewCustomSecret123!',
+            'new_password2': 'NewCustomSecret123!'
+        }
+        res = self.client.post(reverse('change_my_password'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.teacher.refresh_from_db()
+        self.assertTrue(self.teacher.check_password('NewCustomSecret123!'))
+        self.assertIsNone(self.teacher.initial_password)
+        self.assertFalse(self.teacher.must_change_password)
+
+

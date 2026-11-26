@@ -398,6 +398,8 @@ def student_portal(request):
         else:
             from django.contrib.auth import update_session_auth_hash
             request.user.set_password(new_p)
+            request.user.initial_password = None  # Erase initial password for privacy
+            request.user.must_change_password = False
             request.user.save()
             update_session_auth_hash(request, request.user)
             messages.success(request, "Your account password has been updated successfully!")
@@ -1615,6 +1617,7 @@ def export_student_credentials_csv(request):
         std = enr.student
         has_acc = bool(std.user)
         uname = std.user.username if has_acc else clean_student_username(std.admission_number, std.id)
+        pwd_display = std.user.initial_password if (has_acc and std.user.initial_password) else ('(Private Password)' if has_acc else '(Pending Account)')
         writer.writerow([
             std.admission_number,
             std.full_name,
@@ -1622,7 +1625,7 @@ def export_student_credentials_csv(request):
             enr.section.name if enr.section else '-',
             enr.roll_number,
             uname,
-            'student123',
+            pwd_display,
             'Active' if has_acc else 'Pending Creation',
         ])
 
@@ -1634,11 +1637,12 @@ def export_student_credentials_csv(request):
 def reset_student_account(request, student_id):
     """
     Allows administrator to create, update credentials (username/password/active status),
-    or quick-reset a single student's portal account.
+    or quick-reset a single student's portal account with a fresh random password.
     """
+    from accounts.utils import generate_random_password
     school = getattr(request, 'school', None)
     student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
-    user, created, _ = create_or_link_student_account(student, default_password='student123')
+    user, created, initial_pwd = create_or_link_student_account(student)
 
     if request.method == 'POST':
         custom_username = request.POST.get('username', '').strip().lower()
@@ -1659,7 +1663,9 @@ def reset_student_account(request, student_id):
                 messages.error(request, "Password must be at least 4 characters long.")
                 return redirect('student_detail', student_id=student.id)
             user.set_password(custom_password)
-            messages.success(request, f"Login credentials updated for {student.full_name}! Password changed.")
+            user.initial_password = custom_password
+            user.must_change_password = True
+            messages.success(request, f"Login credentials updated for {student.full_name}! Password set to '{custom_password}'.")
         else:
             messages.success(request, f"Account settings updated for {student.full_name}.")
 
@@ -1667,14 +1673,17 @@ def reset_student_account(request, student_id):
         user.save()
         return redirect('student_detail', student_id=student.id)
 
-    # If GET, perform 1-click reset to default password
+    # If GET, perform 1-click reset to a new random password
     if not created and user:
-        user.set_password('student123')
+        new_pwd = generate_random_password()
+        user.set_password(new_pwd)
+        user.initial_password = new_pwd
+        user.must_change_password = True
         user.is_active = True
         user.save()
-        messages.success(request, f"Password for {student.full_name} ({user.username}) reset to 'student123'.")
+        messages.success(request, f"Password for {student.full_name} (@{user.username}) has been reset! New Password: '{new_pwd}'")
     else:
-        messages.success(request, f"Portal account created for {student.full_name}! Username: '{user.username}', Password: 'student123'.")
+        messages.success(request, f"Portal account created for {student.full_name}! Username: '@{user.username}', Temporary Password: '{initial_pwd}'.")
     return redirect('student_detail', student_id=student.id)
 
 
