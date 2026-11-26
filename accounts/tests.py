@@ -262,4 +262,27 @@ class ModernUserManagementTests(TestCase):
         self.assertIsNone(self.teacher.initial_password)
         self.assertFalse(self.teacher.must_change_password)
 
+    def test_demo_role_login_website_admin(self):
+        superuser = User.objects.create_superuser(username="super_test_boss", password="pw")
+        res = self.client.get(reverse('demo_role_login', args=['website_admin']), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['user'].username, superuser.username)
+        self.assertTrue(res.context['user'].is_superuser)
+
+    def test_demo_role_login_school_admin(self):
+        res = self.client.get(reverse('demo_role_login', args=['school_admin']), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['user'].role, User.Role.ADMIN)
+
+    def test_demo_role_login_student(self):
+        res = self.client.get(reverse('demo_role_login', args=['student']), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['user'].role, User.Role.STUDENT)
+
+    def test_demo_role_login_invalid_role(self):
+        res = self.client.get(reverse('demo_role_login', args=['invalid_role']), follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/login.html')
+
+
 

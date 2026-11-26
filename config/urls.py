@@ -12,13 +12,15 @@ from core.views import (
     platform_dashboard, platform_toggle_school
 )
 from students.views import student_portal
+from accounts.views import demo_role_login
 
 urlpatterns = [
     path('admin/', admin.site.urls),
 
-    # Authentication
+    # Authentication & Role Entry
     path('login/', auth_views.LoginView.as_view(template_name='accounts/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('demo-login/<str:role>/', demo_role_login, name='demo_role_login'),
 
     # Public Institutional Website
     path('', public_home, name='public_home'),

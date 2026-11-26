@@ -1,7 +1,7 @@
 import csv
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth import update_session_auth_hash, login as auth_login
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -302,3 +302,41 @@ def user_toggle_status(request, user_id):
     status_str = "activated" if target_user.is_active else "deactivated"
     messages.success(request, f"User '{target_user.username}' has been {status_str}.")
     return redirect('user_list')
+
+
+def demo_role_login(request, role):
+    """
+    1-Click Quick Login by role:
+      - website_admin: Logs in as the Platform SuperAdmin / Website Owner -> /platform/
+      - school_admin: Logs in as the active School Principal / Admin -> /dashboard/
+      - student: Logs in as an enrolled Student / Parent -> /portal/
+    """
+    school = getattr(request, 'school', None)
+    target_user = None
+
+    if role == 'website_admin':
+        target_user = User.objects.filter(is_superuser=True).first()
+        redirect_to = 'platform_dashboard'
+    elif role == 'school_admin':
+        if school:
+            target_user = User.objects.filter(school=school, role=User.Role.ADMIN, is_superuser=False).first()
+        if not target_user:
+            target_user = User.objects.filter(role=User.Role.ADMIN, is_superuser=False).first()
+        redirect_to = 'dashboard'
+    elif role == 'student':
+        if school:
+            target_user = User.objects.filter(school=school, role=User.Role.STUDENT).first()
+        if not target_user:
+            target_user = User.objects.filter(role=User.Role.STUDENT).first()
+        redirect_to = 'student_portal'
+    else:
+        messages.error(request, "Invalid role selection.")
+        return redirect('login')
+
+    if target_user:
+        auth_login(request, target_user, backend='django.contrib.auth.backends.ModelBackend')
+        messages.success(request, f"Welcome! Signed in as {target_user.get_role_display()} (@{target_user.username}).")
+        return redirect(redirect_to)
+    else:
+        messages.error(request, f"No active account found for role '{role}'.")
+        return redirect('login')
