@@ -975,6 +975,47 @@ class PlatformSuperadminTests(TestCase):
         res_public = self.client.get(reverse('public_home'))
         self.assertEqual(res_public.status_code, 200)
 
+    def test_platform_dashboard_shows_admin_login_info(self):
+        self.client.force_login(self.superuser)
+        # Create an admin user for the school with initial_password
+        admin_user = User.objects.create_user(
+            username="starlight_admin",
+            password="secret_password123",
+            role=User.Role.ADMIN,
+            school=self.school
+        )
+        admin_user.initial_password = "secret_password123"
+        admin_user.save()
+
+        res = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "@starlight_admin")
+        self.assertContains(res, "secret_password123")
+        self.assertContains(res, "Login as Admin")
+
+    def test_platform_login_as_school_admin_and_return_to_master(self):
+        self.client.force_login(self.superuser)
+
+        # 1. Click 'Login as School Admin'
+        res = self.client.get(reverse('platform_login_as_school_admin', args=[self.school.id]))
+        self.assertRedirects(res, reverse('school_dashboard', kwargs={'slug': self.school.slug}))
+        self.assertEqual(self.client.session.get('login_role'), 'school_admin')
+        self.assertEqual(self.client.session.get('current_school_slug'), self.school.slug)
+
+        # 2. In school_admin mode, Platform Master should be blocked
+        res_blocked = self.client.get(reverse('platform_dashboard'))
+        self.assertRedirects(res_blocked, reverse('dashboard'))
+
+        # 3. Return to master
+        res_return = self.client.get(reverse('platform_return_to_master'))
+        self.assertRedirects(res_return, reverse('platform_dashboard'))
+        self.assertEqual(self.client.session.get('login_role'), 'website_admin')
+
+        # 4. Now platform dashboard is accessible again
+        res_ok = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res_ok.status_code, 200)
+
+
 
 
 

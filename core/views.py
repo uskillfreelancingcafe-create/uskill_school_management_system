@@ -5,8 +5,9 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth import login
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Q, Prefetch
 from django.utils import timezone
+from accounts.models import User
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile, Department, Designation
 from academics.models import ClassLevel, Section, Subject
@@ -827,6 +828,14 @@ def school_register(request):
                     address=data.get('address'),
                     motto=data.get('motto'),
                 )
+                if request.user.is_authenticated and request.user.is_superuser:
+                    messages.success(
+                        request,
+                        f"🎉 School '{school.name}' has been provisioned successfully! "
+                        f"Admin Username: '{admin_user.username}' | Password: '{data['admin_password']}'."
+                    )
+                    return redirect('platform_dashboard')
+
                 # Automatically authenticate and log in the new school administrator
                 login(request, admin_user)
                 request.school = school
@@ -883,17 +892,18 @@ def school_explore(request):
 @user_passes_test(lambda u: u.is_superuser)
 def platform_dashboard(request):
     """
-    SaaS Platform Central Dashboard (SuperAdmin only):
-    Monitors all 100+ school tenants, active subscriptions, student volumes, and institutional controls.
+    SaaS Platform Central Dashboard (Website Admin only):
+    Streamlined exclusively to the essential controls:
+      - Tracks school tenants & operational status.
+      - Retains administrator username & credentials info to log in as school admin.
+      - 1-Click "Login as School Admin" for any institution.
     """
     if request.session.get('login_role') == 'school_admin':
         messages.error(request, "Access Denied: You are currently signed in as a School Administrator. Switch to Website Admin login to access platform management.")
         return redirect('dashboard')
 
-    schools_qs = School.objects.all().annotate(
-        student_count=Count('students', distinct=True),
-        staff_count=Count('staff_profiles', distinct=True),
-        class_count=Count('classes', distinct=True),
+    schools_qs = School.objects.all().prefetch_related(
+        Prefetch('users', queryset=User.objects.filter(role=User.Role.ADMIN).order_by('id'), to_attr='admin_users')
     ).order_by('-created_at')
 
     search_query = request.GET.get('q', '').strip()
@@ -901,8 +911,11 @@ def platform_dashboard(request):
 
     if search_query:
         schools_qs = schools_qs.filter(
-            Q(name__icontains=search_query) | Q(slug__icontains=search_query) | Q(email__icontains=search_query)
-        )
+            Q(name__icontains=search_query) |
+            Q(slug__icontains=search_query) |
+            Q(email__icontains=search_query) |
+            Q(users__username__icontains=search_query)
+        ).distinct()
 
     if status_filter == 'active':
         schools_qs = schools_qs.filter(is_active=True)
@@ -911,24 +924,55 @@ def platform_dashboard(request):
 
     total_schools = School.objects.count()
     active_schools = School.objects.filter(is_active=True).count()
-    total_students = Student.objects.filter(is_active=True).count()
-    total_staff = StaffProfile.objects.filter(is_active=True).count()
+    suspended_schools = School.objects.filter(is_active=False).count()
 
     paginator = Paginator(schools_qs, 20)
     page_number = request.GET.get('page', 1)
     page_obj = paginator.get_page(page_number)
+
+    for sc in page_obj:
+        sc.primary_admin = sc.admin_users[0] if getattr(sc, 'admin_users', None) else None
 
     context = {
         'page_obj': page_obj,
         'schools': page_obj,
         'total_schools': total_schools,
         'active_schools': active_schools,
-        'total_students': total_students,
-        'total_staff': total_staff,
+        'suspended_schools': suspended_schools,
         'search_query': search_query,
         'status_filter': status_filter,
     }
     return render(request, 'core/platform_dashboard.html', context)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_login_as_school_admin(request, school_id):
+    """
+    Website Admin 1-Click Direct Login as School Admin:
+    Binds the active session role to 'school_admin' for the target school,
+    allowing the Website Admin to log in and manage the school directly.
+    """
+    school = get_object_or_404(School, id=school_id)
+    request.session['login_role'] = 'school_admin'
+    request.session['current_school_slug'] = school.slug
+    request.school = school
+    set_current_school(school)
+    messages.success(request, f"Logged in as School Administrator for '{school.name}'.")
+    return redirect('school_dashboard', slug=school.slug)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_return_to_master(request):
+    """
+    Returns the Website Admin from School Admin mode back to Platform Master mode.
+    """
+    request.session['login_role'] = 'website_admin'
+    request.session.pop('current_school_slug', None)
+    messages.info(request, "Switched back to Website Admin (Platform Master) mode.")
+    return redirect('platform_dashboard')
+
 
 
 @login_required

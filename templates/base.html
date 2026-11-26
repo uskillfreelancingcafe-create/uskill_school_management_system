@@ -474,6 +474,11 @@
                             <i class="bi bi-shield-shaded"></i> <span class="d-none d-sm-inline">Manage Schools</span>
                         </a>
                         {% endif %}
+                        {% if user.is_superuser and request.session.login_role == 'school_admin' %}
+                        <a href="{% url 'platform_return_to_master' %}" class="btn btn-outline-danger btn-sm rounded-pill fw-semibold px-3 shadow-sm d-flex align-items-center gap-1" title="Return to Website Admin Portal">
+                            <i class="bi bi-shield-shaded"></i> <span class="d-none d-sm-inline">Return to Website Admin</span>
+                        </a>
+                        {% endif %}
                         {% if request.session.login_role == 'school_admin' %}
                         <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">School Admin</span>
                         {% elif request.session.login_role == 'website_admin' %}
@@ -496,6 +501,13 @@
                                 {% else %}
                                 <li><a class="dropdown-item" href="{% url 'change_my_password' %}"><i
                                             class="bi bi-key me-2"></i>Change Password</a></li>
+                                {% endif %}
+                                {% if user.is_superuser and request.session.login_role == 'school_admin' %}
+                                <li>
+                                    <a class="dropdown-item text-danger fw-semibold" href="{% url 'platform_return_to_master' %}">
+                                        <i class="bi bi-shield-shaded me-2"></i>Return to Website Admin
+                                    </a>
+                                </li>
                                 {% endif %}
                                 <li>
                                     <hr class="dropdown-divider">

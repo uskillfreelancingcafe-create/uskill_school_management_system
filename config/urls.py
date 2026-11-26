@@ -10,7 +10,8 @@ from core.views import (
     notice_list, notice_create, notice_edit, notice_delete,
     notice_toggle_pin, notice_toggle_status,
     school_register, school_explore,
-    platform_dashboard, platform_toggle_school, platform_delete_school
+    platform_dashboard, platform_toggle_school, platform_delete_school,
+    platform_login_as_school_admin, platform_return_to_master
 )
 from students.views import student_portal
 
@@ -38,6 +39,8 @@ urlpatterns = [
     path('platform/', platform_dashboard, name='platform_dashboard'),
     path('platform/schools/<int:school_id>/toggle/', platform_toggle_school, name='platform_toggle_school'),
     path('platform/schools/<int:school_id>/delete/', platform_delete_school, name='platform_delete_school'),
+    path('platform/schools/<int:school_id>/login-as-admin/', platform_login_as_school_admin, name='platform_login_as_school_admin'),
+    path('platform/return-to-master/', platform_return_to_master, name='platform_return_to_master'),
 
     # Notice Manager
     path('notices/', notice_list, name='notice_list'),

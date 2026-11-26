@@ -66,6 +66,8 @@ def provision_new_school(
             role=User.Role.ADMIN,
             school=school,
         )
+        admin_user.initial_password = admin_password
+        admin_user.save(update_fields=['initial_password'])
 
         # 3. Academic Session & Term
         current_year = timezone.now().year
