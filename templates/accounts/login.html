@@ -130,6 +130,22 @@
                             <p class="text-muted small mt-1 m-0" id="loginDesc">Please enter your institutional username and password to proceed.</p>
                         </div>
 
+                        <!-- Multi-School Session Notice -->
+                        {% if active_school_logins_list %}
+                        <div class="alert alert-info border-0 rounded-4 shadow-sm mb-3 d-flex align-items-center justify-content-between p-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-info-circle-fill fs-5 text-primary"></i>
+                                <div>
+                                    <strong class="d-block text-dark small">Multi-School Session Active</strong>
+                                    <small class="text-muted">Already signed in to {{ active_school_logins_list|length }} school{{ active_school_logins_list|length|pluralize }}. Sign in below to add another school.</small>
+                                </div>
+                            </div>
+                            <a href="{% url 'dashboard' %}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">
+                                Return to Portal &rarr;
+                            </a>
+                        </div>
+                        {% endif %}
+
                         <!-- Form Error Banner -->
                         {% if form.non_field_errors %}
                         <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4">

@@ -66,21 +66,88 @@ class TenantMiddleware(MiddlewareMixin):
                     is_path_prefix = True
 
         is_scoped_tenant = is_custom_domain or has_subdomain or is_path_prefix
+        session = getattr(request, 'session', None)
+        active_logins = session.get('active_school_logins', {}) if session else {}
         user = getattr(request, 'user', None)
 
+        # Multi-Tenant Session: Auto-seed active_school_logins for authenticated user if empty
+        if user and user.is_authenticated and not active_logins and session:
+            u_school = getattr(user, 'school', None)
+            u_slug = u_school.slug if u_school else ('platform' if user.is_superuser else 'default')
+            u_name = u_school.name if u_school else ('Platform Control' if user.is_superuser else 'School')
+            u_role = session.get('login_role', 'school_admin' if not user.is_superuser else 'website_admin')
+            active_logins = {
+                u_slug: {
+                    'user_id': user.id,
+                    'username': user.username,
+                    'school_name': u_name,
+                    'school_slug': u_slug,
+                    'role': u_role,
+                    'role_display': u_role.replace('_', ' ').title(),
+                    'full_name': user.get_full_name() or user.username,
+                }
+            }
+            session['active_school_logins'] = active_logins
+
+        # If the request is for a platform route (/platform/...)
+        if path.startswith('/platform/'):
+            if 'platform' in active_logins:
+                plat_id = active_logins['platform']['user_id']
+                if not user or not user.is_authenticated or user.id != plat_id:
+                    from accounts.models import User
+                    p_user = User.objects.filter(id=plat_id, is_active=True, is_superuser=True).first()
+                    if p_user:
+                        request.user = p_user
+                        user = p_user
+                        if session:
+                            session['login_role'] = 'website_admin'
+
+        # If school was resolved from URL and user is logged into that school in multi-school session
+        if school and school.slug in active_logins:
+            s_login = active_logins[school.slug]
+            s_user_id = s_login.get('user_id')
+            if s_user_id and (not user or not user.is_authenticated or user.id != s_user_id):
+                from accounts.models import User
+                t_user = User.objects.filter(id=s_user_id, is_active=True).first()
+                if t_user:
+                    request.user = t_user
+                    user = t_user
+                    if session:
+                        session['login_role'] = s_login.get('role', 'school_admin')
+                        session['current_school_slug'] = school.slug
+
         # 4. Handle Authenticated User's Bound School
-        if user and user.is_authenticated and getattr(user, 'school', None):
-            user_school = user.school
-            if user_school.is_active:
-                # If the URL is NOT scoped to a specific school (e.g. generic /dashboard/, /portal/, /finance/),
-                # the authenticated user's bound school takes precedence and synchronizes the session.
-                if not is_scoped_tenant:
+        if user and user.is_authenticated:
+            user_school = getattr(user, 'school', None)
+            # If the URL is NOT scoped to a specific school (e.g. generic /dashboard/, /portal/, /finance/),
+            # check active session school or fall back to user's bound school.
+            if not is_scoped_tenant:
+                if session and session.get('current_school_slug'):
+                    curr_slug = session['current_school_slug']
+                    if curr_slug in active_logins:
+                        s_obj = School.objects.filter(slug__iexact=curr_slug, is_active=True).first()
+                        if s_obj:
+                            school = s_obj
+                            curr_user_id = active_logins[curr_slug].get('user_id')
+                            if curr_user_id and user.id != curr_user_id:
+                                from accounts.models import User
+                                c_user = User.objects.filter(id=curr_user_id, is_active=True).first()
+                                if c_user:
+                                    request.user = c_user
+                                    user = c_user
+                if not school and user_school and user_school.is_active:
                     school = user_school
-                    if hasattr(request, 'session') and not user.is_superuser:
-                        request.session['current_school_slug'] = user_school.slug
-                else:
-                    # The URL is scoped to a specific school (custom domain, subdomain or /s/<slug>/)
-                    if school and school.id != user_school.id and not user.is_superuser:
+                    if session and not user.is_superuser:
+                        session['current_school_slug'] = user_school.slug
+            else:
+                # The URL is scoped to a specific school (custom domain, subdomain or /s/<slug>/)
+                if school and not user.is_superuser:
+                    # Check if user has authenticated access to this school
+                    has_access = (
+                        (user_school and user_school.id == school.id)
+                        or (school.slug in active_logins)
+                    )
+                    if not has_access:
                         # Allow public, informational, and auth entry paths without 403 blocks:
                         # e.g. /s/<slug>/ (home), /s/<slug>/home/, /s/<slug>/login/, /login/, /logout/, /register-school/
                         if is_path_prefix:
@@ -100,6 +167,8 @@ class TenantMiddleware(MiddlewareMixin):
 
                         if not is_public_or_auth:
                             # Private portal route cross-tenant breach (e.g. /dashboard/, /portal/, /students/, etc.)
+                            user_school_name = user_school.name if user_school else "another school"
+                            user_school_slug = user_school.slug if user_school else ""
                             return HttpResponseForbidden(
                                 f"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
                                 f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">"
@@ -111,9 +180,10 @@ class TenantMiddleware(MiddlewareMixin):
                                 f"<div class=\"card border-0 shadow-lg rounded-4 p-4 p-md-5 text-center bg-white\">"
                                 f"<div class=\"mb-3\"><span class=\"badge bg-danger-subtle text-danger p-3 rounded-circle fs-1\"><i class=\"bi bi-shield-lock-fill\"></i></span></div>"
                                 f"<h3 class=\"fw-bold text-dark mb-2\">Institution Boundary Protection</h3>"
-                                f"<p class=\"text-muted mb-4\">You are logged into <strong>{user_school.name}</strong> and cannot access <strong>{school.name}</strong>'s private institutional portal.</p>"
+                                f"<p class=\"text-muted mb-4\">You are logged into <strong>{user_school_name}</strong> and have not authenticated for <strong>{school.name}</strong>'s private institutional portal.</p>"
                                 f"<div class=\"d-grid gap-2\">"
-                                f"<a href=\"/s/{user_school.slug}/dashboard/\" class=\"btn btn-primary rounded-pill py-2 fw-semibold\"><i class=\"bi bi-arrow-right-circle me-1\"></i> Go to My School Portal ({user_school.name})</a>"
+                                + (f"<a href=\"/s/{user_school_slug}/dashboard/\" class=\"btn btn-primary rounded-pill py-2 fw-semibold\"><i class=\"bi bi-arrow-right-circle me-1\"></i> Go to My School Portal ({user_school_name})</a>" if user_school_slug else "")
+                                + f"<a href=\"/s/{school.slug}/login/\" class=\"btn btn-outline-primary rounded-pill py-2 fw-semibold\"><i class=\"bi bi-key me-1\"></i> Sign In to {school.name} (Add to Session)</a>"
                                 f"<a href=\"/s/{school.slug}/\" class=\"btn btn-light border rounded-pill py-2\"><i class=\"bi bi-globe me-1\"></i> View {school.name} Public Website</a>"
                                 f"<form method=\"post\" action=\"/logout/\" class=\"d-inline w-100\"><input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"{request.COOKIES.get('csrftoken', '')}\">"
                                 f"<button type=\"submit\" class=\"btn btn-outline-danger rounded-pill py-2 w-100\"><i class=\"bi bi-box-arrow-right me-1\"></i> Sign Out to Switch Account</button></form>"

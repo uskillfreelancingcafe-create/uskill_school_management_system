@@ -4,7 +4,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
 from django.contrib.auth import views as auth_views
-from accounts.views import RoleBasedLoginView
+from accounts.views import RoleBasedLoginView, switch_active_school, logout_school
 from core.views import (
     public_home, dashboard, school_settings,
     notice_list, notice_create, notice_edit, notice_delete,
@@ -21,6 +21,8 @@ urlpatterns = [
     # Authentication & Role Entry
     path('login/', RoleBasedLoginView.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('switch-school/<slug:slug>/', switch_active_school, name='switch_active_school'),
+    path('logout-school/<slug:slug>/', logout_school, name='logout_school'),
 
     # Public Institutional Website
     path('', public_home, name='public_home'),

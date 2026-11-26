@@ -359,12 +359,126 @@ class RoleBasedLoginView(LoginView):
             else:
                 role = 'school_admin'
 
-        self.request.session['login_role'] = role
+        # Preserve multi-school logins across auth_login session rotation
+        active_logins = dict(self.request.session.get('active_school_logins', {}))
 
-        # School slug binding
-        school_slug = form.cleaned_data.get('school_slug') or self.kwargs.get('slug')
-        if school_slug:
+        # Determine school tenant info
+        user_school = getattr(user, 'school', None)
+        explicit_slug = form.cleaned_data.get('school_slug') or self.kwargs.get('slug')
+        matched_school = None
+        if explicit_slug:
+            matched_school = School.objects.filter(slug__iexact=explicit_slug, is_active=True).first()
+        target_school = user_school or matched_school
+        if not target_school and not user.is_superuser:
+            target_school = School.objects.filter(is_active=True).first()
+
+        if user.is_superuser and role == 'website_admin':
+            school_slug = 'platform'
+            school_name = 'Platform Control'
+            role_display = 'Website Admin'
+        elif target_school:
+            school_slug = target_school.slug
+            school_name = target_school.name
+            role_display = dict(User.Role.choices).get(user.role, role.replace('_', ' ').title())
+        else:
+            school_slug = 'default'
+            school_name = 'School'
+            role_display = role.replace('_', ' ').title()
+
+        # Record this login in the multi-school session map
+        active_logins[school_slug] = {
+            'user_id': user.id,
+            'username': user.username,
+            'school_name': school_name,
+            'school_slug': school_slug,
+            'role': role,
+            'role_display': role_display,
+            'full_name': user.get_full_name() or user.username,
+        }
+
+        # Perform standard Django login
+        response = super().form_valid(form)
+
+        # Re-attach and update session keys on the rotated session
+        self.request.session['active_school_logins'] = active_logins
+        self.request.session['login_role'] = role
+        if school_slug != 'platform':
             self.request.session['current_school_slug'] = school_slug
 
-        return super().form_valid(form)
+        return response
+
+
+@login_required
+def switch_active_school(request, slug):
+    """
+    1-Click School Account Switcher:
+    Switches active school context among currently logged-in schools
+    without requiring re-entering passwords or logging out.
+    """
+    active_logins = request.session.get('active_school_logins', {})
+
+    # Switching to Website Admin Platform Master
+    if slug == 'platform':
+        if request.user.is_superuser or ('platform' in active_logins):
+            if 'platform' in active_logins:
+                plat_id = active_logins['platform']['user_id']
+                p_user = User.objects.filter(id=plat_id, is_active=True, is_superuser=True).first()
+                if p_user and p_user.id != request.user.id:
+                    auth_login(request, p_user)
+                    request.session['active_school_logins'] = active_logins
+            request.session['login_role'] = 'website_admin'
+            request.session.pop('current_school_slug', None)
+            messages.success(request, "Switched to Website Admin (Platform Master) mode.")
+            return redirect('platform_dashboard')
+
+    if slug in active_logins:
+        login_info = active_logins[slug]
+        target_user_id = login_info.get('user_id')
+        target_user = User.objects.filter(id=target_user_id, is_active=True).first()
+        if target_user:
+            if target_user.id != request.user.id:
+                auth_login(request, target_user)
+                request.session['active_school_logins'] = active_logins
+            request.session['current_school_slug'] = slug
+            request.session['login_role'] = login_info.get('role', 'school_admin')
+            messages.success(request, f"Switched to {login_info['school_name']} (@{login_info['username']}).")
+            return redirect('school_dashboard', slug=slug)
+
+    # Superuser can switch to any registered active school
+    if request.user.is_superuser:
+        school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        if school:
+            request.session['current_school_slug'] = school.slug
+            request.session['login_role'] = 'school_admin'
+            messages.success(request, f"Switched to {school.name}.")
+            return redirect('school_dashboard', slug=school.slug)
+
+    messages.error(request, f"Institution '{slug}' is not currently active in your session. Please sign in.")
+    return redirect('school_login', slug=slug)
+
+
+@login_required
+def logout_school(request, slug):
+    """
+    Signs out of a single school tenant in a multi-school session.
+    If no other schools remain, logs out completely.
+    """
+    active_logins = dict(request.session.get('active_school_logins', {}))
+    removed = active_logins.pop(slug, None)
+    request.session['active_school_logins'] = active_logins
+
+    if removed:
+        messages.info(request, f"Signed out of {removed.get('school_name', slug)}.")
+
+    remaining_slugs = [s for s in active_logins.keys() if s != 'platform']
+    if remaining_slugs:
+        next_slug = remaining_slugs[0]
+        return redirect('switch_active_school', slug=next_slug)
+    elif 'platform' in active_logins:
+        return redirect('switch_active_school', slug='platform')
+    else:
+        from django.contrib.auth import logout
+        logout(request)
+        return redirect('login')
+
 

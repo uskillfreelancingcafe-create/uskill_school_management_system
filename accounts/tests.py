@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.http import HttpResponse
 from django.urls import reverse
+from core.models import School
 from accounts.decorators import admin_required, teacher_required, accountant_required, staff_required
 
 User = get_user_model()
@@ -404,6 +405,99 @@ class RoleBasedAuthenticationTests(TestCase):
         self.assertEqual(self.client.session.get('login_role'), 'student')
         template_names = [t.name for t in res.templates]
         self.assertTrue('students/student_portal.html' in template_names or 'students/no_profile.html' in template_names)
+
+    def test_multi_school_login_and_switching(self):
+        # Create schools
+        school_a = School.objects.create(name="School Alpha High", slug="alpha_high")
+        self.admin.school = school_a
+        self.admin.save()
+
+        school_b = School.objects.create(name="School Beta High", slug="beta_high")
+        admin_b = User.objects.create_user(
+            username="admin_beta_high",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=school_b
+        )
+
+        # 1. Login as School A admin
+        res_a = self.client.post(reverse('login'), {
+            'username': self.admin.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        }, follow=True)
+        self.assertEqual(res_a.status_code, 200)
+        self.assertIn(school_a.slug, self.client.session.get('active_school_logins', {}))
+
+        # 2. Login to School B without logging out of School A
+        res_b = self.client.post(reverse('school_login', kwargs={'slug': school_b.slug}), {
+            'username': admin_b.username,
+            'password': 'password123',
+            'role': 'school_admin',
+            'school_slug': school_b.slug
+        }, follow=True)
+        self.assertEqual(res_b.status_code, 200)
+
+        # Both schools must now be active in the session!
+        active_logins = self.client.session.get('active_school_logins', {})
+        self.assertIn(school_a.slug, active_logins)
+        self.assertIn(school_b.slug, active_logins)
+        self.assertEqual(self.client.session.get('current_school_slug'), school_b.slug)
+
+        # 3. Can switch back to School A with 1-click
+        res_switch = self.client.get(reverse('switch_active_school', kwargs={'slug': school_a.slug}), follow=True)
+        self.assertEqual(res_switch.status_code, 200)
+        self.assertEqual(self.client.session.get('current_school_slug'), school_a.slug)
+        self.assertEqual(res_switch.context['user'].username, self.admin.username)
+
+        # 4. Access School B dashboard via URL path prefix works without 403
+        res_b_dash = self.client.get(reverse('school_dashboard', kwargs={'slug': school_b.slug}))
+        self.assertEqual(res_b_dash.status_code, 200)
+
+        # 5. Logout of School B leaves School A active
+        res_logout_b = self.client.get(reverse('logout_school', kwargs={'slug': school_b.slug}), follow=True)
+        self.assertEqual(res_logout_b.status_code, 200)
+        self.assertNotIn(school_b.slug, self.client.session.get('active_school_logins', {}))
+        self.assertIn(school_a.slug, self.client.session.get('active_school_logins', {}))
+        self.assertEqual(res_logout_b.context['user'].username, self.admin.username)
+
+    def test_website_admin_multi_school_management(self):
+        school_a = School.objects.create(name="School Alpha", slug="alpha")
+        school_b = School.objects.create(name="School Beta", slug="beta")
+
+        # 1. Login as Website Admin
+        res_super = self.client.post(reverse('login'), {
+            'username': self.superuser.username,
+            'password': 'password123',
+            'role': 'website_admin'
+        }, follow=True)
+        self.assertEqual(res_super.status_code, 200)
+        self.assertIn('platform', self.client.session.get('active_school_logins', {}))
+
+        # 2. Login as School Admin for School A
+        res_admin_a = self.client.get(reverse('platform_login_as_school_admin', kwargs={'school_id': school_a.id}), follow=True)
+        self.assertEqual(res_admin_a.status_code, 200)
+        self.assertIn(school_a.slug, self.client.session.get('active_school_logins', {}))
+        self.assertIn('platform', self.client.session.get('active_school_logins', {}))
+
+        # 3. Login as School Admin for School B
+        res_admin_b = self.client.get(reverse('platform_login_as_school_admin', kwargs={'school_id': school_b.id}), follow=True)
+        self.assertEqual(res_admin_b.status_code, 200)
+        active_logins = self.client.session.get('active_school_logins', {})
+        self.assertIn(school_a.slug, active_logins)
+        self.assertIn(school_b.slug, active_logins)
+        self.assertIn('platform', active_logins)
+
+        # 4. Both school dashboards and platform dashboard work simultaneously
+        self.assertEqual(self.client.get(reverse('school_dashboard', kwargs={'slug': school_a.slug})).status_code, 200)
+        self.assertEqual(self.client.get(reverse('school_dashboard', kwargs={'slug': school_b.slug})).status_code, 200)
+
+        # 5. Switch back to Website Admin platform master
+        res_master = self.client.get(reverse('switch_active_school', kwargs={'slug': 'platform'}), follow=True)
+        self.assertEqual(res_master.status_code, 200)
+        self.assertEqual(self.client.session.get('login_role'), 'website_admin')
+
+
 
 
 

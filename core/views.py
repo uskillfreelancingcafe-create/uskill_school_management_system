@@ -108,11 +108,13 @@ def public_home(request, slug=None):
 
 @login_required
 def dashboard(request, slug=None):
-    if slug and request.user.is_superuser:
+    if slug:
         matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
         if matched_school:
             request.school = matched_school
             set_current_school(matched_school)
+            if hasattr(request, 'session'):
+                request.session['current_school_slug'] = matched_school.slug
 
     if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
         return redirect('student_portal')
@@ -950,10 +952,35 @@ def platform_dashboard(request):
 def platform_login_as_school_admin(request, school_id):
     """
     Website Admin 1-Click Direct Login as School Admin:
-    Binds the active session role to 'school_admin' for the target school,
-    allowing the Website Admin to log in and manage the school directly.
+    Registers the school in active_school_logins and binds session role to 'school_admin',
+    allowing Website Admin to manage multiple schools simultaneously.
     """
     school = get_object_or_404(School, id=school_id)
+    active_logins = dict(request.session.get('active_school_logins', {}))
+
+    # Retain platform master in multi-school session
+    active_logins['platform'] = {
+        'user_id': request.user.id,
+        'username': request.user.username,
+        'school_name': 'Platform Control',
+        'school_slug': 'platform',
+        'role': 'website_admin',
+        'role_display': 'Website Admin',
+        'full_name': 'Website Administrator',
+    }
+
+    # Record target school in active logins
+    active_logins[school.slug] = {
+        'user_id': request.user.id,
+        'username': request.user.username,
+        'school_name': school.name,
+        'school_slug': school.slug,
+        'role': 'school_admin',
+        'role_display': 'School Admin',
+        'full_name': f"Website Admin ({school.name})",
+    }
+
+    request.session['active_school_logins'] = active_logins
     request.session['login_role'] = 'school_admin'
     request.session['current_school_slug'] = school.slug
     request.school = school

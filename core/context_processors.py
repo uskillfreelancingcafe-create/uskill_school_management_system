@@ -27,8 +27,17 @@ def school_context(request):
     if not active_session:
         active_session = AcademicSession.objects.filter(is_current=True).first()
 
+    session = getattr(request, 'session', None)
+    active_logins = session.get('active_school_logins', {}) if session else {}
+    current_school_slug = session.get('current_school_slug', '') if session else ''
+    active_school_logins_list = list(active_logins.values())
+
     return {
         'school': school,
         'current_school': school,
         'active_session': active_session,
+        'active_school_logins': active_logins,
+        'active_school_logins_list': active_school_logins_list,
+        'has_multiple_schools': len(active_school_logins_list) > 1,
+        'current_school_slug': current_school_slug,
     }
