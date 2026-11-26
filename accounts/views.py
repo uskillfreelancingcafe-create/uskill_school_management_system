@@ -412,9 +412,13 @@ class RoleBasedLoginView(LoginView):
 def switch_active_school(request, slug):
     """
     1-Click School Account Switcher:
-    Switches active school context among currently logged-in schools
-    without requiring re-entering passwords or logging out.
+    Exclusive to Platform Website Administrators (SuperAdmins) to manage multiple schools.
+    Regular school admins are strictly restricted to their own institution.
     """
+    if not request.user.is_superuser and request.session.get('login_role') != 'website_admin':
+        messages.error(request, "Permission denied. School switching is restricted to Platform Website Administrators.")
+        return redirect('dashboard')
+
     active_logins = request.session.get('active_school_logins', {})
 
     # Switching to Website Admin Platform Master
@@ -460,9 +464,12 @@ def switch_active_school(request, slug):
 @login_required
 def logout_school(request, slug):
     """
-    Signs out of a single school tenant in a multi-school session.
-    If no other schools remain, logs out completely.
+    Signs out of a single school tenant in a multi-school session (Website Admin).
     """
+    if not request.user.is_superuser and request.session.get('login_role') != 'website_admin':
+        messages.error(request, "Permission denied.")
+        return redirect('dashboard')
+
     active_logins = dict(request.session.get('active_school_logins', {}))
     removed = active_logins.pop(slug, None)
     request.session['active_school_logins'] = active_logins

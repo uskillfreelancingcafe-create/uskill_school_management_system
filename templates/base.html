@@ -487,48 +487,48 @@
                         <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">{{ user.get_role_display }}</span>
                         {% endif %}
 
-                        <!-- Multi-School Institution Switcher -->
-                        {% if active_school_logins_list %}
+                        <!-- Multi-School Institution Switcher (Website Admin Only) -->
+                        {% if user.is_superuser and active_school_logins_list %}
                         <div class="dropdown">
                             <button class="btn btn-light btn-sm rounded-pill dropdown-toggle d-flex align-items-center gap-2 border px-3 shadow-sm"
-                                    type="button" data-bs-toggle="dropdown" title="Active School Switcher">
-                                <i class="bi bi-building-check text-primary"></i>
+                                    type="button" data-bs-toggle="dropdown" title="Website Admin School Switcher">
+                                <i class="bi bi-buildings text-danger"></i>
                                 <span class="fw-semibold d-none d-md-inline" style="max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                     {{ school.name|default:"School" }}
                                 </span>
                                 {% if active_school_logins_list|length > 1 %}
-                                <span class="badge bg-primary rounded-pill small" title="{{ active_school_logins_list|length }} schools logged in">{{ active_school_logins_list|length }}</span>
+                                <span class="badge bg-danger rounded-pill small" title="{{ active_school_logins_list|length }} schools managed">{{ active_school_logins_list|length }}</span>
                                 {% endif %}
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-2" style="min-width: 270px;">
                                 <li class="dropdown-header d-flex align-items-center justify-content-between text-uppercase small fw-bold text-muted px-2 py-1">
-                                    <span><i class="bi bi-buildings me-1"></i> Active Schools</span>
-                                    <span class="badge bg-light text-dark border">{{ active_school_logins_list|length }} Signed In</span>
+                                    <span><i class="bi bi-shield-shaded me-1 text-danger"></i> Managed Schools</span>
+                                    <span class="badge bg-light text-dark border">{{ active_school_logins_list|length }} Active</span>
                                 </li>
                                 {% for item in active_school_logins_list %}
                                 <li>
-                                    <div class="d-flex align-items-center justify-content-between rounded-3 px-2 py-1 my-1 {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}bg-primary-subtle border border-primary-subtle{% else %}hover-bg-light{% endif %}">
+                                    <div class="d-flex align-items-center justify-content-between rounded-3 px-2 py-1 my-1 {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}bg-danger-subtle border border-danger-subtle{% else %}hover-bg-light{% endif %}">
                                         <a href="{% url 'switch_active_school' item.school_slug %}" class="text-decoration-none text-dark flex-grow-1 d-flex align-items-center gap-2 py-1">
-                                            <div class="rounded-circle {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}bg-primary text-white{% else %}bg-light text-muted border{% endif %} d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px; font-size: 0.85rem;">
+                                            <div class="rounded-circle {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}bg-danger text-white{% else %}bg-light text-muted border{% endif %} d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px; font-size: 0.85rem;">
                                                 <i class="bi bi-building"></i>
                                             </div>
                                             <div class="text-truncate" style="max-width: 170px;">
                                                 <div class="fw-semibold text-truncate small">{{ item.school_name }}</div>
-                                                <small class="text-muted d-block" style="font-size: 0.72rem;">@{{ item.username }} &bull; {{ item.role_display }}</small>
+                                                <small class="text-muted d-block" style="font-size: 0.72rem;">{{ item.role_display }}</small>
                                             </div>
                                         </a>
                                         {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}
-                                        <span class="badge bg-primary text-white rounded-pill px-2 py-1 ms-1" title="Currently Active"><i class="bi bi-check-lg"></i></span>
+                                        <span class="badge bg-danger text-white rounded-pill px-2 py-1 ms-1" title="Currently Active"><i class="bi bi-check-lg"></i></span>
                                         {% else %}
-                                        <a href="{% url 'logout_school' item.school_slug %}" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Sign out of {{ item.school_name }}"><i class="bi bi-x-circle"></i></a>
+                                        <a href="{% url 'logout_school' item.school_slug %}" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Remove {{ item.school_name }} from active list"><i class="bi bi-x-circle"></i></a>
                                         {% endif %}
                                     </div>
                                 </li>
                                 {% endfor %}
                                 <li><hr class="dropdown-divider my-2"></li>
                                 <li>
-                                    <a class="dropdown-item rounded-3 d-flex align-items-center gap-2 text-primary py-2 fw-semibold" href="{% url 'login' %}">
-                                        <i class="bi bi-plus-circle-fill"></i> <span>Sign In to Another School...</span>
+                                    <a class="dropdown-item rounded-3 d-flex align-items-center gap-2 text-danger py-2 fw-semibold" href="{% url 'platform_dashboard' %}">
+                                        <i class="bi bi-grid-fill"></i> <span>Manage All Schools...</span>
                                     </a>
                                 </li>
                             </ul>

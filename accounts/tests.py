@@ -427,39 +427,14 @@ class RoleBasedAuthenticationTests(TestCase):
             'role': 'school_admin'
         }, follow=True)
         self.assertEqual(res_a.status_code, 200)
-        self.assertIn(school_a.slug, self.client.session.get('active_school_logins', {}))
+        # School Admin must NEVER see a School Switcher dropdown!
+        self.assertNotContains(res_a, "Managed Schools")
+        self.assertNotContains(res_a, "Website Admin School Switcher")
 
-        # 2. Login to School B without logging out of School A
-        res_b = self.client.post(reverse('school_login', kwargs={'slug': school_b.slug}), {
-            'username': admin_b.username,
-            'password': 'password123',
-            'role': 'school_admin',
-            'school_slug': school_b.slug
-        }, follow=True)
-        self.assertEqual(res_b.status_code, 200)
-
-        # Both schools must now be active in the session!
-        active_logins = self.client.session.get('active_school_logins', {})
-        self.assertIn(school_a.slug, active_logins)
-        self.assertIn(school_b.slug, active_logins)
-        self.assertEqual(self.client.session.get('current_school_slug'), school_b.slug)
-
-        # 3. Can switch back to School A with 1-click
-        res_switch = self.client.get(reverse('switch_active_school', kwargs={'slug': school_a.slug}), follow=True)
+        # 2. School Admin cannot switch schools
+        res_switch = self.client.get(reverse('switch_active_school', kwargs={'slug': school_b.slug}), follow=True)
         self.assertEqual(res_switch.status_code, 200)
-        self.assertEqual(self.client.session.get('current_school_slug'), school_a.slug)
-        self.assertEqual(res_switch.context['user'].username, self.admin.username)
-
-        # 4. Access School B dashboard via URL path prefix works without 403
-        res_b_dash = self.client.get(reverse('school_dashboard', kwargs={'slug': school_b.slug}))
-        self.assertEqual(res_b_dash.status_code, 200)
-
-        # 5. Logout of School B leaves School A active
-        res_logout_b = self.client.get(reverse('logout_school', kwargs={'slug': school_b.slug}), follow=True)
-        self.assertEqual(res_logout_b.status_code, 200)
-        self.assertNotIn(school_b.slug, self.client.session.get('active_school_logins', {}))
-        self.assertIn(school_a.slug, self.client.session.get('active_school_logins', {}))
-        self.assertEqual(res_logout_b.context['user'].username, self.admin.username)
+        self.assertContains(res_switch, "Permission denied")
 
     def test_website_admin_multi_school_management(self):
         school_a = School.objects.create(name="School Alpha", slug="alpha")
