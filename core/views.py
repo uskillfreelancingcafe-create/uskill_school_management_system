@@ -98,6 +98,10 @@ def dashboard(request):
     if getattr(request.user, 'is_teacher', False) and not request.user.is_school_admin:
         return teacher_dashboard(request)
 
+    # SuperAdmin / Platform Owner lands on their Platform Dashboard to manage schools
+    if request.user.is_superuser and not getattr(request.user, 'school_id', None) and not request.GET.get('school_view'):
+        return redirect('platform_dashboard')
+
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     this_year = today.year
     this_month = today.month
@@ -820,11 +824,17 @@ def school_register(request):
     return render(request, 'core/school_register.html', {'form': form})
 
 
+@login_required
 def school_explore(request):
     """
     Public School Directory:
-    Lists participating institutions using the SaaS platform with search and portal links.
+    Accessible only to the Platform SuperAdmin to monitor participating institutions.
+    Regular school users and public visitors are redirected to prevent cross-school data visibility.
     """
+    if not request.user.is_superuser:
+        messages.warning(request, "Access restricted: Institution network directory is only available to platform administrators.")
+        return redirect('dashboard')
+
     query = request.GET.get('q', '').strip()
     schools = School.objects.filter(is_active=True).annotate(
         students_count=Count('students', filter=Q(students__is_active=True))

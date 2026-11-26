@@ -8,17 +8,17 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-danger text-white rounded-pill px-3 py-1 text-uppercase fw-bold">Platform Master</span>
-                <h3 class="fw-bold text-dark m-0">SaaS Multi-School Management Hub</h3>
+                <span class="badge bg-danger text-white rounded-pill px-3 py-1 text-uppercase fw-bold">Platform Master Control</span>
+                <h3 class="fw-bold text-dark m-0">My Platform Dashboard</h3>
             </div>
-            <small class="text-muted">Master control panel monitoring all 100+ tenant school institutions across the platform</small>
+            <small class="text-muted">Centralized command center to monitor, provision, and manage all school tenants on the platform</small>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-3 shadow-sm fw-semibold">
+            <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
                 <i class="bi bi-plus-circle me-1"></i> Provision New School
             </a>
-            <a href="{% url 'school_explore' %}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-                <i class="bi bi-buildings me-1"></i> Public Directory
+            <a href="/admin/" class="btn btn-outline-dark rounded-pill px-3 fw-semibold" target="_blank">
+                <i class="bi bi-gear-fill me-1"></i> Django Admin
             </a>
         </div>
     </div>
@@ -137,14 +137,27 @@
                             {% endif %}
                         </td>
                         <td class="text-end pe-4">
-                            <div class="btn-group">
+                            <div class="d-flex align-items-center justify-content-end gap-1">
+                                <a href="/s/{{ sc.slug }}/dashboard/?school_view=1" 
+                                   class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"
+                                   title="Enter and manage this school's portal">
+                                    <i class="bi bi-box-arrow-in-right me-1"></i> Enter Portal
+                                </a>
+                                <a href="/s/{{ sc.slug }}/" target="_blank"
+                                   class="btn btn-sm btn-light border rounded-circle"
+                                   style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                   title="View School Public Website">
+                                    <i class="bi bi-globe"></i>
+                                </a>
                                 <a href="{% url 'platform_toggle_school' sc.id %}" 
-                                   class="btn btn-sm {% if sc.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} rounded-pill px-3"
-                                   onclick="return confirm('Are you sure you want to {% if sc.is_active %}suspend{% else %}activate{% endif %} {{ sc.name }}?');">
+                                   class="btn btn-sm {% if sc.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} rounded-circle"
+                                   style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                   onclick="return confirm('Are you sure you want to {% if sc.is_active %}suspend{% else %}activate{% endif %} {{ sc.name }}?');"
+                                   title="{% if sc.is_active %}Suspend Institution{% else %}Activate Institution{% endif %}">
                                     {% if sc.is_active %}
-                                    <i class="bi bi-pause-fill me-1"></i> Suspend
+                                    <i class="bi bi-pause-fill"></i>
                                     {% else %}
-                                    <i class="bi bi-play-fill me-1"></i> Activate
+                                    <i class="bi bi-play-fill"></i>
                                     {% endif %}
                                 </a>
                             </div>

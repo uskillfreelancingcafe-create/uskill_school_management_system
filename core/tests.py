@@ -825,6 +825,14 @@ class MultiTenantDataIsolationTests(TestCase):
         self.assertIn("Institution Boundary Protection", res.content.decode('utf-8'))
 
     def test_directory_lists_active_schools(self):
+        # Regular school admin is blocked and redirected to dashboard for privacy
+        self.client.force_login(self.admin_a)
+        res_admin = self.client.get(reverse('school_explore'))
+        self.assertRedirects(res_admin, reverse('dashboard'))
+
+        # Only SuperAdmin can view the platform directory
+        superuser = User.objects.create_superuser(username="boss_dir", password="password123")
+        self.client.force_login(superuser)
         res = self.client.get(reverse('school_explore'))
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "School Alpha")
@@ -862,7 +870,12 @@ class PlatformSuperadminTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'core/platform_dashboard.html')
         self.assertContains(res, "Starlight Academy")
-        self.assertContains(res, "SaaS Multi-School Management Hub")
+        self.assertContains(res, "My Platform Dashboard")
+
+    def test_superuser_redirected_to_platform_dashboard_from_default_dashboard(self):
+        self.client.force_login(self.superuser)
+        res = self.client.get(reverse('dashboard'))
+        self.assertRedirects(res, reverse('platform_dashboard'))
 
     def test_platform_toggle_school_suspension(self):
         self.client.force_login(self.superuser)
