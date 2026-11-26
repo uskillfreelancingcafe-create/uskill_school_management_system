@@ -262,27 +262,37 @@ class ModernUserManagementTests(TestCase):
         self.assertIsNone(self.teacher.initial_password)
         self.assertFalse(self.teacher.must_change_password)
 
-    def test_demo_role_login_website_admin(self):
-        superuser = User.objects.create_superuser(username="super_test_boss", password="pw")
-        res = self.client.get(reverse('demo_role_login', args=['website_admin']), follow=True)
+    def test_login_page_renders_role_options(self):
+        res = self.client.get(reverse('login'))
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.context['user'].username, superuser.username)
-        self.assertTrue(res.context['user'].is_superuser)
+        self.assertContains(res, "School Admin")
+        self.assertContains(res, "Student / Parent")
+        self.assertContains(res, "Website Admin")
+        self.assertContains(res, "See as Public")
 
-    def test_demo_role_login_school_admin(self):
-        res = self.client.get(reverse('demo_role_login', args=['school_admin']), follow=True)
+    def test_login_with_valid_credentials(self):
+        post_data = {
+            'username': self.admin.username,
+            'password': 'password123'
+        }
+        res = self.client.post(reverse('login'), post_data, follow=True)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.context['user'].role, User.Role.ADMIN)
+        self.assertTrue(res.context['user'].is_authenticated)
+        self.assertEqual(res.context['user'].username, self.admin.username)
 
-    def test_demo_role_login_student(self):
-        res = self.client.get(reverse('demo_role_login', args=['student']), follow=True)
+    def test_login_with_invalid_credentials_fails(self):
+        post_data = {
+            'username': self.admin.username,
+            'password': 'wrongpassword'
+        }
+        res = self.client.post(reverse('login'), post_data)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.context['user'].role, User.Role.STUDENT)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(res.context['form'], None, "Please enter a correct username and password. Note that both fields may be case-sensitive.")
 
-    def test_demo_role_login_invalid_role(self):
-        res = self.client.get(reverse('demo_role_login', args=['invalid_role']), follow=True)
+    def test_public_website_accessible_without_login(self):
+        res = self.client.get(reverse('public_home'))
         self.assertEqual(res.status_code, 200)
-        self.assertTemplateUsed(res, 'accounts/login.html')
 
 
 

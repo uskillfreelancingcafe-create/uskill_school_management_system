@@ -1,5 +1,4 @@
 {% extends 'base.html' %}
-{% load crispy_forms_tags %}
 
 {% block title %}Sign In - EduManage{% endblock %}
 
@@ -8,23 +7,24 @@
     <div class="col-xl-11 col-lg-12">
         <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white">
             <div class="row g-0">
-                <!-- Left Panel: Fast 1-Click Role Login & Public Visitor Option -->
-                <div class="col-lg-6 bg-light p-4 p-md-5 border-end">
+                <!-- Left Panel: Role Selection & Public Option -->
+                <div class="col-lg-5 bg-light p-4 p-md-5 border-end">
                     <div class="mb-4">
                         <span class="badge bg-primary-subtle text-primary fw-bold text-uppercase rounded-pill px-3 py-2 mb-2">
-                            <i class="bi bi-speedometer2 me-1"></i> Quick Role Selection
+                            <i class="bi bi-person-badge-fill me-1"></i> Access Portals
                         </span>
-                        <h4 class="fw-bold text-dark m-0">Choose How to Access</h4>
-                        <p class="text-muted small mt-1">Select your access role to sign in instantly or explore the school public site</p>
+                        <h4 class="fw-bold text-dark m-0">Choose Access Role</h4>
+                        <p class="text-muted small mt-1">Select your role to sign in with your credentials, or view the site as a public guest.</p>
                     </div>
 
                     <div class="d-flex flex-column gap-3">
                         <!-- 1. School Admin (Principal) -->
-                        <div class="card border shadow-sm rounded-4 bg-white p-3">
+                        <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
+                             id="card-school_admin" onclick="selectRole('school_admin')">
                             <div class="d-flex align-items-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-                                         style="width: 48px; height: 48px; font-size: 1.3rem;">
+                                         style="width: 46px; height: 46px; font-size: 1.25rem;">
                                         <i class="bi bi-building-gear"></i>
                                     </div>
                                     <div>
@@ -35,18 +35,19 @@
                                         <small class="text-muted d-block" style="font-size: 0.78rem;">Manage school academics, teachers, exams &amp; finances</small>
                                     </div>
                                 </div>
-                                <a href="{% url 'demo_role_login' 'school_admin' %}" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3 flex-shrink-0">
-                                    Sign In <i class="bi bi-arrow-right ms-1"></i>
-                                </a>
+                                <span class="badge bg-primary rounded-pill px-2 py-1 role-active-indicator" id="indicator-school_admin">
+                                    <i class="bi bi-check-lg"></i>
+                                </span>
                             </div>
                         </div>
 
                         <!-- 2. Student / Parent Portal -->
-                        <div class="card border shadow-sm rounded-4 bg-white p-3">
+                        <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
+                             id="card-student" onclick="selectRole('student')">
                             <div class="d-flex align-items-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="rounded-4 bg-success text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-                                         style="width: 48px; height: 48px; font-size: 1.3rem;">
+                                         style="width: 46px; height: 46px; font-size: 1.25rem;">
                                         <i class="bi bi-backpack-fill"></i>
                                     </div>
                                     <div>
@@ -54,43 +55,44 @@
                                             <h6 class="fw-bold text-dark m-0">Student / Parent</h6>
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small">Portal</span>
                                         </div>
-                                        <small class="text-muted d-block" style="font-size: 0.78rem;">View report cards, exam marks, attendance &amp; fee invoices</small>
+                                        <small class="text-muted d-block" style="font-size: 0.78rem;">View marks, report cards, attendance &amp; invoices</small>
                                     </div>
                                 </div>
-                                <a href="{% url 'demo_role_login' 'student' %}" class="btn btn-sm btn-outline-success fw-semibold rounded-pill px-3 flex-shrink-0">
-                                    Sign In <i class="bi bi-arrow-right ms-1"></i>
-                                </a>
+                                <span class="badge bg-success rounded-pill px-2 py-1 role-active-indicator d-none" id="indicator-student">
+                                    <i class="bi bi-check-lg"></i>
+                                </span>
                             </div>
                         </div>
 
                         <!-- 3. Website Admin (Platform Owner) -->
-                        <div class="card border shadow-sm rounded-4 bg-white p-3">
+                        <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
+                             id="card-website_admin" onclick="selectRole('website_admin')">
                             <div class="d-flex align-items-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="rounded-4 bg-danger text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-                                         style="width: 48px; height: 48px; font-size: 1.3rem;">
+                                         style="width: 46px; height: 46px; font-size: 1.25rem;">
                                         <i class="bi bi-shield-shaded"></i>
                                     </div>
                                     <div>
                                         <div class="d-flex align-items-center gap-2">
                                             <h6 class="fw-bold text-dark m-0">Website Admin</h6>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill small">Platform Owner</span>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill small">Platform</span>
                                         </div>
-                                        <small class="text-muted d-block" style="font-size: 0.78rem;">SuperAdmin hub: provision &amp; oversee all school tenants</small>
+                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Master command center managing all 100+ schools</small>
                                     </div>
                                 </div>
-                                <a href="{% url 'demo_role_login' 'website_admin' %}" class="btn btn-sm btn-outline-danger fw-semibold rounded-pill px-3 flex-shrink-0">
-                                    Sign In <i class="bi bi-arrow-right ms-1"></i>
-                                </a>
+                                <span class="badge bg-danger rounded-pill px-2 py-1 role-active-indicator d-none" id="indicator-website_admin">
+                                    <i class="bi bi-check-lg"></i>
+                                </span>
                             </div>
                         </div>
 
-                        <!-- 4. See as Public -->
-                        <div class="card border border-info-subtle shadow-sm rounded-4 bg-white p-3">
+                        <!-- 4. See as Public (Guest Mode) -->
+                        <div class="card border border-info-subtle rounded-4 bg-white p-3 shadow-sm">
                             <div class="d-flex align-items-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="rounded-4 bg-info text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-                                         style="width: 48px; height: 48px; font-size: 1.3rem;">
+                                         style="width: 46px; height: 46px; font-size: 1.25rem;">
                                         <i class="bi bi-globe2"></i>
                                     </div>
                                     <div>
@@ -98,46 +100,107 @@
                                             <h6 class="fw-bold text-dark m-0">See as Public</h6>
                                             <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill small">Guest</span>
                                         </div>
-                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Browse the school's public website &amp; notices without signing in</small>
+                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Browse the school's public website &amp; notices</small>
                                     </div>
                                 </div>
                                 <a href="{% url 'public_home' %}" class="btn btn-sm btn-info text-white fw-semibold rounded-pill px-3 flex-shrink-0">
-                                    <i class="bi bi-eye me-1"></i> Browse
+                                    <i class="bi bi-eye me-1"></i> Browse &rarr;
                                 </a>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Right Panel: Standard Manual Credential Login -->
-                <div class="col-lg-6 p-4 p-md-5 d-flex flex-column justify-content-between">
+                <!-- Right Panel: Credential Authentication Form -->
+                <div class="col-lg-7 p-4 p-md-5 d-flex flex-column justify-content-between">
                     <div>
+                        <!-- Role Title & Description -->
                         <div class="mb-4">
-                            <div class="bg-primary text-white d-inline-flex p-3 rounded-circle mb-3 shadow-sm">
-                                <i class="bi bi-mortarboard-fill fs-3"></i>
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="badge bg-primary text-white rounded-pill px-3 py-1 fw-bold text-uppercase" id="roleBadge">School Admin</span>
                             </div>
-                            <h4 class="fw-bold text-dark m-0">Account Sign In</h4>
-                            <p class="text-muted small mt-1">Or sign in with your designated username and password</p>
+                            <h4 class="fw-bold text-dark m-0" id="loginTitle">School Administrator Sign In</h4>
+                            <p class="text-muted small mt-1 m-0" id="loginDesc">Please enter your institutional username and password to proceed.</p>
                         </div>
 
-                        <form method="post">
-                            {% csrf_token %}
-                            {{ form|crispy }}
-                            <div class="d-flex justify-content-end mb-3">
-                                <button type="button" class="btn btn-link p-0 text-decoration-none small text-muted" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">
-                                    <i class="bi bi-question-circle me-1"></i>Forgot password?
-                                </button>
+                        <!-- Form Error Banner -->
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                                <div>
+                                    <strong class="d-block">Invalid Credentials</strong>
+                                    <small>{{ form.non_field_errors.0 }}</small>
+                                </div>
                             </div>
-                            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold shadow-sm rounded-pill">
-                                <i class="bi bi-box-arrow-in-right me-2"></i> Sign In to Account
+                        </div>
+                        {% endif %}
+
+                        <!-- Sample Helper Pill -->
+                        <div class="alert alert-light border rounded-3 py-2 px-3 small mb-3 d-flex align-items-center justify-content-between" id="demoHelperAlert">
+                            <span class="text-muted small" id="demoFillContainer">
+                                <i class="bi bi-info-circle me-1"></i>Sample: <code>dr_farhana / pass1234</code>
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.75rem;" id="btnFillDemo">
+                                <i class="bi bi-magic me-1"></i>Fill sample
+                            </button>
+                        </div>
+
+                        <!-- Sign In Form (Submits to standard Django LoginView) -->
+                        <form method="post" action="{% url 'login' %}">
+                            {% csrf_token %}
+
+                            <!-- Username Field -->
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small text-muted" id="usernameLabel">
+                                    <i class="bi bi-person me-1"></i>Admin / Teacher Username <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-at text-muted"></i></span>
+                                    <input type="text" name="username" id="id_username" class="form-control border-start-0 font-monospace" 
+                                           placeholder="Enter username" required autofocus autocomplete="username"
+                                           value="{{ form.username.value|default:'' }}">
+                                </div>
+                                {% if form.username.errors %}
+                                <div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <!-- Password Field -->
+                            <div class="mb-4">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-semibold small text-muted m-0">
+                                        <i class="bi bi-lock me-1"></i>Password <span class="text-danger">*</span>
+                                    </label>
+                                    <button type="button" class="btn btn-link p-0 text-decoration-none small text-muted" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">
+                                        <i class="bi bi-question-circle me-1"></i>Forgot password?
+                                    </button>
+                                </div>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-key text-muted"></i></span>
+                                    <input type="password" name="password" id="id_password" class="form-control border-start-0 border-end-0" 
+                                           placeholder="Enter password" required autocomplete="current-password">
+                                    <button type="button" class="btn btn-outline-secondary border-start-0" onclick="togglePasswordVisibility('id_password', this)">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                                {% if form.password.errors %}
+                                <div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <!-- Submit Button -->
+                            <button type="submit" id="submitBtn" class="btn btn-primary w-100 py-2 fw-semibold shadow-sm rounded-pill">
+                                <i class="bi bi-box-arrow-in-right me-2"></i> Sign In
                             </button>
                         </form>
                     </div>
 
+                    <!-- Footer -->
                     <div class="pt-4 border-top mt-4 text-center">
                         <small class="text-muted">
                             Need help? <a href="#" class="text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">Password recovery guide</a> &bull;
-                            <a href="{% url 'public_home' %}" class="text-decoration-none text-muted">Visit Public Site</a>
+                            <a href="{% url 'public_home' %}" class="text-decoration-none text-muted">Browse Public Website</a>
                         </small>
                     </div>
                 </div>
@@ -182,4 +245,117 @@
         </div>
     </div>
 </div>
+
+<script>
+let currentSelectedRole = 'school_admin';
+
+function selectRole(roleKey) {
+    currentSelectedRole = roleKey;
+
+    // Reset card borders
+    ['school_admin', 'student', 'website_admin'].forEach(r => {
+        const card = document.getElementById('card-' + r);
+        const indicator = document.getElementById('indicator-' + r);
+        if (card) {
+            card.classList.remove('border-primary', 'border-success', 'border-danger', 'bg-light');
+            card.classList.add('border');
+        }
+        if (indicator) {
+            indicator.classList.add('d-none');
+        }
+    });
+
+    const activeCard = document.getElementById('card-' + roleKey);
+    const activeIndicator = document.getElementById('indicator-' + roleKey);
+    const roleBadge = document.getElementById('roleBadge');
+    const titleEl = document.getElementById('loginTitle');
+    const descEl = document.getElementById('loginDesc');
+    const usernameLabel = document.getElementById('usernameLabel');
+    const usernameInput = document.getElementById('id_username');
+    const submitBtn = document.getElementById('submitBtn');
+    const demoFillContainer = document.getElementById('demoFillContainer');
+    const btnFillDemo = document.getElementById('btnFillDemo');
+
+    if (roleKey === 'school_admin') {
+        if (activeCard) activeCard.classList.add('border-primary', 'bg-light');
+        if (activeIndicator) activeIndicator.classList.remove('d-none');
+        roleBadge.className = 'badge bg-primary text-white rounded-pill px-3 py-1 fw-bold text-uppercase';
+        roleBadge.textContent = 'School Admin';
+        titleEl.textContent = 'School Administrator Sign In';
+        descEl.textContent = 'Enter institutional administrator or staff credentials to manage the school.';
+        usernameLabel.innerHTML = '<i class="bi bi-person me-1"></i>Admin / Teacher Username <span class="text-danger">*</span>';
+        usernameInput.placeholder = 'e.g. dr_farhana';
+        submitBtn.className = 'btn btn-primary w-100 py-2 fw-semibold shadow-sm rounded-pill';
+        submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i> Sign In as School Admin';
+        demoFillContainer.innerHTML = '<i class="bi bi-info-circle me-1"></i>Sample: <code>dr_farhana / pass1234</code>';
+        btnFillDemo.onclick = function() { fillCredentials('dr_farhana', 'pass1234'); };
+    } else if (roleKey === 'student') {
+        if (activeCard) activeCard.classList.add('border-success', 'bg-light');
+        if (activeIndicator) activeIndicator.classList.remove('d-none');
+        roleBadge.className = 'badge bg-success text-white rounded-pill px-3 py-1 fw-bold text-uppercase';
+        roleBadge.textContent = 'Student / Parent';
+        titleEl.textContent = 'Student & Parent Portal Sign In';
+        descEl.textContent = 'Enter student admission ID or portal username and password to view grades & invoices.';
+        usernameLabel.innerHTML = '<i class="bi bi-person me-1"></i>Admission ID / Username <span class="text-danger">*</span>';
+        usernameInput.placeholder = 'e.g. 20269001';
+        submitBtn.className = 'btn btn-success w-100 py-2 fw-semibold shadow-sm rounded-pill';
+        submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i> Sign In to Student Portal';
+        demoFillContainer.innerHTML = '<i class="bi bi-info-circle me-1"></i>Sample: <code>20269001 / student123</code>';
+        btnFillDemo.onclick = function() { fillCredentials('20269001', 'student123'); };
+    } else if (roleKey === 'website_admin') {
+        if (activeCard) activeCard.classList.add('border-danger', 'bg-light');
+        if (activeIndicator) activeIndicator.classList.remove('d-none');
+        roleBadge.className = 'badge bg-danger text-white rounded-pill px-3 py-1 fw-bold text-uppercase';
+        roleBadge.textContent = 'Website Admin';
+        titleEl.textContent = 'Website Admin (Platform Master) Sign In';
+        descEl.textContent = 'Enter master platform credentials to access the central Multi-School Hub.';
+        usernameLabel.innerHTML = '<i class="bi bi-shield-lock me-1"></i>SuperAdmin Username <span class="text-danger">*</span>';
+        usernameInput.placeholder = 'e.g. Masum';
+        submitBtn.className = 'btn btn-danger w-100 py-2 fw-semibold shadow-sm rounded-pill';
+        submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i> Sign In as Website Admin';
+        demoFillContainer.innerHTML = '<i class="bi bi-info-circle me-1"></i>Platform SuperAdmin: <code>Masum</code>';
+        btnFillDemo.onclick = function() { fillCredentials('Masum', ''); };
+    }
+}
+
+function fillCredentials(username, password) {
+    const uInput = document.getElementById('id_username');
+    const pInput = document.getElementById('id_password');
+    uInput.value = username;
+    pInput.value = password;
+    if (!password) {
+        pInput.focus();
+    }
+}
+
+function togglePasswordVisibility(inputId, btn) {
+    const input = document.getElementById(inputId);
+    const icon = btn.querySelector('i');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.remove('bi-eye');
+        icon.classList.add('bi-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.remove('bi-eye-slash');
+        icon.classList.add('bi-eye');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialRole = urlParams.get('role') || 'school_admin';
+    selectRole(initialRole);
+});
+</script>
+
+<style>
+.cursor-pointer {
+    cursor: pointer;
+}
+.role-select-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.08) !important;
+}
+</style>
 {% endblock %}
