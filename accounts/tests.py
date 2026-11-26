@@ -472,6 +472,95 @@ class RoleBasedAuthenticationTests(TestCase):
         self.assertEqual(res_master.status_code, 200)
         self.assertEqual(self.client.session.get('login_role'), 'website_admin')
 
+    def test_pending_school_admin_cannot_login_and_sees_pending_message(self):
+        school_pending = School.objects.create(
+            name="Pending Academy",
+            slug="pending-acad",
+            status=School.Status.PENDING,
+            is_active=False
+        )
+        pending_admin = User.objects.create_user(
+            username="pending_admin_u",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=school_pending,
+            is_active=False
+        )
+        res = self.client.post(reverse('login'), {
+            'username': pending_admin.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertContains(res, "Access Pending: Your school registration for &#x27;Pending Academy&#x27; is currently pending review &amp; approval")
+
+    def test_rejected_school_admin_cannot_login_and_sees_rejected_message(self):
+        school_rejected = School.objects.create(
+            name="Rejected Academy",
+            slug="rejected-acad",
+            status=School.Status.REJECTED,
+            rejection_reason="Unverified EIIN credentials.",
+            is_active=False
+        )
+        rejected_admin = User.objects.create_user(
+            username="rejected_admin_u",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=school_rejected,
+            is_active=False
+        )
+        res = self.client.post(reverse('login'), {
+            'username': rejected_admin.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertContains(res, "Access Declined: The registration for &#x27;Rejected Academy&#x27; was not approved")
+        self.assertContains(res, "Unverified EIIN credentials.")
+
+    def test_approved_school_admin_can_login_and_manage_passwords(self):
+        # 1. Approved school
+        school_ok = School.objects.create(
+            name="Emerald Heights",
+            slug="emerald",
+            status=School.Status.APPROVED,
+            is_active=True
+        )
+        emerald_admin = User.objects.create_user(
+            username="emerald_principal",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=school_ok,
+            is_active=True
+        )
+        # Teacher in same school
+        emerald_teacher = User.objects.create_user(
+            username="emerald_teacher_1",
+            password="old_password_1",
+            role=User.Role.TEACHER,
+            school=school_ok,
+            is_active=True
+        )
+
+        # 2. Login as School Admin
+        login_res = self.client.post(reverse('login'), {
+            'username': emerald_admin.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        }, follow=True)
+        self.assertEqual(login_res.status_code, 200)
+        self.assertTrue(login_res.context['user'].is_authenticated)
+
+        # 3. School admin resets teacher's password
+        reset_res = self.client.post(reverse('user_change_password', args=[emerald_teacher.id]), {
+            'password': 'NewTeacherPassword2026!'
+        }, follow=True)
+        self.assertEqual(reset_res.status_code, 200)
+        emerald_teacher.refresh_from_db()
+        self.assertTrue(emerald_teacher.check_password('NewTeacherPassword2026!'))
+
 
 
 

@@ -293,6 +293,11 @@
                                 </li>
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li>
+                                    <a class="dropdown-item py-2 px-3 rounded-3 text-center small text-success fw-semibold" href="{% url 'school_register' %}">
+                                        <i class="bi bi-building-add me-1"></i> Sign Up Your School &rarr;
+                                    </a>
+                                </li>
+                                <li>
                                     <a class="dropdown-item py-2 px-3 rounded-3 text-center small text-primary fw-semibold" href="{% url 'login' %}">
                                         <i class="bi bi-key me-1"></i> More Sign In Options &rarr;
                                     </a>
@@ -848,6 +853,9 @@
                     <div class="d-grid gap-2">
                         <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm fw-semibold rounded-pill">
                             <i class="bi bi-person-fill-lock me-1"></i> Sign In to Portal
+                        </a>
+                        <a href="{% url 'school_register' %}" class="btn btn-outline-info btn-sm fw-semibold rounded-pill">
+                            <i class="bi bi-building-add me-1"></i> Sign Up Your School
                         </a>
                         {% if user.is_authenticated %}
                         <a href="{% url 'dashboard' %}" class="btn btn-primary btn-sm fw-semibold rounded-pill">

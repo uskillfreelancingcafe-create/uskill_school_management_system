@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block title %}Application Submitted - EduManage{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center py-4" style="min-height: 75vh;">
+    <div class="col-lg-8 col-xl-7">
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white text-center p-4 p-md-5">
+            <!-- Icon Badge -->
+            <div class="mb-3">
+                <span class="badge bg-warning-subtle text-warning-emphasis p-4 rounded-circle fs-1 shadow-sm">
+                    <i class="bi bi-hourglass-split"></i>
+                </span>
+            </div>
+
+            <!-- Header -->
+            <span class="badge bg-primary-subtle text-primary fw-bold text-uppercase rounded-pill px-3 py-2 mx-auto mb-2" style="font-size: 0.75rem;">
+                <i class="bi bi-building-check me-1"></i> School Registration Received
+            </span>
+            <h3 class="fw-bold text-dark mb-2">Application Submitted for Review!</h3>
+            <p class="text-muted mb-4 mx-auto" style="max-width: 520px;">
+                Thank you for registering <strong>{{ school.name }}</strong> on EduManage. 
+                Your registration application has been logged and is awaiting approval by the Platform Website Administrator.
+            </p>
+
+            <!-- Registration Summary Card -->
+            <div class="card border rounded-4 bg-light p-4 mb-4 text-start">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <small class="text-muted d-block">Institution Name</small>
+                        <strong class="text-dark fs-6">{{ school.name }}</strong>
+                    </div>
+                    <div class="col-sm-6">
+                        <small class="text-muted d-block">Requested Subdomain</small>
+                        <code class="text-primary fw-bold">https://{{ school.slug }}.edumanage.com</code>
+                    </div>
+                    <div class="col-sm-6">
+                        <small class="text-muted d-block">Administrator Username</small>
+                        <span class="font-monospace text-dark fw-bold">@{{ admin_user.username }}</span>
+                    </div>
+                    <div class="col-sm-6">
+                        <small class="text-muted d-block">Administrator Email</small>
+                        <span class="text-dark">{{ admin_user.email }}</span>
+                    </div>
+                    <div class="col-12">
+                        <small class="text-muted d-block">Application Status</small>
+                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-semibold mt-1">
+                            <i class="bi bi-clock-history me-1"></i> Pending Website Admin Approval
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Information Alert -->
+            <div class="alert alert-light border rounded-3 text-start small mb-4 p-3 text-muted">
+                <div class="d-flex gap-2">
+                    <i class="bi bi-info-circle-fill text-primary fs-5 flex-shrink-0"></i>
+                    <div>
+                        <strong class="text-dark d-block mb-1">What happens next?</strong>
+                        Once the Website Admin reviews and approves your institution, your account will be activated immediately. 
+                        You will be able to log in with your username <strong>@{{ admin_user.username }}</strong>, configure classes, subjects, and manage passwords for all your educators and students independently.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+                <a href="{% url 'public_home' %}" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold">
+                    <i class="bi bi-house-door me-1"></i> Return to Homepage
+                </a>
+                <a href="{% url 'login' %}?role=school_admin" class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Go to Sign In Portal
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

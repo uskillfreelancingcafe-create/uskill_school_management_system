@@ -7,6 +7,11 @@ class School(models.Model):
     Tenant institution model for multi-school SaaS.
     Allows 100+ schools to operate on the same deployment with full data isolation.
     """
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending Approval'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+
     name = models.CharField(max_length=200, help_text="Official institution name")
     slug = models.SlugField(max_length=60, unique=True, help_text="Unique subdomain or identifier (e.g. greenwood)")
     domain = models.CharField(max_length=150, unique=True, blank=True, null=True, help_text="Optional custom domain (e.g. portal.greenwood.edu)")
@@ -16,6 +21,14 @@ class School(models.Model):
     email = models.EmailField(blank=True, null=True)
     logo = models.ImageField(upload_to='school_logos/', blank=True, null=True)
     is_active = models.BooleanField(default=True, help_text="If inactive, users of this school cannot log in")
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.APPROVED,
+        help_text="Registration approval status"
+    )
+    rejection_reason = models.TextField(blank=True, null=True, help_text="Reason provided if the registration was rejected")
+    approved_at = models.DateTimeField(blank=True, null=True, help_text="Timestamp when the school was approved by Website Admin")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

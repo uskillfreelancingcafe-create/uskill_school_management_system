@@ -730,14 +730,100 @@ class MultiTenantProvisioningAndRegistrationTests(TestCase):
         res = self.client.post(reverse('school_register'), post_data, follow=True)
         self.assertEqual(res.status_code, 200)
 
-        # Check school created
+        # Check school created in PENDING status
         school = School.objects.get(slug='horizon-intl')
         self.assertEqual(school.name, 'Horizon International School')
+        self.assertEqual(school.status, School.Status.PENDING)
+        self.assertFalse(school.is_active)
 
-        # Check admin created and logged in
+        # Check admin created inactive and NOT logged in
         user = User.objects.get(username='horizon_admin')
         self.assertEqual(user.school, school)
-        self.assertEqual(int(self.client.session['_auth_user_id']), user.id)
+        self.assertFalse(user.is_active)
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertTemplateUsed(res, 'core/registration_pending.html')
+        self.assertContains(res, "Application Submitted for Review")
+        self.assertContains(res, "Pending Website Admin Approval")
+
+    def test_superuser_direct_provisioning_is_immediately_approved(self):
+        superuser = User.objects.create_superuser(username="super_onboarder", password="password123")
+        self.client.force_login(superuser)
+        post_data = {
+            'school_name': 'Master Provisioned School',
+            'slug': 'master-prov',
+            'motto': 'Master School Motto',
+            'phone': '+880 1711-000111',
+            'address': 'Dhanmondi, Dhaka',
+            'admin_name': 'Principal Master',
+            'admin_username': 'prov_admin',
+            'admin_email': 'master@prov.edu',
+            'admin_password': 'SafePassword123!',
+            'admin_password_confirm': 'SafePassword123!',
+        }
+        res = self.client.post(reverse('school_register'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertRedirects(res, reverse('platform_dashboard'))
+        school = School.objects.get(slug='master-prov')
+        self.assertEqual(school.status, School.Status.APPROVED)
+        self.assertTrue(school.is_active)
+        user = User.objects.get(username='prov_admin')
+        self.assertTrue(user.is_active)
+
+    def test_platform_admin_approves_school_activates_admin_login(self):
+        # Create a pending school with inactive admin
+        school, admin_user = provision_new_school(
+            school_name="Pinecrest Academy",
+            slug="pinecrest",
+            admin_name="Dr. Pine",
+            admin_username="pine_admin",
+            admin_email="pine@pinecrest.edu",
+            admin_password="Password123!",
+            status=School.Status.PENDING,
+            is_active=False,
+        )
+        self.assertEqual(school.status, School.Status.PENDING)
+        self.assertFalse(school.is_active)
+        self.assertFalse(admin_user.is_active)
+
+        # Superadmin approves the school
+        superuser = User.objects.create_superuser(username="super_approver", password="password123")
+        self.client.force_login(superuser)
+
+        res = self.client.get(reverse('platform_approve_school', args=[school.id]))
+        self.assertRedirects(res, reverse('platform_dashboard'))
+
+        school.refresh_from_db()
+        admin_user.refresh_from_db()
+        self.assertEqual(school.status, School.Status.APPROVED)
+        self.assertTrue(school.is_active)
+        self.assertIsNotNone(school.approved_at)
+        self.assertTrue(admin_user.is_active)
+
+    def test_platform_admin_rejects_school_with_reason(self):
+        # Create a pending school with inactive admin
+        school, admin_user = provision_new_school(
+            school_name="Declined High School",
+            slug="declined-high",
+            admin_name="Dr. Decliner",
+            admin_username="declined_admin",
+            admin_email="dec@declined.edu",
+            admin_password="Password123!",
+            status=School.Status.PENDING,
+            is_active=False,
+        )
+        superuser = User.objects.create_superuser(username="super_rejector", password="password123")
+        self.client.force_login(superuser)
+
+        post_data = {'rejection_reason': 'Incomplete institutional accreditation documentation.'}
+        res = self.client.post(reverse('platform_reject_school', args=[school.id]), post_data)
+        self.assertRedirects(res, reverse('platform_dashboard'))
+
+        school.refresh_from_db()
+        admin_user.refresh_from_db()
+        self.assertEqual(school.status, School.Status.REJECTED)
+        self.assertFalse(school.is_active)
+        self.assertEqual(school.rejection_reason, 'Incomplete institutional accreditation documentation.')
+        self.assertFalse(admin_user.is_active)
 
     def test_school_register_duplicate_slug_rejected(self):
         School.objects.create(name="Existing High School", slug="existing-slug")

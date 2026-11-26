@@ -11,7 +11,7 @@
                 <span class="badge bg-danger text-white rounded-pill px-3 py-1 text-uppercase fw-bold">Platform Master Control</span>
                 <h3 class="fw-bold text-dark m-0">My Platform Dashboard</h3>
             </div>
-            <small class="text-muted">Command center to provision schools and manage school administrator logins.</small>
+            <small class="text-muted">Approve or reject school registrations, provision institutions, and manage school administrator logins.</small>
         </div>
         <div class="d-flex align-items-center gap-2">
             <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
@@ -20,30 +20,171 @@
         </div>
     </div>
 
-    <!-- Platform Stat Metrics (Essential Only) -->
+    <!-- Platform Stat Metrics -->
     <div class="row g-3 mb-4">
-        <div class="col-md-4">
+        <div class="col-md-3 col-sm-6">
             <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
                 <small class="text-muted text-uppercase fw-bold">Total Institutions</small>
                 <h2 class="fw-bold text-primary m-0 mt-1">{{ total_schools }}</h2>
                 <small class="text-muted mt-1">Tenant Workspaces</small>
             </div>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3 col-sm-6">
             <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
-                <small class="text-muted text-uppercase fw-bold">Active Institutions</small>
+                <small class="text-muted text-uppercase fw-bold">Active / Approved</small>
                 <h2 class="fw-bold text-success m-0 mt-1">{{ active_schools }}</h2>
                 <small class="text-success mt-1"><i class="bi bi-check-circle-fill me-1"></i>Online &amp; Operational</small>
             </div>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3 col-sm-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center {% if pending_schools_count > 0 %}border border-warning border-2{% endif %}">
+                <small class="text-muted text-uppercase fw-bold">Pending Review</small>
+                <h2 class="fw-bold text-warning m-0 mt-1">{{ pending_schools_count }}</h2>
+                <small class="text-muted mt-1">
+                    {% if pending_schools_count > 0 %}
+                    <span class="text-warning-emphasis fw-bold"><i class="bi bi-bell-fill me-1"></i>Action Required</span>
+                    {% else %}
+                    Queue Clear
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
             <div class="card border-0 shadow-sm rounded-4 bg-white p-3 text-center">
-                <small class="text-muted text-uppercase fw-bold">Suspended Institutions</small>
-                <h2 class="fw-bold text-warning m-0 mt-1">{{ suspended_schools }}</h2>
-                <small class="text-muted mt-1">Temporarily Deactivated</small>
+                <small class="text-muted text-uppercase fw-bold">Suspended / Rejected</small>
+                <h2 class="fw-bold text-secondary m-0 mt-1">{{ suspended_schools|add:rejected_schools_count }}</h2>
+                <small class="text-muted mt-1">Deactivated or Declined</small>
             </div>
         </div>
     </div>
+
+    <!-- Pending Approvals Queue (Shown prominently if registrations are awaiting review) -->
+    {% if pending_schools %}
+    <div class="card border border-warning-subtle shadow-sm rounded-4 bg-white overflow-hidden mb-4">
+        <div class="card-header bg-warning-subtle border-0 py-3 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-warning text-dark p-2 rounded-circle fs-6 shadow-sm"><i class="bi bi-clock-history"></i></span>
+                <div>
+                    <h6 class="fw-bold text-dark m-0">Pending School Registrations ({{ pending_schools_count }} Awaiting Decision)</h6>
+                    <small class="text-muted">Review incoming school signups. Approve to activate institutional portal or reject application.</small>
+                </div>
+            </div>
+            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold small">Needs Website Admin Review</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-uppercase text-secondary">
+                    <tr>
+                        <th class="ps-4">School Applicant</th>
+                        <th>Requested Admin Account</th>
+                        <th>Contact Info</th>
+                        <th>Submitted</th>
+                        <th class="text-end pe-4">Decision</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sc in pending_schools %}
+                    <tr>
+                        <!-- School Details -->
+                        <td class="ps-4">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="rounded-3 bg-warning text-dark d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                     style="width: 42px; height: 42px; font-size: 1.1rem;">
+                                    {{ sc.name|first|upper }}
+                                </div>
+                                <div>
+                                    <strong class="d-block text-dark">{{ sc.name }}</strong>
+                                    <code class="text-primary small font-monospace">https://{{ sc.slug }}.edumanage.com</code>
+                                    {% if sc.address %}<small class="text-muted d-block" style="font-size: 0.75rem;">{{ sc.address }}</small>{% endif %}
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Admin Account -->
+                        <td>
+                            {% if sc.primary_admin %}
+                            <div>
+                                <span class="fw-semibold text-dark">{{ sc.primary_admin.first_name }} {{ sc.primary_admin.last_name }}</span>
+                                <code class="d-block text-primary small">@{{ sc.primary_admin.username }}</code>
+                                {% if sc.primary_admin.initial_password %}
+                                <span class="badge bg-light text-muted border font-monospace mt-1" style="font-size: 0.72rem;">
+                                    <i class="bi bi-key text-warning me-1"></i>Password Saved
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <span class="text-muted small fst-italic">No admin assigned</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Contact -->
+                        <td>
+                            <div class="small">
+                                <div><i class="bi bi-envelope text-muted me-1"></i>{{ sc.email|default:"Not specified" }}</div>
+                                {% if sc.phone %}<div><i class="bi bi-telephone text-muted me-1"></i>{{ sc.phone }}</div>{% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Submitted Timestamp -->
+                        <td>
+                            <small class="text-muted d-block">{{ sc.created_at|date:"M d, Y" }}</small>
+                            <small class="text-muted" style="font-size: 0.75rem;">{{ sc.created_at|time:"h:i A" }}</small>
+                        </td>
+
+                        <!-- Decision Actions -->
+                        <td class="text-end pe-4">
+                            <div class="d-flex align-items-center justify-content-end gap-2">
+                                <a href="{% url 'platform_approve_school' sc.id %}" 
+                                   class="btn btn-sm btn-success rounded-pill px-3 fw-semibold shadow-sm"
+                                   onclick="return confirm('Approve registration for {{ sc.name }}? This will activate the school and allow the administrator to log in.');">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Approve
+                                </a>
+                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold"
+                                        data-bs-toggle="modal" data-bs-target="#rejectModal{{ sc.id }}">
+                                    <i class="bi bi-x-circle me-1"></i> Reject
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Rejection Modal for {{ sc.name }} -->
+                    <div class="modal fade" id="rejectModal{{ sc.id }}" tabindex="-1" aria-labelledby="rejectModalLabel{{ sc.id }}" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                                <div class="modal-header border-0 bg-danger-subtle text-danger py-3">
+                                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="rejectModalLabel{{ sc.id }}">
+                                        <i class="bi bi-x-octagon-fill"></i> Reject School Application
+                                    </h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <form method="post" action="{% url 'platform_reject_school' sc.id %}">
+                                    {% csrf_token %}
+                                    <div class="modal-body p-4 text-start">
+                                        <p class="text-dark mb-3">
+                                            You are about to reject the registration application for <strong>{{ sc.name }}</strong> (Applicant: <code>@{{ sc.primary_admin.username }}</code>).
+                                        </p>
+                                        <div class="mb-3">
+                                            <label class="form-label fw-semibold small text-muted">Reason for Rejection (Optional)</label>
+                                            <textarea name="rejection_reason" class="form-control rounded-3" rows="3" 
+                                                      placeholder="e.g. Unverified institution contact number, duplicate school name, etc."></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer border-0 bg-light p-3">
+                                        <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold shadow-sm">
+                                            <i class="bi bi-x-circle-fill me-1"></i> Confirm Rejection
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Filter & Search Bar -->
     <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4">
@@ -57,9 +198,11 @@
             </div>
             <div class="col-md-3">
                 <select name="status" class="form-select bg-light border-0" onchange="this.form.submit()">
-                    <option value="">All Statuses (Active &amp; Suspended)</option>
-                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
-                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Suspended Only</option>
+                    <option value="">All Statuses (Active, Pending &amp; Suspended)</option>
+                    <option value="active" {% if status_filter == 'active' or status_filter == 'approved' %}selected{% endif %}>Active / Approved Only</option>
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Review Only</option>
+                    <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected Only</option>
+                    <option value="inactive" {% if status_filter == 'inactive' or status_filter == 'suspended' %}selected{% endif %}>Suspended Only</option>
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-2">
@@ -83,7 +226,7 @@
                         <th class="ps-4">School Institution</th>
                         <th>School Admin Login Info</th>
                         <th>Contact Email &amp; Phone</th>
-                        <th class="text-center">Status</th>
+                        <th class="text-center">Approval Status</th>
                         <th class="text-end pe-4">Actions</th>
                     </tr>
                 </thead>
@@ -93,14 +236,14 @@
                         <!-- School Details -->
                         <td class="ps-4">
                             <div class="d-flex align-items-center gap-3">
-                                <div class="rounded-3 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                <div class="rounded-3 {% if sc.status == 'PENDING' %}bg-warning text-dark{% elif sc.status == 'REJECTED' %}bg-danger text-white{% else %}bg-primary text-white{% endif %} d-flex align-items-center justify-content-center fw-bold shadow-sm"
                                      style="width: 42px; height: 42px; font-size: 1.1rem;">
                                     {{ sc.name|first|upper }}
                                 </div>
                                 <div>
                                     <strong class="d-block text-dark">{{ sc.name }}</strong>
                                     <span class="badge bg-light text-dark border font-monospace small">https://{{ sc.slug }}.edumanage.com</span>
-                                    <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Created: {{ sc.created_at|date:"M d, Y" }}</small>
+                                    <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Registered: {{ sc.created_at|date:"M d, Y" }}</small>
                                 </div>
                             </div>
                         </td>
@@ -142,14 +285,23 @@
                             </div>
                         </td>
 
-                        <!-- Status -->
+                        <!-- Status Badge -->
                         <td class="text-center">
-                            {% if sc.is_active %}
+                            {% if sc.status == 'PENDING' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1">
+                                <i class="bi bi-clock-history me-1"></i> Pending Review
+                            </span>
+                            {% elif sc.status == 'REJECTED' %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1" 
+                                  title="{{ sc.rejection_reason|default:'Declined by administrator' }}">
+                                <i class="bi bi-x-circle-fill me-1"></i> Rejected
+                            </span>
+                            {% elif sc.is_active %}
                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
-                                <i class="bi bi-check-circle-fill me-1"></i> Active
+                                <i class="bi bi-check-circle-fill me-1"></i> Approved &amp; Active
                             </span>
                             {% else %}
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1">
+                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-3 py-1">
                                 <i class="bi bi-pause-circle-fill me-1"></i> Suspended
                             </span>
                             {% endif %}
@@ -158,6 +310,29 @@
                         <!-- Actions -->
                         <td class="text-end pe-4">
                             <div class="d-flex align-items-center justify-content-end gap-1">
+                                {% if sc.status == 'PENDING' %}
+                                <a href="{% url 'platform_approve_school' sc.id %}" 
+                                   class="btn btn-sm btn-success rounded-pill px-3 fw-semibold shadow-sm"
+                                   onclick="return confirm('Approve registration for {{ sc.name }}?');"
+                                   title="Approve Institution">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Approve
+                                </a>
+                                <button type="button" 
+                                        class="btn btn-sm btn-outline-danger rounded-circle"
+                                        style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#rejectModal{{ sc.id }}"
+                                        title="Reject Application">
+                                    <i class="bi bi-x-circle-fill"></i>
+                                </button>
+                                {% elif sc.status == 'REJECTED' %}
+                                <a href="{% url 'platform_approve_school' sc.id %}" 
+                                   class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold"
+                                   onclick="return confirm('Re-approve registration for {{ sc.name }}?');"
+                                   title="Re-approve Institution">
+                                    <i class="bi bi-arrow-repeat me-1"></i> Re-approve
+                                </a>
+                                {% else %}
                                 <a href="{% url 'platform_login_as_school_admin' sc.id %}" 
                                    class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm"
                                    title="Log into {{ sc.name }} as School Administrator">
@@ -180,6 +355,7 @@
                                     <i class="bi bi-play-fill"></i>
                                     {% endif %}
                                 </a>
+                                {% endif %}
                                 <button type="button" 
                                         class="btn btn-sm btn-outline-danger rounded-circle"
                                         style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
@@ -247,4 +423,3 @@
     </div>
 </div>
 {% endblock %}
-

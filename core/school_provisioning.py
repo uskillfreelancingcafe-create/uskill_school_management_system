@@ -20,6 +20,8 @@ def provision_new_school(
     address=None,
     motto=None,
     domain=None,
+    status=School.Status.APPROVED,
+    is_active=True,
 ):
     """
     Provisions a completely isolated, fully-configured new School tenant.
@@ -49,7 +51,9 @@ def provision_new_school(
             address=address.strip() if address else "Main Campus",
             phone=phone.strip() if phone else "",
             email=admin_email.strip() if admin_email else "",
-            is_active=True,
+            is_active=is_active,
+            status=status,
+            approved_at=timezone.now() if status == School.Status.APPROVED else None,
         )
 
         # 2. Administrator User
@@ -65,6 +69,7 @@ def provision_new_school(
             password=admin_password,
             role=User.Role.ADMIN,
             school=school,
+            is_active=is_active,
         )
         admin_user.initial_password = admin_password
         admin_user.save(update_fields=['initial_password'])

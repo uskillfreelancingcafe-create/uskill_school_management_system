@@ -812,43 +812,57 @@ def notice_toggle_status(request, notice_id):
 def school_register(request):
     """
     Self-Service Multi-Tenant Onboarding:
-    Allows 100+ schools to register online and instantly provision their isolated portal.
+    Public users submit a registration application which enters PENDING status
+    awaiting review and approval by the Website Admin.
+    Website Admin can directly provision an instantly APPROVED school.
     """
+    is_master = bool(request.user.is_authenticated and request.user.is_superuser)
+
     if request.method == 'POST':
         form = SchoolRegistrationForm(request.POST)
         if form.is_valid():
             data = form.cleaned_data
             try:
-                school, admin_user = provision_new_school(
-                    school_name=data['school_name'],
-                    slug=data['slug'],
-                    admin_name=data['admin_name'],
-                    admin_username=data['admin_username'],
-                    admin_email=data['admin_email'],
-                    admin_password=data['admin_password'],
-                    phone=data.get('phone'),
-                    address=data.get('address'),
-                    motto=data.get('motto'),
-                )
-                if request.user.is_authenticated and request.user.is_superuser:
+                if is_master:
+                    school, admin_user = provision_new_school(
+                        school_name=data['school_name'],
+                        slug=data['slug'],
+                        admin_name=data['admin_name'],
+                        admin_username=data['admin_username'],
+                        admin_email=data['admin_email'],
+                        admin_password=data['admin_password'],
+                        phone=data.get('phone'),
+                        address=data.get('address'),
+                        motto=data.get('motto'),
+                        status=School.Status.APPROVED,
+                        is_active=True,
+                    )
                     messages.success(
                         request,
-                        f"🎉 School '{school.name}' has been provisioned successfully! "
+                        f"🎉 School '{school.name}' has been provisioned and approved immediately! "
                         f"Admin Username: '{admin_user.username}' | Password: '{data['admin_password']}'."
                     )
                     return redirect('platform_dashboard')
-
-                # Automatically authenticate and log in the new school administrator
-                login(request, admin_user)
-                request.school = school
-                messages.success(
-                    request,
-                    f"🎉 Welcome to EduManage! '{school.name}' has been provisioned successfully. "
-                    f"Your school portal is now live with default classes, NCTB curriculum, and academic session!"
-                )
-                return redirect('dashboard')
+                else:
+                    school, admin_user = provision_new_school(
+                        school_name=data['school_name'],
+                        slug=data['slug'],
+                        admin_name=data['admin_name'],
+                        admin_username=data['admin_username'],
+                        admin_email=data['admin_email'],
+                        admin_password=data['admin_password'],
+                        phone=data.get('phone'),
+                        address=data.get('address'),
+                        motto=data.get('motto'),
+                        status=School.Status.PENDING,
+                        is_active=False,
+                    )
+                    return render(request, 'core/registration_pending.html', {
+                        'school': school,
+                        'admin_user': admin_user,
+                    })
             except Exception as e:
-                messages.error(request, f"An error occurred while provisioning your school: {str(e)}")
+                messages.error(request, f"An error occurred while submitting your registration: {str(e)}")
         else:
             messages.error(request, "Please review the form errors below and complete all required fields.")
     else:
@@ -919,14 +933,27 @@ def platform_dashboard(request):
             Q(users__username__icontains=search_query)
         ).distinct()
 
-    if status_filter == 'active':
-        schools_qs = schools_qs.filter(is_active=True)
-    elif status_filter == 'inactive':
+    if status_filter == 'active' or status_filter == 'approved':
+        schools_qs = schools_qs.filter(status=School.Status.APPROVED, is_active=True)
+    elif status_filter == 'pending':
+        schools_qs = schools_qs.filter(status=School.Status.PENDING)
+    elif status_filter == 'rejected':
+        schools_qs = schools_qs.filter(status=School.Status.REJECTED)
+    elif status_filter == 'inactive' or status_filter == 'suspended':
         schools_qs = schools_qs.filter(is_active=False)
 
+    # Pending applications queue
+    pending_schools_list = list(School.objects.filter(status=School.Status.PENDING).prefetch_related(
+        Prefetch('users', queryset=User.objects.filter(role=User.Role.ADMIN).order_by('id'), to_attr='admin_users')
+    ).order_by('-created_at'))
+    for p_sc in pending_schools_list:
+        p_sc.primary_admin = p_sc.admin_users[0] if getattr(p_sc, 'admin_users', None) else None
+
     total_schools = School.objects.count()
-    active_schools = School.objects.filter(is_active=True).count()
-    suspended_schools = School.objects.filter(is_active=False).count()
+    active_schools = School.objects.filter(status=School.Status.APPROVED, is_active=True).count()
+    pending_schools_count = len(pending_schools_list)
+    rejected_schools_count = School.objects.filter(status=School.Status.REJECTED).count()
+    suspended_schools = School.objects.filter(status=School.Status.APPROVED, is_active=False).count()
 
     paginator = Paginator(schools_qs, 20)
     page_number = request.GET.get('page', 1)
@@ -938,13 +965,58 @@ def platform_dashboard(request):
     context = {
         'page_obj': page_obj,
         'schools': page_obj,
+        'pending_schools': pending_schools_list,
+        'pending_schools_count': pending_schools_count,
         'total_schools': total_schools,
         'active_schools': active_schools,
         'suspended_schools': suspended_schools,
+        'rejected_schools_count': rejected_schools_count,
         'search_query': search_query,
         'status_filter': status_filter,
     }
     return render(request, 'core/platform_dashboard.html', context)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_approve_school(request, school_id):
+    """
+    Website Admin 1-Click Approval of a Pending School Registration:
+    Activates the school tenant and the primary school admin user account.
+    """
+    school = get_object_or_404(School, id=school_id)
+    school.status = School.Status.APPROVED
+    school.is_active = True
+    school.approved_at = timezone.now()
+    school.rejection_reason = None
+    school.save()
+
+    # Activate school admin account(s)
+    User.objects.filter(school=school, role=User.Role.ADMIN).update(is_active=True)
+
+    messages.success(request, f"🎉 School '{school.name}' has been APPROVED! Administrator can now sign in and manage their institution.")
+    return redirect('platform_dashboard')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_reject_school(request, school_id):
+    """
+    Website Admin Rejection of a Pending School Registration:
+    Marks the school as REJECTED with an optional reason and deactivates users.
+    """
+    school = get_object_or_404(School, id=school_id)
+    rejection_reason = request.POST.get('rejection_reason', '').strip() if request.method == 'POST' else ''
+    school.status = School.Status.REJECTED
+    school.is_active = False
+    school.rejection_reason = rejection_reason or "Registration was declined by Platform Administrator."
+    school.save()
+
+    # Deactivate users
+    User.objects.filter(school=school).update(is_active=False)
+
+    messages.warning(request, f"Application for '{school.name}' has been REJECTED.")
+    return redirect('platform_dashboard')
 
 
 @login_required
