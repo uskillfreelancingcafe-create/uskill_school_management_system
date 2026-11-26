@@ -26,6 +26,12 @@ urlpatterns = [
     path('register-school/', school_register, name='school_register'),
     path('schools/', school_explore, name='school_explore'),
 
+    # Path-Prefix School Public Website & Portals (works on any host or domain)
+    path('s/<slug:slug>/', public_home, name='school_public_home'),
+    path('s/<slug:slug>/home/', public_home, name='school_public_home_alt'),
+    path('s/<slug:slug>/dashboard/', dashboard, name='school_dashboard'),
+    path('s/<slug:slug>/portal/', student_portal, name='school_portal_tenant'),
+
     # SaaS Multi-School Platform Control (SuperAdmin)
     path('platform/', platform_dashboard, name='platform_dashboard'),
     path('platform/schools/<int:school_id>/toggle/', platform_toggle_school, name='platform_toggle_school'),

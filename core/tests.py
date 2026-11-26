@@ -852,6 +852,32 @@ class MultiTenantDataIsolationTests(TestCase):
         self.assertContains(res, "Notice for School Beta Only")
         self.assertNotContains(res, "Notice for School Alpha Only")
 
+    def test_school_public_page_via_subdomain(self):
+        # Alpha school public website
+        res_a = self.client.get(reverse('public_home'), HTTP_HOST="alpha.localhost:8000")
+        self.assertEqual(res_a.status_code, 200)
+        self.assertContains(res_a, "School Alpha")
+        self.assertNotContains(res_a, "School Beta")
+
+        # Beta school public website
+        res_b = self.client.get(reverse('public_home'), HTTP_HOST="beta.localhost:8000")
+        self.assertEqual(res_b.status_code, 200)
+        self.assertContains(res_b, "School Beta")
+        self.assertNotContains(res_b, "School Alpha")
+
+    def test_school_public_page_via_path_prefix(self):
+        # Access School Alpha via /s/alpha/
+        res_a = self.client.get(reverse('school_public_home', args=['alpha']))
+        self.assertEqual(res_a.status_code, 200)
+        self.assertContains(res_a, "School Alpha")
+        self.assertNotContains(res_a, "School Beta")
+
+        # Access School Beta via /s/beta/
+        res_b = self.client.get(reverse('school_public_home', args=['beta']))
+        self.assertEqual(res_b.status_code, 200)
+        self.assertContains(res_b, "School Beta")
+        self.assertNotContains(res_b, "School Alpha")
+
 
 class PlatformSuperadminTests(TestCase):
     def setUp(self):

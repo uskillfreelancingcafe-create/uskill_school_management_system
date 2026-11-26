@@ -15,6 +15,7 @@ from examinations.models import Exam
 from accounts.decorators import admin_required
 from django.core.paginator import Paginator
 from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, get_tenant_school_filter
+from .middleware import set_current_school
 from .forms import (
     SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm,
     SchoolRegistrationForm, SchoolTenantEditForm
@@ -22,12 +23,18 @@ from .forms import (
 from .school_provisioning import provision_new_school
 
 
-def public_home(request):
+def public_home(request, slug=None):
     """
     Public Institutional Website:
     Displays public school profile, academic programs, notices, faculty highlights,
     campus facilities, contact information, and portal access gateway.
     """
+    if slug:
+        matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        if matched_school:
+            request.school = matched_school
+            set_current_school(matched_school)
+
     school_tenant = getattr(request, 'school', None)
     setting = SchoolSetting.objects.filter(school=school_tenant).first() if school_tenant else None
     if not setting and school_tenant and hasattr(school_tenant, 'setting'):
@@ -91,7 +98,13 @@ def public_home(request):
 
 
 @login_required
-def dashboard(request):
+def dashboard(request, slug=None):
+    if slug and request.user.is_superuser:
+        matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        if matched_school:
+            request.school = matched_school
+            set_current_school(matched_school)
+
     if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
         return redirect('student_portal')
 

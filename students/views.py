@@ -351,7 +351,15 @@ def student_reposition_photo(request, student_id):
 
 
 @login_required
-def student_portal(request):
+def student_portal(request, slug=None):
+    if slug:
+        from core.models import School
+        from core.middleware import set_current_school
+        matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        if matched_school:
+            request.school = matched_school
+            set_current_school(matched_school)
+
     student = None
     is_preview = False
     all_students = []
