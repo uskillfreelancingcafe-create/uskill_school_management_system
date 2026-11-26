@@ -820,10 +820,41 @@ class MultiTenantDataIsolationTests(TestCase):
         # Login as User of School A
         self.client.force_login(self.admin_a)
 
-        # Request with Host of School B (e.g. beta.localhost)
+        # Request with Host of School B (e.g. beta.localhost) to private portal
         res = self.client.get(reverse('dashboard'), HTTP_HOST="beta.localhost:8000")
         self.assertEqual(res.status_code, 403)
         self.assertIn("Institution Boundary Protection", res.content.decode('utf-8'))
+
+    def test_authenticated_user_can_view_other_school_public_page(self):
+        # User of School A visits School B's public homepage via subdomain and path prefix
+        self.client.force_login(self.admin_a)
+
+        # Via subdomain
+        res_sub = self.client.get(reverse('public_home'), HTTP_HOST="beta.localhost:8000")
+        self.assertEqual(res_sub.status_code, 200)
+
+        # Via path prefix
+        res_prefix = self.client.get(reverse('school_public_home', kwargs={'slug': 'beta'}))
+        self.assertEqual(res_prefix.status_code, 200)
+
+    def test_authenticated_user_blocked_from_other_school_path_prefix_portal(self):
+        # User of School A tries to access School B's dashboard via path prefix
+        self.client.force_login(self.admin_a)
+        res = self.client.get(reverse('school_dashboard', kwargs={'slug': 'beta'}))
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Institution Boundary Protection", res.content.decode('utf-8'))
+
+    def test_authenticated_user_generic_host_resolves_own_school(self):
+        # Set a stale school slug in session
+        session = self.client.session
+        session['current_school_slug'] = 'beta'
+        session.save()
+
+        # Login as User of School A and request generic /dashboard/
+        self.client.force_login(self.admin_a)
+        res = self.client.get(reverse('dashboard'), HTTP_HOST="localhost:8000")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.client.session['current_school_slug'], 'alpha')
 
     def test_directory_lists_active_schools(self):
         # Regular school admin is blocked and redirected to dashboard for privacy
