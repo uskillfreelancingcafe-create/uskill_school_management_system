@@ -112,6 +112,10 @@ class SchoolSetting(models.Model):
     def __str__(self):
         return self.school_name
 
+    @property
+    def name(self):
+        return self.school_name
+
     class Meta:
         verbose_name = "School Setting"
         verbose_name_plural = "School Settings"
