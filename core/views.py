@@ -932,3 +932,35 @@ def platform_toggle_school(request, school_id):
     return redirect('platform_dashboard')
 
 
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_delete_school(request, school_id):
+    """
+    Permanently deletes a school tenant and all cascaded data (SuperAdmin only).
+    Safeguards:
+      - Requires SuperAdmin privilege.
+      - Refuses deletion if only 1 school exists on the platform.
+      - Protects superadmin account from accidental cascade deletion if bound.
+    """
+    school = get_object_or_404(School, id=school_id)
+
+    if School.objects.count() <= 1:
+        messages.error(request, f"Cannot remove '{school.name}'. The platform must maintain at least one registered school.")
+        return redirect('platform_dashboard')
+
+    if request.method == 'POST' or request.GET.get('confirm') == '1':
+        school_name = school.name
+        # Disassociate superadmin user if they happen to be bound to this school
+        if getattr(request.user, 'school_id', None) == school.id:
+            request.user.school = None
+            request.user.save(update_fields=['school'])
+
+        school.delete()
+        messages.success(request, f"Institution '{school_name}' and all associated tenant data have been permanently removed.")
+        return redirect('platform_dashboard')
+
+    messages.warning(request, "Invalid request method for deleting a school.")
+    return redirect('platform_dashboard')
+
+
+

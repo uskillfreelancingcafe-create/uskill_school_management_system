@@ -150,7 +150,7 @@
                                     <i class="bi bi-globe"></i>
                                 </a>
                                 <a href="{% url 'platform_toggle_school' sc.id %}" 
-                                   class="btn btn-sm {% if sc.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} rounded-circle"
+                                   class="btn btn-sm {% if sc.is_active %}btn-outline-warning text-warning-emphasis{% else %}btn-outline-success{% endif %} rounded-circle"
                                    style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
                                    onclick="return confirm('Are you sure you want to {% if sc.is_active %}suspend{% else %}activate{% endif %} {{ sc.name }}?');"
                                    title="{% if sc.is_active %}Suspend Institution{% else %}Activate Institution{% endif %}">
@@ -160,9 +160,58 @@
                                     <i class="bi bi-play-fill"></i>
                                     {% endif %}
                                 </a>
+                                <button type="button" 
+                                        class="btn btn-sm btn-outline-danger rounded-circle"
+                                        style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#deleteSchoolModal{{ sc.id }}"
+                                        title="Remove Institution">
+                                    <i class="bi bi-trash3-fill"></i>
+                                </button>
                             </div>
                         </td>
                     </tr>
+
+                    <!-- Delete Confirmation Modal for {{ sc.name }} -->
+                    <div class="modal fade" id="deleteSchoolModal{{ sc.id }}" tabindex="-1" aria-labelledby="deleteSchoolModalLabel{{ sc.id }}" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                                <div class="modal-header border-0 bg-danger-subtle text-danger pb-2">
+                                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="deleteSchoolModalLabel{{ sc.id }}">
+                                        <i class="bi bi-exclamation-triangle-fill"></i> Remove Institution
+                                    </h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body text-start py-4 px-4">
+                                    <p class="text-dark mb-3">
+                                        Are you sure you want to permanently delete <strong>{{ sc.name }}</strong> (<code>{{ sc.slug }}</code>)?
+                                    </p>
+                                    <div class="alert alert-danger bg-danger-subtle border-0 text-danger rounded-3 small mb-0">
+                                        <div class="d-flex gap-2">
+                                            <i class="bi bi-shield-slash-fill fs-5 flex-shrink-0"></i>
+                                            <div>
+                                                <strong>Irreversible Cascade Action:</strong>
+                                                <ul class="mb-0 mt-1 ps-3">
+                                                    <li>All students ({{ sc.student_count }}), staff ({{ sc.staff_count }}), and classes ({{ sc.class_count }}) will be deleted.</li>
+                                                    <li>Exams, academic sessions, and fee invoices will be removed.</li>
+                                                    <li>This action cannot be undone.</li>
+                                                </ul>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="modal-footer border-0 pt-0 pb-3 px-4">
+                                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                                    <form action="{% url 'platform_delete_school' sc.id %}" method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold shadow-sm">
+                                            <i class="bi bi-trash3-fill me-1"></i> Yes, Remove School
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                     {% empty %}
                     <tr>
                         <td colspan="8" class="text-center py-5 text-muted">

@@ -4,6 +4,7 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
 from core.models import SchoolSetting, AcademicSession, AcademicTerm, Notice, School
 from core.school_provisioning import provision_new_school
 from core.context_processors import school_context
@@ -918,6 +919,47 @@ class PlatformSuperadminTests(TestCase):
         self.assertRedirects(res2, reverse('platform_dashboard'))
         self.school.refresh_from_db()
         self.assertTrue(self.school.is_active)
+
+    def test_platform_delete_school_restricted_from_regular_admin(self):
+        self.client.force_login(self.regular_admin)
+        res = self.client.post(reverse('platform_delete_school', args=[self.school.id]))
+        self.assertEqual(res.status_code, 302)  # Denied & redirected
+        self.assertTrue(School.objects.filter(id=self.school.id).exists())
+
+    def test_platform_delete_school_blocked_when_only_one_school(self):
+        self.client.force_login(self.superuser)
+        # Ensure only 1 school exists
+        School.objects.exclude(id=self.school.id).delete()
+        self.assertEqual(School.objects.count(), 1)
+
+        res = self.client.post(reverse('platform_delete_school', args=[self.school.id]))
+        self.assertRedirects(res, reverse('platform_dashboard'))
+        self.assertTrue(School.objects.filter(id=self.school.id).exists())
+        messages = list(get_messages(res.wsgi_request))
+        self.assertTrue(any("Cannot remove" in str(m) for m in messages))
+
+    def test_platform_delete_school_successful_by_superuser(self):
+        self.client.force_login(self.superuser)
+        # Create a second school so total schools > 1
+        second_school = School.objects.create(name="Secondary Academy", slug="secondary", is_active=True)
+        self.assertGreaterEqual(School.objects.count(), 2)
+
+        # Delete secondary school via POST
+        res = self.client.post(reverse('platform_delete_school', args=[second_school.id]))
+        self.assertRedirects(res, reverse('platform_dashboard'))
+        self.assertFalse(School.objects.filter(id=second_school.id).exists())
+        self.assertTrue(School.objects.filter(id=self.school.id).exists())
+
+    def test_platform_delete_school_confirm_param_successful(self):
+        self.client.force_login(self.superuser)
+        third_school = School.objects.create(name="Third Academy", slug="third", is_active=True)
+        self.assertGreaterEqual(School.objects.count(), 2)
+
+        # Delete via GET with confirm=1
+        res = self.client.get(reverse('platform_delete_school', args=[third_school.id]) + '?confirm=1')
+        self.assertRedirects(res, reverse('platform_dashboard'))
+        self.assertFalse(School.objects.filter(id=third_school.id).exists())
+
 
 
 
