@@ -35,12 +35,15 @@ else
         sleep 0.5
     done
     
+    LOCAL_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "127.0.0.1")
     echo "Server is active! Opening web browser..."
     open "http://127.0.0.1:8000"
     echo ""
     echo "======================================================"
-    echo "  Server is RUNNING at http://127.0.0.1:8000"
-    echo "  Other devices on local Wi-Fi can access via your IP."
+    echo "  Server is RUNNING!"
+    echo "  This Mac:              http://127.0.0.1:8000"
+    echo "  Mobile / Other Devices: http://$LOCAL_IP:8000 (same Wi-Fi)"
+    echo ""
     echo "  Keep this window open while using the application."
     echo "  To STOP the server: Press Ctrl+C in this window."
     echo "======================================================"

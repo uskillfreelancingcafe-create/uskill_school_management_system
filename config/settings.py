@@ -43,6 +43,17 @@ elif DEBUG:
         'https://*.trycloudflare.com',
         'http://*.trycloudflare.com',
     ]
+    # Automatically trust current Wi-Fi/LAN IP for other devices on the same local network
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('8.8.8.8', 80))
+        local_lan_ip = s.getsockname()[0]
+        s.close()
+        if local_lan_ip:
+            CSRF_TRUSTED_ORIGINS.append(f'http://{local_lan_ip}:8000')
+    except Exception:
+        pass
 
 # Trust standard reverse proxy / tunnel SSL header
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
