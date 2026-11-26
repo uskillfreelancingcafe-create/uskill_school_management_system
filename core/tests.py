@@ -926,7 +926,7 @@ class PlatformSuperadminTests(TestCase):
         self.assertEqual(res.status_code, 302)  # Denied & redirected
         self.assertTrue(School.objects.filter(id=self.school.id).exists())
 
-    def test_platform_delete_school_blocked_when_only_one_school(self):
+    def test_platform_delete_school_can_delete_last_remaining_school(self):
         self.client.force_login(self.superuser)
         # Ensure only 1 school exists
         School.objects.exclude(id=self.school.id).delete()
@@ -934,9 +934,10 @@ class PlatformSuperadminTests(TestCase):
 
         res = self.client.post(reverse('platform_delete_school', args=[self.school.id]))
         self.assertRedirects(res, reverse('platform_dashboard'))
-        self.assertTrue(School.objects.filter(id=self.school.id).exists())
+        self.assertFalse(School.objects.filter(id=self.school.id).exists())
+        self.assertEqual(School.objects.count(), 0)
         messages = list(get_messages(res.wsgi_request))
-        self.assertTrue(any("Cannot remove" in str(m) for m in messages))
+        self.assertTrue(any("permanently removed" in str(m) for m in messages))
 
     def test_platform_delete_school_successful_by_superuser(self):
         self.client.force_login(self.superuser)
@@ -959,6 +960,20 @@ class PlatformSuperadminTests(TestCase):
         res = self.client.get(reverse('platform_delete_school', args=[third_school.id]) + '?confirm=1')
         self.assertRedirects(res, reverse('platform_dashboard'))
         self.assertFalse(School.objects.filter(id=third_school.id).exists())
+
+    def test_platform_dashboard_and_public_home_render_with_zero_schools(self):
+        self.client.force_login(self.superuser)
+        School.objects.all().delete()
+        self.assertEqual(School.objects.count(), 0)
+
+        # Platform dashboard should render cleanly
+        res = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "No schools found")
+
+        # Public home should render cleanly with default fallback
+        res_public = self.client.get(reverse('public_home'))
+        self.assertEqual(res_public.status_code, 200)
 
 
 

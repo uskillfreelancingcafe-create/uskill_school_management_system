@@ -41,6 +41,14 @@ def public_home(request, slug=None):
         setting = school_tenant.setting
     if not setting:
         setting = SchoolSetting.objects.first()
+    if not setting:
+        setting = SchoolSetting(
+            school_name="EduManage International School",
+            school_motto="Inspiring Excellence, Fostering Innovation",
+            email="info@edumanage.edu",
+            phone="+1 (555) 019-2834",
+            address="100 Academic Way, Education City",
+        )
 
     current_session = AcademicSession.objects.filter(get_tenant_school_filter(school_tenant), is_current=True).first()
 
@@ -937,16 +945,12 @@ def platform_toggle_school(request, school_id):
 def platform_delete_school(request, school_id):
     """
     Permanently deletes a school tenant and all cascaded data (SuperAdmin only).
+    Allows deleting all schools on the platform as requested by the platform owner.
     Safeguards:
       - Requires SuperAdmin privilege.
-      - Refuses deletion if only 1 school exists on the platform.
-      - Protects superadmin account from accidental cascade deletion if bound.
+      - Disassociates superadmin account to prevent accidental cascade deletion.
     """
     school = get_object_or_404(School, id=school_id)
-
-    if School.objects.count() <= 1:
-        messages.error(request, f"Cannot remove '{school.name}'. The platform must maintain at least one registered school.")
-        return redirect('platform_dashboard')
 
     if request.method == 'POST' or request.GET.get('confirm') == '1':
         school_name = school.name
@@ -954,6 +958,10 @@ def platform_delete_school(request, school_id):
         if getattr(request.user, 'school_id', None) == school.id:
             request.user.school = None
             request.user.save(update_fields=['school'])
+
+        if getattr(request, 'school', None) == school:
+            request.school = None
+            set_current_school(None)
 
         school.delete()
         messages.success(request, f"Institution '{school_name}' and all associated tenant data have been permanently removed.")
