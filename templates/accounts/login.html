@@ -230,35 +230,55 @@
 <!-- Forgot Password Modal -->
 <div class="modal fade" id="forgotPasswordModal" tabindex="-1" aria-labelledby="forgotPasswordModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-4">
-            <div class="modal-header bg-light border-0">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-light border-0 pb-2">
                 <h5 class="modal-title fw-bold text-dark" id="forgotPasswordModalLabel">
-                    <i class="bi bi-shield-lock-fill text-primary me-2"></i>Forgot Your Password?
+                    <i class="bi bi-shield-lock-fill text-primary me-2"></i>Account Password Recovery
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="d-flex align-items-start gap-3 mb-3">
-                    <div class="bg-primary-subtle text-primary p-3 rounded-circle">
-                        <i class="bi bi-person-badge fs-4"></i>
-                    </div>
-                    <div>
-                        <h6 class="fw-bold text-dark mb-1">Student & Teacher Account Recovery</h6>
-                        <p class="text-muted small mb-0">
-                            For security and privacy, all student, teacher, and staff passwords are managed directly by your institution's School Administration.
-                        </p>
+                <!-- Option 1: School Administrators & Staff -->
+                <div class="card border border-primary-subtle rounded-3 p-3 mb-3 bg-light">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="bg-primary text-white p-2 rounded-3 shadow-sm flex-shrink-0">
+                            <i class="bi bi-building-gear fs-5"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <h6 class="fw-bold text-dark mb-1">Are you a School Administrator or Teacher?</h6>
+                            <p class="text-muted small mb-2">
+                                Reset your institutional credentials online using your registered administrator email address or username.
+                            </p>
+                            <a href="{% url 'password_reset_request' %}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm">
+                                <i class="bi bi-key-fill me-1"></i> Reset Admin Password Online &rarr;
+                            </a>
+                        </div>
                     </div>
                 </div>
-                <div class="alert alert-light border small text-secondary">
-                    <ol class="mb-0 ps-3">
-                        <li class="mb-2"><strong>Contact your School Administrator or Class Teacher</strong> directly or via the school office.</li>
-                        <li class="mb-2">The Administrator will verify your identity and generate a fresh, secure temporary password with 1 click.</li>
-                        <li>Use that temporary password to sign in immediately, then customize your password in your profile.</li>
-                    </ol>
+
+                <!-- Option 2: Students & Guardians -->
+                <div class="card border rounded-3 p-3 bg-white">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="bg-success text-white p-2 rounded-3 shadow-sm flex-shrink-0">
+                            <i class="bi bi-backpack-fill fs-5"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <h6 class="fw-bold text-dark mb-1">Are you a Student or Parent?</h6>
+                            <p class="text-muted small mb-0">
+                                For student privacy and security, student and parent passwords are managed directly by your institution's School Administration. Please contact your Class Teacher or school administration office to receive a temporary password.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notice for locked out admins -->
+                <div class="alert alert-light border rounded-3 text-start small p-3 text-muted mt-3 mb-0">
+                    <i class="bi bi-headset text-primary me-1"></i>
+                    <strong>Platform Support:</strong> If you are a School Administrator unable to access your registered email, contact the Platform Website Administrator to have your credentials reissued in 1 click.
                 </div>
             </div>
             <div class="modal-footer bg-light border-0">
-                <button type="button" class="btn btn-primary fw-semibold px-4" data-bs-dismiss="modal">Got it</button>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

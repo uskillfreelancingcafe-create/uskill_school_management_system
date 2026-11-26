@@ -14,6 +14,7 @@ from academics.models import ClassLevel, Section, Subject
 from finance.models import FeeInvoice, FeePayment, Income, Expense
 from examinations.models import Exam
 from accounts.decorators import admin_required
+from accounts.utils import generate_random_password
 from django.core.paginator import Paginator
 from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, get_tenant_school_filter
 from .middleware import set_current_school
@@ -1016,6 +1017,39 @@ def platform_reject_school(request, school_id):
     User.objects.filter(school=school).update(is_active=False)
 
     messages.warning(request, f"Application for '{school.name}' has been REJECTED.")
+    return redirect('platform_dashboard')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_reset_school_admin_password(request, school_id):
+    """
+    Website Admin Direct Reset of a School Administrator's Password:
+    Generates a fresh temporary password or accepts a custom password,
+    updates the primary admin user, and flags must_change_password=True.
+    """
+    school = get_object_or_404(School, id=school_id)
+    admin_user = User.objects.filter(school=school, role=User.Role.ADMIN).first()
+
+    if not admin_user:
+        messages.error(request, f"No administrator account found for '{school.name}'.")
+        return redirect('platform_dashboard')
+
+    if request.method == 'POST':
+        custom_password = request.POST.get('custom_password', '').strip()
+        new_password = custom_password if custom_password else generate_random_password(8)
+
+        admin_user.set_password(new_password)
+        admin_user.initial_password = new_password
+        admin_user.must_change_password = True
+        admin_user.is_active = True
+        admin_user.save()
+
+        messages.success(
+            request,
+            f"🔑 Password for School Admin '@{admin_user.username}' ({school.name}) has been reset successfully! "
+            f"New Temporary Password: '{new_password}' (Mandatory change on first login enabled)."
+        )
     return redirect('platform_dashboard')
 
 

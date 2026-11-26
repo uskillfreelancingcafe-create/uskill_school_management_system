@@ -4,7 +4,10 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
 from django.contrib.auth import views as auth_views
-from accounts.views import RoleBasedLoginView, switch_active_school, logout_school
+from accounts.views import (
+    RoleBasedLoginView, switch_active_school, logout_school,
+    password_reset_request, password_reset_confirm
+)
 from core.views import (
     public_home, dashboard, school_settings,
     notice_list, notice_create, notice_edit, notice_delete,
@@ -12,7 +15,8 @@ from core.views import (
     school_register, school_explore,
     platform_dashboard, platform_toggle_school, platform_delete_school,
     platform_login_as_school_admin, platform_return_to_master,
-    platform_approve_school, platform_reject_school
+    platform_approve_school, platform_reject_school,
+    platform_reset_school_admin_password
 )
 from students.views import student_portal
 
@@ -22,6 +26,8 @@ urlpatterns = [
     # Authentication & Role Entry
     path('login/', RoleBasedLoginView.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('password-reset/', password_reset_request, name='password_reset_request'),
+    path('password-reset-confirm/<str:uidb64>/<str:token>/', password_reset_confirm, name='password_reset_confirm'),
     path('switch-school/<slug:slug>/', switch_active_school, name='switch_active_school'),
     path('logout-school/<slug:slug>/', logout_school, name='logout_school'),
 
@@ -37,11 +43,13 @@ urlpatterns = [
     path('s/<slug:slug>/dashboard/', dashboard, name='school_dashboard'),
     path('s/<slug:slug>/portal/', student_portal, name='school_portal_tenant'),
     path('s/<slug:slug>/login/', RoleBasedLoginView.as_view(), name='school_login'),
+    path('s/<slug:slug>/password-reset/', password_reset_request, name='school_password_reset_request'),
 
     # SaaS Multi-School Platform Control (SuperAdmin)
     path('platform/', platform_dashboard, name='platform_dashboard'),
     path('platform/schools/<int:school_id>/approve/', platform_approve_school, name='platform_approve_school'),
     path('platform/schools/<int:school_id>/reject/', platform_reject_school, name='platform_reject_school'),
+    path('platform/schools/<int:school_id>/reset-admin-password/', platform_reset_school_admin_password, name='platform_reset_school_admin_password'),
     path('platform/schools/<int:school_id>/toggle/', platform_toggle_school, name='platform_toggle_school'),
     path('platform/schools/<int:school_id>/delete/', platform_delete_school, name='platform_delete_school'),
     path('platform/schools/<int:school_id>/login-as-admin/', platform_login_as_school_admin, name='platform_login_as_school_admin'),

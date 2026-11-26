@@ -1132,6 +1132,54 @@ class PlatformSuperadminTests(TestCase):
         res_ok = self.client.get(reverse('platform_dashboard'))
         self.assertEqual(res_ok.status_code, 200)
 
+    def test_platform_reset_school_admin_password_auto_generates_password(self):
+        self.client.force_login(self.superuser)
+        admin_user = User.objects.create_user(
+            username="school_admin_reset_test",
+            password="initialPassword123!",
+            role=User.Role.ADMIN,
+            school=self.school
+        )
+
+        res = self.client.post(reverse('platform_reset_school_admin_password', args=[self.school.id]), {
+            'custom_password': ''
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertRedirects(res, reverse('platform_dashboard'))
+
+        admin_user.refresh_from_db()
+        self.assertFalse(admin_user.check_password('initialPassword123!'))
+        self.assertIsNotNone(admin_user.initial_password)
+        self.assertTrue(admin_user.check_password(admin_user.initial_password))
+        self.assertTrue(admin_user.must_change_password)
+
+    def test_platform_reset_school_admin_password_custom_password(self):
+        self.client.force_login(self.superuser)
+        admin_user = User.objects.create_user(
+            username="school_admin_custom_test",
+            password="initialPassword123!",
+            role=User.Role.ADMIN,
+            school=self.school
+        )
+
+        res = self.client.post(reverse('platform_reset_school_admin_password', args=[self.school.id]), {
+            'custom_password': 'SpecificMasterPassword99!'
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertRedirects(res, reverse('platform_dashboard'))
+
+        admin_user.refresh_from_db()
+        self.assertTrue(admin_user.check_password('SpecificMasterPassword99!'))
+        self.assertEqual(admin_user.initial_password, 'SpecificMasterPassword99!')
+        self.assertTrue(admin_user.must_change_password)
+
+    def test_platform_reset_school_admin_password_forbidden_for_regular_admin(self):
+        self.client.force_login(self.regular_admin)
+        res = self.client.post(reverse('platform_reset_school_admin_password', args=[self.school.id]), {
+            'custom_password': 'HackedPassword123!'
+        })
+        self.assertEqual(res.status_code, 302)
+
 
 
 

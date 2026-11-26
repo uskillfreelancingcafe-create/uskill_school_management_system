@@ -3,6 +3,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.http import HttpResponse
 from django.urls import reverse
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.http import urlsafe_base64_encode
+from django.utils.encoding import force_bytes
 from core.models import School
 from accounts.decorators import admin_required, teacher_required, accountant_required, staff_required
 
@@ -560,6 +563,94 @@ class RoleBasedAuthenticationTests(TestCase):
         self.assertEqual(reset_res.status_code, 200)
         emerald_teacher.refresh_from_db()
         self.assertTrue(emerald_teacher.check_password('NewTeacherPassword2026!'))
+
+
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name="St. Mary School", slug="st-mary", is_active=True)
+        self.admin = User.objects.create_user(
+            username="st_mary_principal",
+            email="principal@stmary.edu",
+            password="oldPassword123!",
+            role=User.Role.ADMIN,
+            school=self.school
+        )
+        self.student = User.objects.create_user(
+            username="st_mary_student",
+            email="student@stmary.edu",
+            password="studentPassword123!",
+            role=User.Role.STUDENT,
+            school=self.school
+        )
+
+    def test_password_reset_request_view_get(self):
+        res = self.client.get(reverse('password_reset_request'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_request.html')
+        self.assertContains(res, "Reset Admin Password")
+
+    def test_password_reset_request_post_with_admin_username(self):
+        res = self.client.post(reverse('password_reset_request'), {
+            'identifier': 'st_mary_principal'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertContains(res, "Check Your Email")
+        self.assertContains(res, "p*******l@stmary.edu")
+
+    def test_password_reset_request_post_with_admin_email(self):
+        res = self.client.post(reverse('password_reset_request'), {
+            'identifier': 'principal@stmary.edu'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertContains(res, "Check Your Email")
+
+    def test_password_reset_request_post_student_shows_guidance(self):
+        res = self.client.post(reverse('password_reset_request'), {
+            'identifier': 'st_mary_student'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_request.html')
+        self.assertContains(res, "Student and Parent account passwords are maintained directly by your institution")
+
+    def test_password_reset_confirm_successful_password_update(self):
+        token = default_token_generator.make_token(self.admin)
+        uidb64 = urlsafe_base64_encode(force_bytes(self.admin.pk))
+
+        # GET confirm page
+        get_res = self.client.get(reverse('password_reset_confirm', kwargs={'uidb64': uidb64, 'token': token}))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertTemplateUsed(get_res, 'accounts/password_reset_confirm.html')
+        self.assertContains(get_res, "st_mary_principal")
+
+        # POST new password
+        post_res = self.client.post(reverse('password_reset_confirm', kwargs={'uidb64': uidb64, 'token': token}), {
+            'password1': 'BrandNewPassword2026!',
+            'password2': 'BrandNewPassword2026!'
+        }, follow=True)
+        self.assertEqual(post_res.status_code, 200)
+
+        # Verify password updated in DB
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password('BrandNewPassword2026!'))
+        self.assertFalse(self.admin.check_password('oldPassword123!'))
+
+        # Verify school admin can immediately log in with new password
+        login_res = self.client.post(reverse('login'), {
+            'username': 'st_mary_principal',
+            'password': 'BrandNewPassword2026!',
+            'role': 'school_admin'
+        }, follow=True)
+        self.assertEqual(login_res.status_code, 200)
+        self.assertTrue(login_res.context['user'].is_authenticated)
+
+    def test_password_reset_confirm_invalid_token(self):
+        uidb64 = urlsafe_base64_encode(force_bytes(self.admin.pk))
+        res = self.client.get(reverse('password_reset_confirm', kwargs={'uidb64': uidb64, 'token': 'invalid-token-123'}))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_invalid.html')
+        self.assertContains(res, "Reset Link Expired or Invalid")
 
 
 

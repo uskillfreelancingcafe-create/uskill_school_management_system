@@ -3,6 +3,12 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash, login as auth_login
 from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.encoding import force_bytes, force_str
+from django.core.mail import send_mail
+from django.conf import settings
+from django.urls import reverse
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -487,5 +493,160 @@ def logout_school(request, slug):
         from django.contrib.auth import logout
         logout(request)
         return redirect('login')
+
+
+def _mask_email(email):
+    """
+    Masks an email for privacy, e.g. j***n@domain.com
+    """
+    if not email or '@' not in email:
+        return email
+    user_part, domain = email.split('@', 1)
+    if len(user_part) <= 2:
+        masked_user = user_part[0] + '*'
+    else:
+        masked_user = user_part[0] + '*' * (len(user_part) - 2) + user_part[-1]
+    return f"{masked_user}@{domain}"
+
+
+def password_reset_request(request):
+    """
+    Self-Service Password Reset for School Administrators and Staff:
+    Accepts an administrator username or registered email.
+    If valid, generates a cryptographic token and dispatches a reset link.
+    In local development / DEBUG mode, simulates and renders direct access link.
+    """
+    error_message = None
+
+    if request.method == 'POST':
+        identifier = request.POST.get('identifier', '').strip()
+        if not identifier:
+            error_message = "Please enter your administrator username or registered email."
+        else:
+            # Match by username or email
+            user_candidates = User.objects.filter(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            )
+
+            # Prioritize admin / staff accounts
+            user = user_candidates.filter(role=User.Role.ADMIN).first()
+            if not user:
+                user = user_candidates.filter(role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).first()
+            if not user:
+                user = user_candidates.first()
+
+            if user:
+                # Student / Parent accounts are instructed to contact school office
+                if user.role in [User.Role.STUDENT, User.Role.PARENT]:
+                    error_message = (
+                        "Student and Parent account passwords are maintained directly by your institution's School Administration. "
+                        "Please contact your school office or class teacher to receive a new password."
+                    )
+                elif user.school and not user.school.is_active:
+                    error_message = (
+                        f"The institution '{user.school.name}' is currently deactivated or pending review. "
+                        "Please contact the platform administrator for assistance."
+                    )
+                else:
+                    # Generate cryptographic token & uid
+                    token = default_token_generator.make_token(user)
+                    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+                    reset_url = request.build_absolute_uri(
+                        reverse('password_reset_confirm', kwargs={'uidb64': uidb64, 'token': token})
+                    )
+
+                    # Prepare email content
+                    school_title = user.school.name if user.school else "EduManage System"
+                    subject = f"Password Reset Request - {school_title}"
+                    body = (
+                        f"Hello {user.get_full_name() or user.username},\n\n"
+                        f"We received a request to reset your password for your account (@{user.username}) at {school_title}.\n\n"
+                        f"To set a new password, click the link below or copy and paste it into your browser:\n"
+                        f"{reset_url}\n\n"
+                        f"This link will expire in 24 hours.\n\n"
+                        f"If you did not make this request, you can safely ignore this email.\n\n"
+                        f"Regards,\n"
+                        f"{school_title} Administration"
+                    )
+
+                    recipient = user.email if user.email else None
+                    email_sent = False
+                    if recipient:
+                        try:
+                            send_mail(
+                                subject=subject,
+                                message=body,
+                                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@school.edu.bd'),
+                                recipient_list=[recipient],
+                                fail_silently=False,
+                            )
+                            email_sent = True
+                        except Exception:
+                            email_sent = False
+
+                    return render(request, 'accounts/password_reset_sent.html', {
+                        'user_found': user,
+                        'email_sent': email_sent,
+                        'reset_url': reset_url if settings.DEBUG else None,
+                        'recipient_masked': _mask_email(user.email) if user.email else None,
+                    })
+            else:
+                return render(request, 'accounts/password_reset_sent.html', {
+                    'user_found': None,
+                    'email_sent': False,
+                    'reset_url': None,
+                })
+
+    return render(request, 'accounts/password_reset_request.html', {
+        'error_message': error_message,
+    })
+
+
+def password_reset_confirm(request, uidb64, token):
+    """
+    Validates token and updates user password.
+    """
+    user = None
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    token_valid = bool(user and default_token_generator.check_token(user, token))
+
+    if not token_valid:
+        return render(request, 'accounts/password_reset_invalid.html')
+
+    form_error = None
+    if request.method == 'POST':
+        p1 = request.POST.get('password1', '').strip()
+        p2 = request.POST.get('password2', '').strip()
+
+        if not p1 or not p2:
+            form_error = "Please fill in both password fields."
+        elif p1 != p2:
+            form_error = "Passwords do not match. Please verify and retype."
+        elif len(p1) < 8:
+            form_error = "Password must be at least 8 characters long."
+        else:
+            user.set_password(p1)
+            user.initial_password = None
+            user.must_change_password = False
+            user.save()
+
+            messages.success(
+                request,
+                f"🎉 Password updated successfully for @{user.username}! You can now sign in with your new password."
+            )
+            role_param = 'school_admin' if user.role == User.Role.ADMIN else ('student' if user.role in [User.Role.STUDENT, User.Role.PARENT] else 'school_admin')
+            return redirect(f"{reverse('login')}?role={role_param}")
+
+    return render(request, 'accounts/password_reset_confirm.html', {
+        'user_to_reset': user,
+        'form_error': form_error,
+        'uidb64': uidb64,
+        'token': token,
+    })
 
 
