@@ -110,28 +110,32 @@ def school_context(request):
 
     from django.urls import reverse
 
-    school_slug = None
-    if isinstance(school, School):
-        school_slug = school.slug
-    elif hasattr(school, 'school') and getattr(school, 'school', None):
-        school_slug = getattr(school.school, 'slug', None)
-    elif hasattr(school, 'slug') and school.slug != 'platform':
-        school_slug = school.slug
+    # Resolve public URL:
+    # 1. Unauthenticated visitors on generic paths (/, /login/, /dashboard/) always point to root SaaS landing (/)
+    # 2. Website Admin always points to root SaaS landing (/)
+    # 3. Only authenticated School users or visitors on an explicitly scoped school tenant (/s/<slug>/) point to /s/<slug>/
+    current_school_public_url = reverse('public_home')
+    if is_authenticated and not is_website_admin_mode:
+        active_slug = None
+        if isinstance(school, School) and getattr(school, 'slug', None) != 'platform':
+            active_slug = school.slug
+        elif hasattr(user, 'school') and getattr(user, 'school', None):
+            active_slug = getattr(user.school, 'slug', None)
+        elif current_school_slug and current_school_slug != 'platform':
+            active_slug = current_school_slug
+        elif getattr(request, 'school', None) and getattr(request.school, 'slug', None) != 'platform':
+            active_slug = getattr(request.school, 'slug', None)
 
-    if not school_slug and current_school_slug and current_school_slug != 'platform':
-        school_slug = current_school_slug
-    if not school_slug and is_authenticated and getattr(user, 'school', None):
-        school_slug = getattr(user.school, 'slug', None)
-    if not school_slug and getattr(request, 'school', None):
-        school_slug = getattr(request.school, 'slug', None)
-
-    if school_slug and school_slug != 'platform' and not is_website_admin_mode:
+        if active_slug and active_slug != 'platform':
+            try:
+                current_school_public_url = reverse('school_public_home', kwargs={'slug': active_slug})
+            except Exception:
+                current_school_public_url = reverse('public_home')
+    elif not is_authenticated and has_explicit_school_scope and scoped_school:
         try:
-            current_school_public_url = reverse('school_public_home', kwargs={'slug': school_slug})
+            current_school_public_url = reverse('school_public_home', kwargs={'slug': scoped_school.slug})
         except Exception:
             current_school_public_url = reverse('public_home')
-    else:
-        current_school_public_url = reverse('public_home')
 
     return {
         'school': school,

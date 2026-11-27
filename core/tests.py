@@ -612,6 +612,33 @@ class PublicDashboardTests(TestCase):
         self.assertEqual(res_admin.status_code, 200)
         self.assertContains(res_admin, f'href="{reverse("public_home")}"')
 
+    def test_unauthenticated_login_public_link_and_identity(self):
+        # Visiting generic /login/ unauthenticated
+        res = self.client.get(reverse('login'))
+        self.assertEqual(res.status_code, 200)
+        # Link to Public Website on login page points to root SaaS landing page (/), never school tenant
+        self.assertContains(res, f'href="{reverse("public_home")}"')
+        self.assertNotContains(res, f'href="{reverse("school_public_home", kwargs={"slug": self.school_tenant.slug})}"')
+        # Does not show a specific school badge on generic SaaS login
+        self.assertNotContains(res, "Matkhola ML High School")
+
+    def test_scoped_school_login_public_link_and_identity(self):
+        # Visiting tenant-scoped /s/matkhola/login/
+        res = self.client.get(reverse('school_login', kwargs={'slug': self.school_tenant.slug}))
+        self.assertEqual(res.status_code, 200)
+        # Link points to school's public website
+        self.assertContains(res, f'href="{reverse("school_public_home", kwargs={"slug": self.school_tenant.slug})}"')
+        # Displays the school's badge
+        self.assertContains(res, "Matkhola ML High School")
+
+    def test_unauthenticated_dashboard_public_link_targets_platform_landing(self):
+        # Visiting /dashboard/ unauthenticated
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        # "Public Website" button points to root SaaS landing page (/), never school tenant
+        self.assertContains(res, f'href="{reverse("public_home")}"')
+        self.assertNotContains(res, f'href="{reverse("school_public_home", kwargs={"slug": self.school_tenant.slug})}"')
+
 
 class NoticeManagerTests(TestCase):
     def setUp(self):

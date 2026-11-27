@@ -324,15 +324,21 @@ class TenantMiddleware(MiddlewareMixin):
                             )
                         # For allowed public pages, let request.school remain the target school so they see that school's public website
         else:
-            # 3b. Check Session School Slug (only for unauthenticated visitors or superusers)
-            if not school and hasattr(request, 'session') and request.session.get('current_school_slug'):
+            # For unauthenticated visitors on a scoped tenant URL or superuser with explicit selection
+            if is_scoped_tenant and not school and hasattr(request, 'session') and request.session.get('current_school_slug'):
                 school = School.objects.filter(slug__iexact=request.session['current_school_slug'], is_active=True).first()
 
         # 5. Fallback to Default / First Active School
-        if not school:
-            school = School.objects.filter(slug='default', is_active=True).first()
+        # STRICT RULE: ONLY apply fallback for authenticated regular school users who lack an explicit school assignment.
+        # NEVER apply fallback to unauthenticated visitors or superusers in platform mode.
+        # Unauthenticated requests on generic paths (/, /login/, /dashboard/) must have request.school = None
+        # so the public SaaS platform pages remain strictly unbranded by any single client school.
+        if not school and user and user.is_authenticated and not user.is_superuser:
+            school = getattr(user, 'school', None)
             if not school:
-                school = School.objects.filter(is_active=True).first()
+                school = School.objects.filter(slug='default', is_active=True).first()
+                if not school:
+                    school = School.objects.filter(is_active=True).first()
 
         # Attach to request and thread-local
         request.school = school

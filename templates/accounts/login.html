@@ -116,10 +116,16 @@
                     <div>
                         <!-- Role Title & Description -->
                         <div class="mb-4">
-                            {% if matched_school or school.name %}
+                            {% if matched_school %}
                             <div class="mb-2">
                                 <span class="badge bg-light text-primary border rounded-pill px-3 py-1">
-                                    <i class="bi bi-building me-1"></i> {{ matched_school.name|default:school.name }}
+                                    <i class="bi bi-building me-1"></i> {{ matched_school.name }}
+                                </span>
+                            </div>
+                            {% elif has_explicit_school_scope and school.name and school.slug != 'platform' %}
+                            <div class="mb-2">
+                                <span class="badge bg-light text-primary border rounded-pill px-3 py-1">
+                                    <i class="bi bi-building me-1"></i> {{ school.name }}
                                 </span>
                             </div>
                             {% endif %}
