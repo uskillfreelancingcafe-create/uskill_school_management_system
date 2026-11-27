@@ -172,7 +172,7 @@ class TenantMiddleware(MiddlewareMixin):
                             return HttpResponseForbidden(
                                 f"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
                                 f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">"
-                                f"<title>Institution Boundary Protection - EduManage</title>"
+                                f"<title>Institution Boundary Protection - uSkill</title>"
                                 f"<link href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\" rel=\"stylesheet\">"
                                 f"<link href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\" rel=\"stylesheet\">"
                                 f"</head><body class=\"bg-light d-flex align-items-center justify-content-center\" style=\"min-height: 100vh;\">"

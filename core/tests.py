@@ -22,7 +22,22 @@ class CoreModelsAndContextTests(TestCase):
         SchoolSetting.objects.all().delete()
         context = school_context(None)
         self.assertIn('school', context)
-        self.assertEqual(context['school'].school_name, "EduManage International School")
+        self.assertEqual(context['school'].school_name, "uSkill School Management System")
+        self.assertIsNone(context['active_session'])
+
+    def test_school_context_in_website_admin_mode(self):
+        from django.test.client import RequestFactory
+        from django.contrib.sessions.middleware import SessionMiddleware
+        factory = RequestFactory()
+        request = factory.get('/platform/')
+        middleware = SessionMiddleware(lambda req: None)
+        middleware.process_request(request)
+        request.session['login_role'] = 'website_admin'
+        request.session.save()
+        context = school_context(request)
+        self.assertTrue(context['is_website_admin_mode'])
+        self.assertEqual(context['school'].school_name, "uSkill School Management System")
+        self.assertEqual(context['school'].short_name, "uSkill")
         self.assertIsNone(context['active_session'])
 
     def test_school_context_with_database_entry(self):
@@ -1014,7 +1029,7 @@ class PlatformSuperadminTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'core/platform_dashboard.html')
         self.assertContains(res, "Starlight Academy")
-        self.assertContains(res, "My Platform Dashboard")
+        self.assertContains(res, "uSkill Platform Dashboard")
 
     def test_superuser_redirected_to_platform_dashboard_from_default_dashboard(self):
         self.client.force_login(self.superuser)

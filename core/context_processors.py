@@ -1,44 +1,77 @@
 from .models import School, SchoolSetting, AcademicSession
 
+
+class PlatformCompanyBrand:
+    """
+    Dedicated SaaS Platform Master Identity:
+    Ensures Website Admin sees the service company branding (uSkill School Management System)
+    rather than any single client school.
+    """
+    name = "uSkill School Management System"
+    school_name = "uSkill School Management System"
+    short_name = "uSkill"
+    school_motto = "Enterprise Multi-School Cloud Platform"
+    motto = "Enterprise Multi-School Cloud Platform"
+    slug = "platform"
+    is_active = True
+    is_platform = True
+
+    def __str__(self):
+        return self.name
+
+
 def school_context(request):
     """
-    Makes the current School tenant profile and current academic session
-    globally available across all templates.
+    Makes the current School tenant profile (or uSkill Platform Master brand for Website Admin)
+    and current academic session globally available across all templates.
     """
-    school = getattr(request, 'school', None)
-    if not school:
-        school = School.objects.filter(is_active=True).first()
-
-    if not school:
-        setting = SchoolSetting.objects.first()
-        if not setting:
-            setting = SchoolSetting(
-                school_name="EduManage International School",
-                school_motto="Inspiring Excellence, Fostering Innovation",
-                email="info@edumanage.edu",
-                phone="+1 (555) 019-2834",
-                address="100 Academic Way, Education City",
-            )
-        school = setting
-
-    active_session = None
-    if isinstance(school, School):
-        active_session = AcademicSession.objects.filter(school=school, is_current=True).first()
-    if not active_session:
-        active_session = AcademicSession.objects.filter(is_current=True).first()
-
     session = getattr(request, 'session', None)
-    active_logins = session.get('active_school_logins', {}) if session else {}
+    login_role = session.get('login_role', '') if session else ''
     current_school_slug = session.get('current_school_slug', '') if session else ''
-    
-    # Restrict multi-school switcher context exclusively to Website Admin (SuperAdmin)
     user = getattr(request, 'user', None)
     is_master = bool(user and user.is_authenticated and user.is_superuser)
+
+    is_website_admin_mode = bool(
+        (login_role == 'website_admin') or
+        (is_master and current_school_slug == 'platform') or
+        (is_master and getattr(request, 'path', '').startswith('/platform/'))
+    )
+
+    active_logins = session.get('active_school_logins', {}) if session else {}
     active_school_logins_list = list(active_logins.values()) if is_master else []
+
+    if is_website_admin_mode:
+        school = PlatformCompanyBrand()
+        active_session = None
+    else:
+        school = getattr(request, 'school', None)
+        if not school:
+            school = School.objects.filter(is_active=True).first()
+
+        if not school:
+            setting = SchoolSetting.objects.first()
+            if not setting:
+                setting = SchoolSetting(
+                    school_name="uSkill School Management System",
+                    school_motto="Enterprise Multi-School Cloud Platform",
+                    email="support@uskill.com",
+                    phone="+1 (555) 019-2834",
+                    address="uSkill Headquarters",
+                )
+            school = setting
+
+        active_session = None
+        if isinstance(school, School):
+            active_session = AcademicSession.objects.filter(school=school, is_current=True).first()
+        if not active_session:
+            active_session = AcademicSession.objects.filter(is_current=True).first()
 
     return {
         'school': school,
         'current_school': school,
+        'platform_brand_name': "uSkill School Management System",
+        'platform_short_name': "uSkill",
+        'is_website_admin_mode': is_website_admin_mode,
         'active_session': active_session,
         'active_school_logins': active_logins if is_master else {},
         'active_school_logins_list': active_school_logins_list,

@@ -45,9 +45,9 @@ def public_home(request, slug=None):
         setting = SchoolSetting.objects.first()
     if not setting:
         setting = SchoolSetting(
-            school_name="EduManage International School",
+            school_name="uSkill School Management System",
             school_motto="Inspiring Excellence, Fostering Innovation",
-            email="info@edumanage.edu",
+            email="support@uskill.com",
             phone="+1 (555) 019-2834",
             address="100 Academic Way, Education City",
         )
@@ -507,9 +507,9 @@ def school_settings(request):
     if not setting:
         setting = SchoolSetting.objects.create(
             school=school,
-            school_name=school.name if school else "EduManage International School",
+            school_name=school.name if school else "uSkill School Management System",
             school_motto=school.motto if school else "Excellence in Education & Leadership",
-            email=school.email if school else "info@edumanage.edu",
+            email=school.email if school else "support@uskill.com",
             phone=school.phone if school else "+1 (555) 019-2834",
             address=school.address if school else "100 Academic Way, Education City",
         )
@@ -1068,11 +1068,11 @@ def platform_login_as_school_admin(request, school_id):
     active_logins['platform'] = {
         'user_id': request.user.id,
         'username': request.user.username,
-        'school_name': 'Platform Control',
+        'school_name': 'uSkill School Management System',
         'school_slug': 'platform',
         'role': 'website_admin',
         'role_display': 'Website Admin',
-        'full_name': 'Website Administrator',
+        'full_name': 'uSkill Master Administrator',
     }
 
     # Record target school in active logins
@@ -1103,7 +1103,7 @@ def platform_return_to_master(request):
     """
     request.session['login_role'] = 'website_admin'
     request.session.pop('current_school_slug', None)
-    messages.info(request, "Switched back to Website Admin (Platform Master) mode.")
+    messages.info(request, "Switched back to uSkill Website Admin (Platform Master) mode.")
     return redirect('platform_dashboard')
 
 

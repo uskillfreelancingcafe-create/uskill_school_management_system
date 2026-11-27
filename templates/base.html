@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}School Management System{% endblock %}</title>
+    <title>{% block title %}{{ school.school_name|default:"uSkill School Management System" }}{% endblock %}</title>
 
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -147,21 +147,36 @@
             <!-- Mobile Offcanvas Header (visible on < md) -->
             <div class="offcanvas-header p-3 border-bottom border-secondary d-md-none">
                 <div class="d-flex align-items-center gap-2 text-truncate">
+                    {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
+                    <i class="bi bi-shield-shaded text-danger fs-4"></i>
+                    <div class="text-truncate">
+                        <h6 class="m-0 fw-bold text-white text-truncate" id="sidebarNavLabel">uSkill</h6>
+                        <small class="text-secondary d-block text-truncate" style="font-size: 0.75rem;">School Management System</small>
+                    </div>
+                    {% else %}
                     <i class="bi bi-mortarboard-fill text-primary fs-4"></i>
                     <div class="text-truncate">
                         <h6 class="m-0 fw-bold text-white text-truncate" id="sidebarNavLabel">{{ school.school_name }}</h6>
                         <small class="text-secondary d-block text-truncate" style="font-size: 0.75rem;">{{ school.school_motto|default:"School Management" }}</small>
                     </div>
+                    {% endif %}
                 </div>
                 <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebarNav" aria-label="Close"></button>
             </div>
 
             <!-- Desktop Header (visible on >= md) -->
             <div class="p-3 text-center border-bottom border-secondary d-none d-md-block flex-shrink-0">
+                {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
+                <h5 class="m-0 fw-bold text-white text-truncate px-2">
+                    <i class="bi bi-shield-shaded text-danger me-2"></i>uSkill
+                </h5>
+                <small class="text-secondary">School Management System</small>
+                {% else %}
                 <h5 class="m-0 fw-bold text-white text-truncate px-2">
                     <i class="bi bi-mortarboard-fill text-primary me-2"></i>{{ school.school_name }}
                 </h5>
                 <small class="text-secondary">{{ school.school_motto|default:"School Management" }}</small>
+                {% endif %}
             </div>
 
             <div class="offcanvas-body flex-column p-0 py-2 py-md-3">
@@ -239,6 +254,26 @@
                 </a>
                 <a href="{% url 'notice_list' %}" class="nav-link">
                     <i class="bi bi-megaphone-fill"></i> Notice Board
+                </a>
+
+                {% elif request.session.login_role == 'website_admin' or is_website_admin_mode %}
+                <!-- Platform Master / Website Admin Navigation -->
+                <div class="sidebar-heading text-danger">Platform Operations</div>
+                <a href="{% url 'platform_dashboard' %}" class="nav-link text-white fw-semibold">
+                    <i class="bi bi-shield-shaded text-danger"></i> Platform Master Hub
+                </a>
+                <a href="{% url 'school_register' %}" class="nav-link">
+                    <i class="bi bi-building-add text-primary"></i> Provision New School
+                </a>
+                <a href="{% url 'school_explore' %}" class="nav-link">
+                    <i class="bi bi-buildings"></i> Institutions Directory
+                </a>
+                <div class="sidebar-heading">System Administration</div>
+                <a href="/admin/" class="nav-link" target="_blank">
+                    <i class="bi bi-gear-fill"></i> Django Admin Panel
+                </a>
+                <a href="{% url 'public_home' %}" class="nav-link" target="_blank">
+                    <i class="bi bi-globe"></i> View Public Homepage
                 </a>
 
                 {% else %}
@@ -461,7 +496,11 @@
                             <i class="bi bi-list fs-4"></i>
                         </button>
                         <span class="navbar-brand text-muted fs-6 m-0 text-truncate">
+                            {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
+                            <i class="bi bi-shield-shaded text-danger me-1"></i> <span class="d-none d-sm-inline">Platform: </span><strong>uSkill Control Center</strong>
+                            {% else %}
                             <i class="bi bi-calendar3 me-1"></i> <span class="d-none d-sm-inline">Academic Session: </span><strong>{{ active_session.name|default:"2026-2027" }}</strong>
+                            {% endif %}
                         </span>
                     </div>
 
@@ -494,7 +533,11 @@
                                     type="button" data-bs-toggle="dropdown" title="Website Admin School Switcher">
                                 <i class="bi bi-buildings text-danger"></i>
                                 <span class="fw-semibold d-none d-md-inline" style="max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
+                                    uSkill Master
+                                    {% else %}
                                     {{ school.name|default:"School" }}
+                                    {% endif %}
                                 </span>
                                 {% if active_school_logins_list|length > 1 %}
                                 <span class="badge bg-danger rounded-pill small" title="{{ active_school_logins_list|length }} schools managed">{{ active_school_logins_list|length }}</span>

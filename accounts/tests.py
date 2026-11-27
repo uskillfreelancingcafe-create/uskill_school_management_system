@@ -395,7 +395,7 @@ class RoleBasedAuthenticationTests(TestCase):
         # Navigating to platform dashboard works
         res_platform = self.client.get(reverse('platform_dashboard'))
         self.assertEqual(res_platform.status_code, 200)
-        self.assertContains(res_platform, "My Platform Dashboard")
+        self.assertContains(res_platform, "uSkill Platform Dashboard")
 
     def test_student_logging_in_as_student_redirects_to_student_portal(self):
         res = self.client.post(reverse('login'), {

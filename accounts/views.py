@@ -556,7 +556,7 @@ def password_reset_request(request):
                     )
 
                     # Prepare email content
-                    school_title = user.school.name if user.school else "EduManage System"
+                    school_title = user.school.name if user.school else "uSkill School Management System"
                     subject = f"Password Reset Request - {school_title}"
                     body = (
                         f"Hello {user.get_full_name() or user.username},\n\n"

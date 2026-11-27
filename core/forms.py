@@ -10,7 +10,7 @@ class SchoolSettingForm(forms.ModelForm):
         model = SchoolSetting
         fields = ['school_name', 'school_motto', 'address', 'phone', 'email', 'logo']
         widgets = {
-            'school_name': forms.TextInput(attrs={'placeholder': 'e.g. EduManage Academy'}),
+            'school_name': forms.TextInput(attrs={'placeholder': 'e.g. uSkill International Academy'}),
             'school_motto': forms.TextInput(attrs={'placeholder': 'e.g. Excellence & Integrity'}),
             'address': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Campus address...'}),
             'phone': forms.TextInput(attrs={'placeholder': '+1 234 567 8900'}),
