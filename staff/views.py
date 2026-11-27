@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -9,6 +10,8 @@ from .forms import StaffUserForm, StaffProfileForm, DepartmentForm, DesignationF
 from academics.models import ClassSubject
 from finance.models import SalaryPayment
 from accounts.decorators import admin_required
+
+User = get_user_model()
 
 @login_required
 @admin_required
@@ -94,6 +97,20 @@ def staff_edit(request, staff_id):
 
                 p = profile_form.save()
 
+                # Safety guard: ensure teachers don't receive unnecessary ADMIN role
+                desig_title = (p.designation.title or '').lower() if p.designation else ''
+                dept_name = (p.department.name or '').lower() if p.department else ''
+                is_admin_leadership = any(adm in desig_title for adm in ['principal', 'head teacher', 'headmaster', 'vice principal', 'director'])
+                if not is_admin_leadership:
+                    if any(t in desig_title for t in ['teacher', 'lecturer', 'instructor', 'faculty', 'assistant teacher', 'senior teacher']) or ('academic' in dept_name or 'teaching' in dept_name):
+                        if u.role != User.Role.TEACHER:
+                            u.role = User.Role.TEACHER
+                            u.save(update_fields=['role'])
+                    elif any(acct in desig_title for acct in ['accountant', 'cashier', 'finance']) or ('finance' in dept_name or 'accounts' in dept_name):
+                        if u.role != User.Role.ACCOUNTANT:
+                            u.role = User.Role.ACCOUNTANT
+                            u.save(update_fields=['role'])
+
             messages.success(
                 request,
                 f"Staff member '{user.get_full_name() or user.username}' ({staff.employee_id}) updated successfully!"
@@ -139,6 +156,20 @@ def staff_create(request):
                 if school and not profile.school_id:
                     profile.school = school
                 profile.save()
+
+                # Safety guard: ensure teachers don't receive unnecessary ADMIN role
+                desig_title = (profile.designation.title or '').lower() if profile.designation else ''
+                dept_name = (profile.department.name or '').lower() if profile.department else ''
+                is_admin_leadership = any(adm in desig_title for adm in ['principal', 'head teacher', 'headmaster', 'vice principal', 'director'])
+                if not is_admin_leadership:
+                    if any(t in desig_title for t in ['teacher', 'lecturer', 'instructor', 'faculty', 'assistant teacher', 'senior teacher']) or ('academic' in dept_name or 'teaching' in dept_name):
+                        if user.role != User.Role.TEACHER:
+                            user.role = User.Role.TEACHER
+                            user.save(update_fields=['role'])
+                    elif any(acct in desig_title for acct in ['accountant', 'cashier', 'finance']) or ('finance' in dept_name or 'accounts' in dept_name):
+                        if user.role != User.Role.ACCOUNTANT:
+                            user.role = User.Role.ACCOUNTANT
+                            user.save(update_fields=['role'])
 
             messages.success(
                 request,

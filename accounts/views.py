@@ -114,7 +114,7 @@ def user_create(request):
         last_name = request.POST.get('last_name', '').strip()
         email = request.POST.get('email', '').strip()
         phone = request.POST.get('phone_number', '').strip()
-        role = request.POST.get('role', User.Role.ADMIN)
+        role = request.POST.get('role', User.Role.TEACHER)
         is_active = request.POST.get('is_active') == 'on'
 
         if not username:
@@ -132,7 +132,7 @@ def user_create(request):
             return redirect('user_list')
 
         if role not in dict(User.Role.choices):
-            role = User.Role.ADMIN
+            role = User.Role.TEACHER
 
         user = User.objects.create_user(
             school=school,

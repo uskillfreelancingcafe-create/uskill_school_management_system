@@ -15,7 +15,7 @@ class StaffUserForm(forms.ModelForm):
         model = User
         fields = ['first_name', 'last_name', 'username', 'email', 'role', 'phone_number']
         help_texts = {
-            'role': 'Select Teacher, Accountant, or Admin role',
+            'role': 'Select Teacher (default), Accountant, or Admin / Principal',
         }
 
     def __init__(self, *args, **kwargs):
@@ -26,6 +26,8 @@ class StaffUserForm(forms.ModelForm):
             (User.Role.ACCOUNTANT, 'Accountant'),
             (User.Role.ADMIN, 'Admin / Principal'),
         ]
+        if not (self.instance and self.instance.pk):
+            self.fields['role'].initial = User.Role.TEACHER
         if self.instance and self.instance.pk:
             self.fields['password'].help_text = "Leave blank to keep existing password"
 

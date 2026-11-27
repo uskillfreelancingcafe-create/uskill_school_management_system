@@ -20,7 +20,7 @@ class User(AbstractUser):
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
-        default=Role.ADMIN,
+        default=Role.TEACHER,
         help_text="Designated role of the user in the school system"
     )
     initial_password = models.CharField(
@@ -39,11 +39,26 @@ class User(AbstractUser):
 
     @property
     def is_school_admin(self):
-        return self.role == self.Role.ADMIN or self.is_superuser
+        if self.is_superuser:
+            return True
+        if self.role != self.Role.ADMIN:
+            return False
+        if hasattr(self, 'staff_profile') and self.staff_profile:
+            desig = (getattr(self.staff_profile.designation, 'title', '') or '').lower()
+            if desig and any(t in desig for t in ['teacher', 'lecturer', 'instructor', 'faculty']):
+                if not any(admin_term in desig for admin_term in ['head', 'principal', 'vice', 'assistant head', 'director']):
+                    return False
+        return True
 
     @property
     def is_teacher(self):
-        return self.role == self.Role.TEACHER
+        if self.role == self.Role.TEACHER:
+            return True
+        if hasattr(self, 'staff_profile') and self.staff_profile:
+            desig = (getattr(self.staff_profile.designation, 'title', '') or '').lower()
+            if any(t in desig for t in ['teacher', 'lecturer', 'instructor', 'faculty']):
+                return True
+        return False
 
     @property
     def is_accountant(self):
