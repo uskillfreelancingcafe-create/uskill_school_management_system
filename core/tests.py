@@ -511,6 +511,9 @@ class PublicPageTests(TestCase):
         self.assertContains(res, "Participating Schools")
         self.assertNotContains(res, "top-info-bar")
         self.assertNotContains(res, "Annual Examination Notice 2026")
+        # Ensure no school-level students or staff info appears on the SaaS public page
+        self.assertNotContains(res, "Enrolled Students")
+        self.assertNotContains(res, "Faculty & Staff")
 
     def test_school_public_home_unauthenticated(self):
         # Unauthenticated visitor to specific school tenant URL sees that school's name and school notices
@@ -566,8 +569,15 @@ class PublicDashboardTests(TestCase):
         # No top navbar or sidebar for unauthenticated public visitor
         self.assertNotContains(res, '<nav class="navbar navbar-expand navbar-custom')
         self.assertNotContains(res, '<nav class="sidebar')
-        # Shows Sign In button
+        # Shows Sign In button and Platform Overview
         self.assertContains(res, "Sign In to Portal")
+        self.assertContains(res, "uSkill Cloud Platform Architecture")
+        # Ensure no school-level student or staff info is visible to public visitor
+        self.assertNotContains(res, "Students &amp; Academic Enrollment")
+        self.assertNotContains(res, "Staff &amp; Faculty")
+        self.assertNotContains(res, "Admit Student")
+        self.assertNotContains(res, "Recent Students Admitted")
+        self.assertNotContains(res, "Recent Staff Joined")
 
     def test_dashboard_authenticated_school_admin_view(self):
         self.client.force_login(self.admin)

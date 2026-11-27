@@ -306,16 +306,16 @@
                     <p class="text-muted fw-semibold m-0"><i class="bi bi-buildings text-primary me-1"></i> Participating Schools</p>
                 </div>
                 <div class="col-6 col-md-3 stat-item">
-                    <h2 class="display-5 fw-bold text-success mb-1">{{ total_students|default:"0" }}</h2>
-                    <p class="text-muted fw-semibold m-0"><i class="bi bi-people text-success me-1"></i> Enrolled Students</p>
+                    <h2 class="display-5 fw-bold text-success mb-1">{{ active_schools_count|default:total_schools|default:"1" }}</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-check-circle-fill text-success me-1"></i> Active Workspaces</p>
                 </div>
                 <div class="col-6 col-md-3 stat-item">
-                    <h2 class="display-5 fw-bold text-warning mb-1">{{ total_teachers|default:"0" }}</h2>
-                    <p class="text-muted fw-semibold m-0"><i class="bi bi-person-badge text-warning me-1"></i> Faculty &amp; Staff</p>
+                    <h2 class="display-5 fw-bold text-warning mb-1">99.9%</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-cloud-check-fill text-warning me-1"></i> Cloud Uptime SLA</p>
                 </div>
                 <div class="col-6 col-md-3">
-                    <h2 class="display-5 fw-bold text-info mb-1">{{ total_classes|default:"5" }}</h2>
-                    <p class="text-muted fw-semibold m-0"><i class="bi bi-diagram-3 text-info me-1"></i> Academic Classes</p>
+                    <h2 class="display-5 fw-bold text-info mb-1">100%</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-shield-check text-info me-1"></i> Isolated Tenant Privacy</p>
                 </div>
             </div>
         </div>
@@ -463,9 +463,13 @@
                                 <i class="bi bi-geo-alt-fill text-danger me-1"></i> {{ school.address|default:"Campus Address" }}
                             </p>
 
-                            <div class="d-flex gap-2 mb-3">
-                                <span class="badge bg-light text-dark border"><i class="bi bi-people me-1 text-primary"></i> {{ school.students_count|default:"0" }} Students</span>
-                                <span class="badge bg-light text-dark border"><i class="bi bi-person-badge me-1 text-warning"></i> {{ school.teachers_count|default:"0" }} Teachers</span>
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace small">
+                                    <i class="bi bi-link-45deg me-1"></i>/s/{{ school.slug }}/
+                                </span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                    <i class="bi bi-shield-check me-1"></i>Verified Cloud Tenant
+                                </span>
                             </div>
                         </div>
 

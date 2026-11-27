@@ -45,17 +45,9 @@ def public_home(request, slug=None):
         # =========================================================================
         # 1. WEBSITE SERVICE PUBLIC PAGE (uSkill Platform Master Landing Page)
         # =========================================================================
-        active_schools = School.objects.filter(is_active=True).annotate(
-            students_count=Count('students', filter=Q(students__is_active=True)),
-            teachers_count=Count('staff_profiles', filter=Q(staff_profiles__is_active=True, staff_profiles__user__role='TEACHER'))
-        ).order_by('name')
-
-        total_schools = active_schools.count()
-        total_students = Student.objects.filter(is_active=True).count()
-        total_teachers = StaffProfile.objects.filter(is_active=True, user__role='TEACHER').count()
-        if total_teachers == 0:
-            total_teachers = StaffProfile.objects.filter(is_active=True).count()
-        total_classes = ClassLevel.objects.count()
+        active_schools = School.objects.filter(is_active=True).order_by('name')
+        total_schools = School.objects.count()
+        active_schools_count = active_schools.count()
 
         context = {
             'platform_brand_name': "uSkill School Management System",
@@ -65,9 +57,7 @@ def public_home(request, slug=None):
             'support_phone': "+1 (555) 019-2834",
             'active_schools': active_schools,
             'total_schools': total_schools,
-            'total_students': total_students,
-            'total_teachers': total_teachers,
-            'total_classes': total_classes,
+            'active_schools_count': active_schools_count,
         }
         return render(request, 'core/platform_landing.html', context)
 
@@ -168,6 +158,34 @@ def dashboard(request, slug=None):
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     this_year = today.year
     this_month = today.month
+
+    session = getattr(request, 'session', None)
+    login_role = session.get('login_role', '') if session else ''
+    is_authenticated = bool(request.user and request.user.is_authenticated)
+    is_website_admin = bool(
+        login_role == 'website_admin' or
+        (is_authenticated and request.user.is_superuser and not getattr(request.user, 'school_id', None) and login_role != 'school_admin')
+    )
+    is_public_view = bool(
+        not is_authenticated or
+        is_website_admin or
+        getattr(request, 'GET', {}).get('public') == '1'
+    )
+
+    if is_public_view:
+        active_schools = School.objects.filter(is_active=True).order_by('name')[:6]
+        total_schools = School.objects.count()
+        active_schools_count = School.objects.filter(status=School.Status.APPROVED, is_active=True).count()
+        context = {
+            'is_public_view': True,
+            'platform_brand_name': "uSkill School Management System",
+            'platform_short_name': "uSkill",
+            'total_schools': total_schools,
+            'active_schools_count': active_schools_count,
+            'active_schools': active_schools,
+            'today': today,
+        }
+        return render(request, 'core/dashboard.html', context)
 
     school = getattr(request, 'school', None)
     if not school and request.user.is_authenticated and getattr(request.user, 'school', None):
@@ -921,9 +939,7 @@ def school_explore(request):
         return redirect('dashboard')
 
     query = request.GET.get('q', '').strip()
-    schools = School.objects.filter(is_active=True).annotate(
-        students_count=Count('students', filter=Q(students__is_active=True))
-    )
+    schools = School.objects.filter(is_active=True)
 
     if query:
         schools = schools.filter(
