@@ -32,9 +32,11 @@ def school_context(request):
         else:
             school = PlatformCompanyBrand()
         active_session = AcademicSession.objects.filter(is_current=True).first()
+        from django.urls import reverse
         return {
             'school': school,
             'current_school': school,
+            'current_school_public_url': reverse('public_home'),
             'platform_brand_name': "uSkill School Management System",
             'platform_short_name': "uSkill",
             'is_website_admin_mode': False,
@@ -106,9 +108,35 @@ def school_context(request):
         if not active_session:
             active_session = AcademicSession.objects.filter(is_current=True).first()
 
+    from django.urls import reverse
+
+    school_slug = None
+    if isinstance(school, School):
+        school_slug = school.slug
+    elif hasattr(school, 'school') and getattr(school, 'school', None):
+        school_slug = getattr(school.school, 'slug', None)
+    elif hasattr(school, 'slug') and school.slug != 'platform':
+        school_slug = school.slug
+
+    if not school_slug and current_school_slug and current_school_slug != 'platform':
+        school_slug = current_school_slug
+    if not school_slug and is_authenticated and getattr(user, 'school', None):
+        school_slug = getattr(user.school, 'slug', None)
+    if not school_slug and getattr(request, 'school', None):
+        school_slug = getattr(request.school, 'slug', None)
+
+    if school_slug and school_slug != 'platform' and not is_website_admin_mode:
+        try:
+            current_school_public_url = reverse('school_public_home', kwargs={'slug': school_slug})
+        except Exception:
+            current_school_public_url = reverse('public_home')
+    else:
+        current_school_public_url = reverse('public_home')
+
     return {
         'school': school,
         'current_school': school,
+        'current_school_public_url': current_school_public_url,
         'platform_brand_name': "uSkill School Management System",
         'platform_short_name': "uSkill",
         'is_website_admin_mode': is_website_admin_mode,

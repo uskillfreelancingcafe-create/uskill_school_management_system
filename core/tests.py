@@ -521,6 +521,8 @@ class PublicPageTests(TestCase):
         self.assertContains(res, "Excellence in Education")
         self.assertContains(res, "Annual Examination Notice 2026")
         self.assertNotContains(res, "top-info-bar")
+        self.assertNotContains(res, "Sign Up Your School")
+        self.assertContains(res, reverse('school_login', kwargs={'slug': 'matkhola'}))
 
     def test_public_home_with_authenticated_user(self):
         self.client.force_login(self.admin)
@@ -575,6 +577,30 @@ class PublicDashboardTests(TestCase):
         self.assertContains(res, '<nav class="navbar navbar-expand navbar-custom')
         self.assertContains(res, '<nav class="sidebar')
         self.assertContains(res, "Matkhola ML High School")
+
+    def test_school_dashboard_public_link_targets_school_public_page(self):
+        # When logged in as School Admin, "See as Public" / "Public Website" links navigate to the school's public page
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        school_public_url = reverse('school_public_home', kwargs={'slug': self.school_tenant.slug})
+        self.assertContains(res, f'href="{school_public_url}"')
+
+        # When logged in as Website Admin, "See as Public" navigates to SaaS platform landing page
+        website_admin = User.objects.create_superuser(
+            username='webadmin_dash',
+            password='password123',
+            email='admin@uskill.com'
+        )
+        self.client.force_login(website_admin)
+        session = self.client.session
+        session['login_role'] = 'website_admin'
+        session['current_school_slug'] = 'platform'
+        session.save()
+
+        res_admin = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertContains(res_admin, f'href="{reverse("public_home")}"')
 
 
 class NoticeManagerTests(TestCase):

@@ -103,7 +103,7 @@
                                         <small class="text-muted d-block" style="font-size: 0.78rem;">Browse the school's public website &amp; notices</small>
                                     </div>
                                 </div>
-                                <a href="{% url 'public_home' %}" class="btn btn-sm btn-info text-white fw-semibold rounded-pill px-3 flex-shrink-0">
+                                <a href="{{ current_school_public_url|default:'/' }}" class="btn btn-sm btn-info text-white fw-semibold rounded-pill px-3 flex-shrink-0">
                                     <i class="bi bi-eye me-1"></i> Browse &rarr;
                                 </a>
                             </div>
@@ -218,7 +218,7 @@
                     <div class="pt-4 border-top mt-4 text-center">
                         <small class="text-muted">
                             Need help? <a href="#" class="text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">Password recovery guide</a> &bull;
-                            <a href="{% url 'public_home' %}" class="text-decoration-none text-muted">Browse Public Website</a>
+                            <a href="{{ current_school_public_url|default:'/' }}" class="text-decoration-none text-muted">Browse Public Website</a>
                         </small>
                     </div>
                 </div>

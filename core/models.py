@@ -116,6 +116,10 @@ class SchoolSetting(models.Model):
     def name(self):
         return self.school_name
 
+    @property
+    def slug(self):
+        return self.school.slug if self.school else None
+
     class Meta:
         verbose_name = "School Setting"
         verbose_name_plural = "School Settings"
