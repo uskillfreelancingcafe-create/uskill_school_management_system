@@ -77,4 +77,5 @@ def school_context(request):
         'active_school_logins_list': active_school_logins_list,
         'has_multiple_schools': len(active_school_logins_list) > 1,
         'current_school_slug': current_school_slug,
+        'current_tab_id': getattr(request, 'tab_id', None),
     }

@@ -1,6 +1,16 @@
+import re
+import time
 import threading
+import urllib.parse
+from django.conf import settings
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.contrib.sessions.backends.base import UpdateError
+from django.contrib.sessions.exceptions import SessionInterrupted
 from django.http import HttpResponseForbidden
+from django.http.response import HttpResponseRedirectBase
 from django.utils.deprecation import MiddlewareMixin
+from django.utils.http import http_date
+from django.utils.cache import patch_vary_headers
 from .models import School
 
 _thread_locals = threading.local()
@@ -12,6 +22,129 @@ def get_current_school():
 def set_current_school(school):
     """Sets the current School tenant in the active thread context."""
     _thread_locals.school = school
+
+
+class MultiTabSessionMiddleware(SessionMiddleware):
+    """
+    Enables multiple independent user sessions across different tabs on the same browser.
+
+    Mechanisms:
+      1. Tab Isolation: If a request carries a 'tab' identifier (via GET, POST, or X-Tab-ID header),
+         its session and CSRF cookies are scoped to that tab:
+         'sessionid_<tab>' and 'csrftoken_<tab>'.
+      2. Redirect Preservation: Internal HTTP redirects automatically preserve the 'tab' parameter.
+      3. Backward Compatibility: Requests without a 'tab' parameter gracefully fall back to
+         standard 'sessionid' and 'csrftoken'.
+    """
+
+    TAB_PARAM = 'tab'
+    TAB_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,32}$')
+
+    def process_request(self, request):
+        tab_id = (
+            request.GET.get(self.TAB_PARAM)
+            or request.POST.get(self.TAB_PARAM)
+            or request.headers.get('X-Tab-ID')
+        )
+        if tab_id and self.TAB_RE.match(tab_id):
+            request.tab_id = tab_id
+            session_cookie_name = f"{settings.SESSION_COOKIE_NAME}_{tab_id}"
+            csrf_cookie_name = f"{settings.CSRF_COOKIE_NAME}_{tab_id}"
+            if csrf_cookie_name in request.COOKIES:
+                request.COOKIES[settings.CSRF_COOKIE_NAME] = request.COOKIES[csrf_cookie_name]
+        else:
+            request.tab_id = None
+            session_cookie_name = settings.SESSION_COOKIE_NAME
+            csrf_cookie_name = settings.CSRF_COOKIE_NAME
+
+        request.session_cookie_name = session_cookie_name
+        request.csrf_cookie_name = csrf_cookie_name
+
+        session_key = request.COOKIES.get(session_cookie_name)
+        request.session = self.SessionStore(session_key)
+
+    def process_response(self, request, response):
+        try:
+            accessed = request.session.accessed
+            modified = request.session.modified
+            empty = request.session.is_empty()
+        except AttributeError:
+            return response
+
+        cookie_name = getattr(request, 'session_cookie_name', settings.SESSION_COOKIE_NAME)
+        csrf_cookie_name = getattr(request, 'csrf_cookie_name', settings.CSRF_COOKIE_NAME)
+
+        need_vary_cookie = False
+        if cookie_name in request.COOKIES and empty:
+            response.delete_cookie(
+                cookie_name,
+                path=settings.SESSION_COOKIE_PATH,
+                domain=settings.SESSION_COOKIE_DOMAIN,
+                samesite=settings.SESSION_COOKIE_SAMESITE,
+            )
+            need_vary_cookie = True
+        else:
+            need_vary_cookie = accessed
+            if (modified or settings.SESSION_SAVE_EVERY_REQUEST) and not empty:
+                if request.session.get_expire_at_browser_close():
+                    max_age = None
+                    expires = None
+                else:
+                    max_age = request.session.get_expiry_age()
+                    expires_time = time.time() + max_age
+                    expires = http_date(expires_time)
+                if response.status_code < 500:
+                    try:
+                        request.session.save()
+                    except UpdateError:
+                        raise SessionInterrupted(
+                            "The request's session was deleted before the "
+                            "request completed. The user may have logged "
+                            "out in a concurrent request, for example."
+                        )
+                    response.set_cookie(
+                        cookie_name,
+                        request.session.session_key,
+                        max_age=max_age,
+                        expires=expires,
+                        domain=settings.SESSION_COOKIE_DOMAIN,
+                        path=settings.SESSION_COOKIE_PATH,
+                        secure=settings.SESSION_COOKIE_SECURE or None,
+                        httponly=settings.SESSION_COOKIE_HTTPONLY or None,
+                        samesite=settings.SESSION_COOKIE_SAMESITE,
+                    )
+                    need_vary_cookie = True
+
+        # Synchronize tab-scoped CSRF cookie if standard CSRF cookie was set on response
+        if getattr(request, 'tab_id', None) and settings.CSRF_COOKIE_NAME in response.cookies:
+            csrf_cookie_val = response.cookies[settings.CSRF_COOKIE_NAME].value
+            response.set_cookie(
+                csrf_cookie_name,
+                csrf_cookie_val,
+                max_age=settings.CSRF_COOKIE_AGE,
+                domain=settings.CSRF_COOKIE_DOMAIN,
+                path=settings.CSRF_COOKIE_PATH,
+                secure=settings.CSRF_COOKIE_SECURE or None,
+                httponly=settings.CSRF_COOKIE_HTTPONLY or None,
+                samesite=settings.CSRF_COOKIE_SAMESITE,
+            )
+
+        # Automatically preserve tab parameter on internal redirects
+        if isinstance(response, HttpResponseRedirectBase):
+            tab_id = getattr(request, 'tab_id', None)
+            if tab_id and response.has_header('Location'):
+                loc = response['Location']
+                if loc.startswith('/') and not loc.startswith('//'):
+                    parsed = urllib.parse.urlparse(loc)
+                    query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+                    if self.TAB_PARAM not in query:
+                        query[self.TAB_PARAM] = [tab_id]
+                        new_query = urllib.parse.urlencode(query, doseq=True)
+                        response['Location'] = urllib.parse.urlunparse(parsed._replace(query=new_query))
+
+        if need_vary_cookie:
+            patch_vary_headers(response, ("Cookie",))
+        return response
 
 
 class TenantMiddleware(MiddlewareMixin):

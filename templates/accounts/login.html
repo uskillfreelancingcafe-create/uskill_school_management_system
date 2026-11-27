@@ -10,11 +10,16 @@
                 <!-- Left Panel: Role Selection & Public Option -->
                 <div class="col-lg-5 bg-light p-4 p-md-5 border-end">
                     <div class="mb-4">
-                        <span class="badge bg-primary-subtle text-primary fw-bold text-uppercase rounded-pill px-3 py-2 mb-2">
-                            <i class="bi bi-person-badge-fill me-1"></i> Access Portals
-                        </span>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="badge bg-primary-subtle text-primary fw-bold text-uppercase rounded-pill px-3 py-2">
+                                <i class="bi bi-person-badge-fill me-1"></i> Access Portals
+                            </span>
+                            <a href="{% url 'login' %}" data-new-session="true" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold shadow-sm d-inline-flex align-items-center gap-1" title="Open an additional session in a new tab">
+                                <i class="bi bi-window-plus"></i> <span>New Session Tab</span>
+                            </a>
+                        </div>
                         <h4 class="fw-bold text-dark m-0">Choose Access Role</h4>
-                        <p class="text-muted small mt-1">Select your role to sign in with your credentials, or view the site as a public guest.</p>
+                        <p class="text-muted small mt-1">Select your role to sign in. Multi-tab isolation allows different users on different tabs simultaneously.</p>
                     </div>
 
                     <div class="d-flex flex-column gap-3">

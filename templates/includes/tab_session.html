@@ -1,0 +1,148 @@
+<script>
+(function() {
+    // =========================================================================
+    // uSkill Multi-Tab Session Isolation Engine
+    // Enables independent user logins on different tabs of the same browser
+    // =========================================================================
+    var TAB_KEY = 'sms_tab_id';
+    var urlParams = new URLSearchParams(window.location.search);
+    var urlTab = urlParams.get('tab');
+    var storedTab = null;
+    try {
+        storedTab = sessionStorage.getItem(TAB_KEY);
+    } catch (e) {}
+
+    // 1. Resolve or generate active Tab ID
+    var currentTab = storedTab;
+    if (!currentTab) {
+        if (urlTab && /^[a-zA-Z0-9_\-]{1,32}$/.test(urlTab)) {
+            currentTab = urlTab;
+        } else {
+            // Generate a clean random 6-character tab identifier
+            currentTab = 't_' + Math.random().toString(36).substring(2, 8);
+        }
+        try {
+            sessionStorage.setItem(TAB_KEY, currentTab);
+        } catch (e) {}
+    }
+
+    // 2. Synchronize current URL query parameter with this tab's ID
+    if (!urlTab || urlTab !== currentTab) {
+        urlParams.set('tab', currentTab);
+        var newSearch = urlParams.toString();
+        var newUrl = window.location.pathname + (newSearch ? ('?' + newSearch) : '') + window.location.hash;
+        if (!urlTab && storedTab) {
+            // Re-request with tab parameter so Django loads this tab's session
+            window.location.replace(newUrl);
+            return;
+        } else {
+            window.history.replaceState(null, '', newUrl);
+        }
+    }
+
+    // 3. Intercept all internal link clicks
+    document.addEventListener('click', function(e) {
+        var a = e.target.closest('a');
+        if (!a || !a.href) return;
+
+        // Check if user clicked a link explicitly requesting a NEW independent session tab
+        if (a.getAttribute('data-new-session') === 'true') {
+            e.preventDefault();
+            var targetUrl = new URL(a.href, window.location.origin);
+            var freshTabId = 't_' + Math.random().toString(36).substring(2, 8);
+            targetUrl.searchParams.set('tab', freshTabId);
+            window.open(targetUrl.toString(), '_blank');
+            return;
+        }
+
+        var rawHref = a.getAttribute('href');
+        if (!rawHref || rawHref === '#' || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) {
+            return;
+        }
+
+        if (a.origin === window.location.origin) {
+            try {
+                var u = new URL(a.href);
+                if (!u.searchParams.has('tab')) {
+                    u.searchParams.set('tab', currentTab);
+                    a.href = u.toString();
+                }
+            } catch (err) {}
+        }
+    }, true);
+
+    // 4. Intercept all form submissions to append tab parameter
+    document.addEventListener('submit', function(e) {
+        var form = e.target;
+        if (!form) return;
+
+        // Ensure hidden input exists with current tab ID
+        var input = form.querySelector('input[name="tab"]');
+        if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'tab';
+            input.value = currentTab;
+            form.appendChild(input);
+        } else {
+            input.value = currentTab;
+        }
+
+        // Also update form action URL if it points to internal origin
+        if (form.action) {
+            try {
+                var u = new URL(form.action, window.location.origin);
+                if (u.origin === window.location.origin && !u.searchParams.has('tab')) {
+                    u.searchParams.set('tab', currentTab);
+                    form.action = u.toString();
+                }
+            } catch (err) {}
+        }
+    }, true);
+
+    // 5. Intercept fetch & XMLHttpRequest to inject X-Tab-ID header & query param
+    if (window.fetch) {
+        var origFetch = window.fetch;
+        window.fetch = function(input, init) {
+            init = init || {};
+            var tabId = sessionStorage.getItem(TAB_KEY) || currentTab;
+            if (tabId) {
+                if (typeof input === 'string') {
+                    try {
+                        var u = new URL(input, window.location.origin);
+                        if (u.origin === window.location.origin && !u.searchParams.has('tab')) {
+                            u.searchParams.set('tab', tabId);
+                            input = u.toString();
+                        }
+                    } catch (e) {}
+                }
+                init.headers = init.headers || {};
+                if (init.headers instanceof Headers) {
+                    init.headers.set('X-Tab-ID', tabId);
+                } else {
+                    init.headers['X-Tab-ID'] = tabId;
+                }
+            }
+            return origFetch(input, init);
+        };
+    }
+
+    if (window.XMLHttpRequest) {
+        var origOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, url) {
+            var rest = Array.prototype.slice.call(arguments, 2);
+            var tabId = sessionStorage.getItem(TAB_KEY) || currentTab;
+            if (tabId && typeof url === 'string') {
+                try {
+                    var u = new URL(url, window.location.origin);
+                    if (u.origin === window.location.origin && !u.searchParams.has('tab')) {
+                        u.searchParams.set('tab', tabId);
+                        url = u.toString();
+                    }
+                } catch (e) {}
+            }
+            return origOpen.apply(this, [method, url].concat(rest));
+        };
+    }
+})();
+</script>

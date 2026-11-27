@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from django.conf import settings
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -1194,6 +1195,151 @@ class PlatformSuperadminTests(TestCase):
             'custom_password': 'HackedPassword123!'
         })
         self.assertEqual(res.status_code, 302)
+
+
+class MultiTabSessionTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name="MultiTab High School", slug="multitab", is_active=True)
+        self.user_tab1 = User.objects.create_user(
+            username="user_tab1",
+            password="password123",
+            role=User.Role.ADMIN,
+            is_superuser=True
+        )
+        self.user_tab2 = User.objects.create_user(
+            username="user_tab2",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=self.school
+        )
+
+    def test_multi_tab_session_isolation_different_users(self):
+        from django.test import RequestFactory
+        from django.contrib.auth import login
+        from django.contrib.auth.middleware import AuthenticationMiddleware
+        from django.http import HttpResponse, HttpResponseRedirect
+        from core.middleware import MultiTabSessionMiddleware
+
+        rf = RequestFactory()
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+        auth_mw = AuthenticationMiddleware(lambda r: HttpResponse('ok'))
+        browser_cookies = {}
+
+        # 1. Login user 1 in Tab 1 (tab=t1)
+        req1 = rf.get('/login/?tab=t1')
+        req1.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1)
+        auth_mw.process_request(req1)
+        login(req1, self.user_tab1)
+        resp1 = HttpResponseRedirect('/dashboard/')
+        resp1 = session_mw.process_response(req1, resp1)
+        for c, morsel in resp1.cookies.items():
+            browser_cookies[c] = morsel.value
+
+        self.assertIn('sessionid_t1', browser_cookies)
+        self.assertIn('tab=t1', resp1['Location'])
+
+        # 2. Login user 2 in Tab 2 (tab=t2)
+        req2 = rf.get('/login/?tab=t2')
+        req2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2)
+        auth_mw.process_request(req2)
+        login(req2, self.user_tab2)
+        resp2 = HttpResponseRedirect('/dashboard/')
+        resp2 = session_mw.process_response(req2, resp2)
+        for c, morsel in resp2.cookies.items():
+            browser_cookies[c] = morsel.value
+
+        self.assertIn('sessionid_t2', browser_cookies)
+        self.assertIn('tab=t2', resp2['Location'])
+
+        # 3. Request in Tab 1 retrieves user 1
+        req1_sub = rf.get('/dashboard/?tab=t1')
+        req1_sub.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_sub)
+        auth_mw.process_request(req1_sub)
+        self.assertEqual(req1_sub.user.id, self.user_tab1.id)
+        self.assertEqual(req1_sub.tab_id, 't1')
+
+        # 4. Request in Tab 2 retrieves user 2
+        req2_sub = rf.get('/dashboard/?tab=t2')
+        req2_sub.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2_sub)
+        auth_mw.process_request(req2_sub)
+        self.assertEqual(req2_sub.user.id, self.user_tab2.id)
+        self.assertEqual(req2_sub.tab_id, 't2')
+
+    def test_multi_tab_session_logout_isolation(self):
+        from django.test import RequestFactory
+        from django.contrib.auth import login, logout
+        from django.contrib.auth.middleware import AuthenticationMiddleware
+        from django.http import HttpResponse, HttpResponseRedirect
+        from core.middleware import MultiTabSessionMiddleware
+
+        rf = RequestFactory()
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+        auth_mw = AuthenticationMiddleware(lambda r: HttpResponse('ok'))
+        browser_cookies = {}
+
+        # Login Tab 1
+        req1 = rf.get('/login/?tab=t1')
+        req1.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1)
+        auth_mw.process_request(req1)
+        login(req1, self.user_tab1)
+        resp1 = session_mw.process_response(req1, HttpResponseRedirect('/dashboard/'))
+        for c, morsel in resp1.cookies.items():
+            browser_cookies[c] = morsel.value
+
+        # Login Tab 2
+        req2 = rf.get('/login/?tab=t2')
+        req2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2)
+        auth_mw.process_request(req2)
+        login(req2, self.user_tab2)
+        resp2 = session_mw.process_response(req2, HttpResponseRedirect('/dashboard/'))
+        for c, morsel in resp2.cookies.items():
+            browser_cookies[c] = morsel.value
+
+        # Logout in Tab 1
+        req1_logout = rf.get('/logout/?tab=t1')
+        req1_logout.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_logout)
+        auth_mw.process_request(req1_logout)
+        logout(req1_logout)
+        resp1_logout = session_mw.process_response(req1_logout, HttpResponseRedirect('/login/'))
+        for c, morsel in resp1_logout.cookies.items():
+            if morsel.value == '':
+                browser_cookies.pop(c, None)
+
+        self.assertNotIn('sessionid_t1', browser_cookies)
+        self.assertIn('sessionid_t2', browser_cookies)
+
+        # Tab 2 remains authenticated as user_tab2
+        req2_check = rf.get('/dashboard/?tab=t2')
+        req2_check.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2_check)
+        auth_mw.process_request(req2_check)
+        self.assertTrue(req2_check.user.is_authenticated)
+        self.assertEqual(req2_check.user.id, self.user_tab2.id)
+
+    def test_multi_tab_session_fallback_without_tab_param(self):
+        from django.test import RequestFactory
+        from django.contrib.auth import login
+        from django.contrib.auth.middleware import AuthenticationMiddleware
+        from django.http import HttpResponse, HttpResponseRedirect
+        from core.middleware import MultiTabSessionMiddleware
+
+        rf = RequestFactory()
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+        auth_mw = AuthenticationMiddleware(lambda r: HttpResponse('ok'))
+
+        req = rf.get('/dashboard/')
+        session_mw.process_request(req)
+        auth_mw.process_request(req)
+        self.assertIsNone(req.tab_id)
+        self.assertEqual(req.session_cookie_name, settings.SESSION_COOKIE_NAME)
+
 
 
 
