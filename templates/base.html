@@ -529,15 +529,17 @@
                         <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">{{ user.get_role_display }}</span>
                         {% endif %}
 
-                        <!-- Multi-Tab Session Indicator & New Tab Action -->
+                        <!-- Multi-Tab Session (Website Admin Only) -->
+                        {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
                         {% if current_tab_id %}
                         <span class="badge bg-light text-secondary border rounded-pill px-2 py-1 small d-none d-xl-inline-flex align-items-center gap-1" title="Current Browser Tab Session">
-                            <i class="bi bi-window-dock text-primary"></i>Tab: <strong>{{ current_tab_id }}</strong>
+                            <i class="bi bi-window-dock text-danger"></i>Tab: <strong>{{ current_tab_id }}</strong>
                         </span>
                         {% endif %}
-                        <a href="{% url 'login' %}" data-new-session="true" class="btn btn-outline-primary btn-sm rounded-pill px-2 px-md-3 fw-semibold shadow-sm d-flex align-items-center gap-1" title="Open an independent login session in a new browser tab">
+                        <a href="{% url 'login' %}" data-new-session="true" class="btn btn-outline-danger btn-sm rounded-pill px-2 px-md-3 fw-semibold shadow-sm d-flex align-items-center gap-1" title="Open an independent login session in a new browser tab">
                             <i class="bi bi-window-plus"></i> <span class="d-none d-lg-inline">New Session Tab</span>
                         </a>
+                        {% endif %}
 
                         <!-- Multi-School Institution Switcher (Website Admin Only) -->
                         {% if user.is_superuser and active_school_logins_list %}

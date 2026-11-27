@@ -1340,6 +1340,19 @@ class MultiTabSessionTests(TestCase):
         self.assertIsNone(req.tab_id)
         self.assertEqual(req.session_cookie_name, settings.SESSION_COOKIE_NAME)
 
+    def test_new_session_tab_option_visible_only_for_website_admin(self):
+        # 1. As regular school admin, New Session Tab is NOT visible in navbar
+        self.client.force_login(self.user_tab2)
+        res_school = self.client.get(reverse('dashboard'))
+        self.assertEqual(res_school.status_code, 200)
+        self.assertNotContains(res_school, "New Session Tab")
+
+        # 2. As superuser (Website Admin), New Session Tab IS visible
+        self.client.force_login(self.user_tab1)
+        res_master = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res_master.status_code, 200)
+        self.assertContains(res_master, "New Session Tab")
+
 
 
 
