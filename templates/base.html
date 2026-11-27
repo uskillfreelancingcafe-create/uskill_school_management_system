@@ -145,7 +145,7 @@
 
     <div class="d-flex min-vh-100">
         <!-- Sidebar Navigation (Responsive Offcanvas on mobile, fixed/sticky sidebar on desktop) -->
-        {% if user.is_authenticated %}
+        {% if user.is_authenticated and not is_public_mode %}
         <nav class="sidebar offcanvas-md offcanvas-start shadow-sm" id="sidebarNav" tabindex="-1" aria-labelledby="sidebarNavLabel">
             <!-- Mobile Offcanvas Header (visible on < md) -->
             <div class="offcanvas-header p-3 border-bottom border-secondary d-md-none">
@@ -485,7 +485,7 @@
         <!-- Main Wrapper -->
         <div class="main-content d-flex flex-column">
             <!-- Top Navbar -->
-            {% if user.is_authenticated %}
+            {% if user.is_authenticated and not is_public_mode %}
             <nav class="navbar navbar-expand navbar-custom px-3 px-md-4 py-2 sticky-top shadow-sm">
                 <div class="container-fluid p-0 d-flex align-items-center justify-content-between">
                     <div class="d-flex align-items-center min-w-0">

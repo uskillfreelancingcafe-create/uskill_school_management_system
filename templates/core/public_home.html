@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ school.school_name|default:"Matkhola ML High School" }} - Official Institutional Website</title>
+    <title>{{ school.school_name|default:"uSkill School Management System" }} - Official Institutional Website</title>
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,14 +30,6 @@
             color: #334155;
             overflow-x: hidden;
             scroll-behavior: smooth;
-        }
-
-        /* Top Bar */
-        .top-info-bar {
-            background-color: var(--sms-primary-dark);
-            color: #cbd5e1;
-            font-size: 0.825rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
 
         /* Navbar */
@@ -188,32 +180,6 @@
 </head>
 <body>
 
-    <!-- 1. Top Emergency / Meta Bar -->
-    <div class="top-info-bar py-2 d-none d-md-block">
-        <div class="container">
-            <div class="d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-3">
-                    <span><i class="bi bi-mortarboard-fill text-warning me-1"></i> EIIN: 108234 &bull; NCTB Affiliated</span>
-                    <span><i class="bi bi-geo-alt-fill text-info me-1"></i> {{ school.address|default:"Dhanmondi, Dhaka, Bangladesh" }}</span>
-                </div>
-                <div class="d-flex align-items-center gap-3">
-                    <a href="tel:{{ school.phone|default:'+8801711234567' }}" class="text-decoration-none text-light">
-                        <i class="bi bi-telephone-fill me-1"></i> {{ school.phone|default:"+880 1711-234567" }}
-                    </a>
-                    <span>&bull;</span>
-                    <a href="mailto:{{ school.email|default:'info@school.edu' }}" class="text-decoration-none text-light">
-                        <i class="bi bi-envelope-fill me-1"></i> {{ school.email|default:"info@school.edu" }}
-                    </a>
-                    {% if user.is_authenticated %}
-                    <span class="badge bg-primary px-2 py-1">
-                        <i class="bi bi-person-check-fill me-1"></i> Logged in: {{ user.username }}
-                    </span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- 2. Sticky Navbar -->
     <nav class="navbar navbar-expand-lg sticky-top public-navbar py-3">
         <div class="container">
@@ -222,12 +188,12 @@
                 <img src="{{ school.logo.url }}" alt="Logo" width="42" height="42" class="rounded-circle shadow-sm">
                 {% else %}
                 <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 42px; height: 42px; font-weight: 800; font-size: 1.1rem;">
-                    {{ school.school_name|default:"ML"|slice:":2"|upper }}
+                    {{ school.school_name|default:"uSkill"|slice:":2"|upper }}
                 </div>
                 {% endif %}
                 <div>
-                    <span class="fw-bold text-dark fs-5 d-block lh-1">{{ school.school_name|default:"Matkhola ML High School" }}</span>
-                    <small class="text-muted fw-semibold" style="font-size: 0.725rem;">Excellence in National Curriculum & Leadership</small>
+                    <span class="fw-bold text-dark fs-5 d-block lh-1">{{ school.school_name|default:"uSkill School Management System" }}</span>
+                    <small class="text-muted fw-semibold" style="font-size: 0.725rem;">{{ school.school_motto|default:"Enterprise Multi-School Cloud Platform" }}</small>
                 </div>
             </a>
             
@@ -326,7 +292,7 @@
                         <span>Grades 6 &ndash; 10</span>
                     </div>
                     <h1 class="display-4 fw-extrabold text-white mb-3" style="font-weight: 800; letter-spacing: -0.5px;">
-                        {{ school.school_name|default:"Matkhola ML High School" }}
+                        {{ school.school_name|default:"uSkill School Management System" }}
                     </h1>
                     <p class="fs-5 text-light opacity-90 fw-light mb-4" style="max-width: 620px;">
                         {{ school.school_motto|default:"Nurturing Academic Excellence, Strong Character, and Future Leaders." }} Providing comprehensive NCTB education with modern science labs, smart ICT facilities, and an interactive digital student portal.
@@ -441,7 +407,7 @@
                     </span>
                     <h2 class="fw-bold text-dark mb-3">Fostering Lifelong Knowledge, Discipline & Character</h2>
                     <p class="text-muted leading-relaxed mb-4">
-                        Established with a clear vision to provide standard quality education in accordance with the National Curriculum and Textbook Board (NCTB) Bangladesh, <strong>{{ school.school_name|default:"Matkhola ML High School" }}</strong> is committed to molding intellectually agile and socially responsible citizens.
+                        Established with a clear vision to provide standard quality education in accordance with the National Curriculum and Textbook Board (NCTB) Bangladesh, <strong>{{ school.school_name|default:"uSkill School Management System" }}</strong> is committed to molding intellectually agile and socially responsible citizens.
                     </p>
                     <div class="row g-3">
                         <div class="col-sm-6">
@@ -821,7 +787,7 @@
         <div class="container">
             <div class="row g-4 mb-4">
                 <div class="col-lg-4">
-                    <h5 class="text-white fw-bold mb-2">{{ school.school_name|default:"Matkhola ML High School" }}</h5>
+                    <h5 class="text-white fw-bold mb-2">{{ school.school_name|default:"uSkill School Management System" }}</h5>
                     <p class="small text-muted mb-3">
                         Committed to educational excellence, moral values, and modern digital instruction under the official National Curriculum (NCTB) Bangladesh.
                     </p>
@@ -870,7 +836,7 @@
             </div>
 
             <div class="border-top border-secondary pt-3 d-flex flex-wrap justify-content-between align-items-center small text-muted">
-                <span>&copy; 2026 {{ school.school_name|default:"Matkhola ML High School" }}. All rights reserved.</span>
+                <span>&copy; 2026 {{ school.school_name|default:"uSkill School Management System" }}. All rights reserved.</span>
                 <span>Powered by uSkill School Management System</span>
             </div>
         </div>
@@ -912,7 +878,7 @@
 
     function handleInquirySubmit(e) {
         e.preventDefault();
-        alert('Thank you for contacting Matkhola ML High School! Our office administration has received your inquiry.');
+        alert('Thank you for contacting us! Our office administration has received your inquiry.');
         e.target.reset();
     }
     </script>

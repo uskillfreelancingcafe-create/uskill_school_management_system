@@ -336,6 +336,8 @@ class TenantMiddleware(MiddlewareMixin):
 
         # Attach to request and thread-local
         request.school = school
+        request._has_subdomain_scope = has_subdomain
+        request._is_scoped_tenant = is_scoped_tenant
         set_current_school(school)
 
     def process_response(self, request, response):

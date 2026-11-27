@@ -470,7 +470,13 @@ class CoreViewsTests(TestCase):
 
 class PublicPageTests(TestCase):
     def setUp(self):
+        self.school_tenant = School.objects.create(
+            name="Matkhola ML High School",
+            slug="matkhola",
+            is_active=True
+        )
         self.school = SchoolSetting.objects.create(
+            school=self.school_tenant,
             school_name="Matkhola ML High School",
             school_motto="Excellence in Education",
             address="Dhanmondi, Dhaka",
@@ -490,29 +496,81 @@ class PublicPageTests(TestCase):
             is_pinned=True,
             is_active=True
         )
-        self.admin = User.objects.create_user(username='admin_pub', password='password123', role=User.Role.ADMIN)
+        self.admin = User.objects.create_user(username='admin_pub', password='password123', role=User.Role.ADMIN, school=self.school_tenant)
 
     def test_public_home_accessible_unauthenticated(self):
-        # Unauthenticated visitor
+        # Unauthenticated visitor to root landing page sees uSkill platform branding and no top bar
         res = self.client.get(reverse('public_home'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/public_home.html')
+        self.assertContains(res, "uSkill School Management System")
+        self.assertNotContains(res, "Matkhola ML High School")
+        self.assertNotContains(res, "top-info-bar")
+        self.assertContains(res, "Annual Examination Notice 2026")
+        self.assertContains(res, "Sign In to Portal")
+
+    def test_school_public_home_unauthenticated(self):
+        # Unauthenticated visitor to specific school tenant URL sees that school's name
+        res = self.client.get(reverse('school_public_home', kwargs={'slug': 'matkhola'}))
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'core/public_home.html')
         self.assertContains(res, "Matkhola ML High School")
         self.assertContains(res, "Excellence in Education")
-        self.assertContains(res, "Annual Examination Notice 2026")
-        self.assertContains(res, "Portal Sign In")
+        self.assertNotContains(res, "top-info-bar")
 
     def test_public_home_with_authenticated_user(self):
         self.client.force_login(self.admin)
         res = self.client.get(reverse('public_home'))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "admin_pub")
         self.assertContains(res, "Go to Dashboard")
 
     def test_notice_model(self):
         self.assertEqual(str(self.notice), "Annual Examination Notice 2026")
         self.assertTrue(self.notice.is_pinned)
         self.assertTrue(self.notice.is_active)
+
+
+class PublicDashboardTests(TestCase):
+    def setUp(self):
+        self.school_tenant = School.objects.create(
+            name="Matkhola ML High School",
+            slug="matkhola",
+            is_active=True
+        )
+        self.school_setting = SchoolSetting.objects.create(
+            school=self.school_tenant,
+            school_name="Matkhola ML High School",
+            school_motto="Excellence in Education",
+        )
+        self.admin = User.objects.create_user(
+            username='admin_dash',
+            password='password123',
+            role=User.Role.ADMIN,
+            school=self.school_tenant
+        )
+
+    def test_dashboard_unauthenticated_public_view(self):
+        # Visiting /dashboard/ without login
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'core/dashboard.html')
+        # Shows website name, not school name
+        self.assertContains(res, "uSkill School Management System")
+        self.assertNotContains(res, "Matkhola ML High School")
+        # No top navbar or sidebar for unauthenticated public visitor
+        self.assertNotContains(res, '<nav class="navbar navbar-expand navbar-custom')
+        self.assertNotContains(res, '<nav class="sidebar')
+        # Shows Sign In button
+        self.assertContains(res, "Sign In to Portal")
+
+    def test_dashboard_authenticated_school_admin_view(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        # Authenticated school admin sees top bar and sidebar and school name
+        self.assertContains(res, '<nav class="navbar navbar-expand navbar-custom')
+        self.assertContains(res, '<nav class="sidebar')
+        self.assertContains(res, "Matkhola ML High School")
 
 
 class NoticeManagerTests(TestCase):

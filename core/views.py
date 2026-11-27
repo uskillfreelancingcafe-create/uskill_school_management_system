@@ -38,19 +38,29 @@ def public_home(request, slug=None):
             set_current_school(matched_school)
 
     school_tenant = getattr(request, 'school', None)
-    setting = SchoolSetting.objects.filter(school=school_tenant).first() if school_tenant else None
-    if not setting and school_tenant and hasattr(school_tenant, 'setting'):
-        setting = school_tenant.setting
-    if not setting:
-        setting = SchoolSetting.objects.first()
-    if not setting:
+    if not slug and not getattr(request, '_has_subdomain_scope', False):
+        school_tenant = None
+
+    if not school_tenant:
         setting = SchoolSetting(
             school_name="uSkill School Management System",
-            school_motto="Inspiring Excellence, Fostering Innovation",
+            school_motto="Enterprise Multi-School Cloud Platform",
             email="support@uskill.com",
             phone="+1 (555) 019-2834",
-            address="100 Academic Way, Education City",
+            address="uSkill Headquarters, Cloud Center",
         )
+    else:
+        setting = SchoolSetting.objects.filter(school=school_tenant).first()
+        if not setting and hasattr(school_tenant, 'setting'):
+            setting = school_tenant.setting
+        if not setting:
+            setting = SchoolSetting(
+                school_name=school_tenant.name,
+                school_motto=school_tenant.motto or "Inspiring Excellence, Fostering Innovation",
+                email=school_tenant.email or "info@school.edu",
+                phone=school_tenant.phone or "+1 (555) 019-2834",
+                address=school_tenant.address or "Campus Address",
+            )
 
     current_session = AcademicSession.objects.filter(get_tenant_school_filter(school_tenant), is_current=True).first()
 
@@ -107,7 +117,6 @@ def public_home(request, slug=None):
     return render(request, 'core/public_home.html', context)
 
 
-@login_required
 def dashboard(request, slug=None):
     if slug:
         matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
@@ -117,23 +126,24 @@ def dashboard(request, slug=None):
             if hasattr(request, 'session'):
                 request.session['current_school_slug'] = matched_school.slug
 
-    if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
-        return redirect('student_portal')
+    if request.user.is_authenticated:
+        if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
+            return redirect('student_portal')
 
-    if getattr(request.user, 'is_teacher', False) and not request.user.is_school_admin:
-        return teacher_dashboard(request)
+        if getattr(request.user, 'is_teacher', False) and not request.user.is_school_admin:
+            return teacher_dashboard(request)
 
-    # SuperAdmin / Platform Owner lands on their Platform Dashboard to manage schools
-    # ONLY when in Website Admin mode (request.session.get('login_role') != 'school_admin')
-    if request.user.is_superuser and request.session.get('login_role') != 'school_admin' and not getattr(request.user, 'school_id', None) and not request.GET.get('school_view'):
-        return redirect('platform_dashboard')
+        # SuperAdmin / Platform Owner lands on their Platform Dashboard to manage schools
+        # ONLY when in Website Admin mode (request.session.get('login_role') != 'school_admin')
+        if request.user.is_superuser and request.session.get('login_role') != 'school_admin' and not getattr(request.user, 'school_id', None) and not request.GET.get('school_view'):
+            return redirect('platform_dashboard')
 
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     this_year = today.year
     this_month = today.month
 
     school = getattr(request, 'school', None)
-    if not school and getattr(request.user, 'school', None):
+    if not school and request.user.is_authenticated and getattr(request.user, 'school', None):
         school = request.user.school
 
     current_session = None

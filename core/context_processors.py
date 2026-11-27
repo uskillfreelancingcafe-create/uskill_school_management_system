@@ -22,30 +22,70 @@ class PlatformCompanyBrand:
 
 def school_context(request):
     """
-    Makes the current School tenant profile (or uSkill Platform Master brand for Website Admin)
-    and current academic session globally available across all templates.
+    Makes the current School tenant profile (or uSkill Platform Master brand for Website Admin
+    and public/unauthenticated visitors) globally available across all templates.
     """
+    if request is None:
+        setting = SchoolSetting.objects.first()
+        if setting:
+            school = setting
+        else:
+            school = PlatformCompanyBrand()
+        active_session = AcademicSession.objects.filter(is_current=True).first()
+        return {
+            'school': school,
+            'current_school': school,
+            'platform_brand_name': "uSkill School Management System",
+            'platform_short_name': "uSkill",
+            'is_website_admin_mode': False,
+            'is_public_mode': True,
+            'show_top_bar': False,
+            'active_session': active_session,
+            'active_school_logins': {},
+            'active_school_logins_list': [],
+            'has_multiple_schools': False,
+            'current_school_slug': '',
+            'current_tab_id': None,
+        }
+
     session = getattr(request, 'session', None)
     login_role = session.get('login_role', '') if session else ''
     current_school_slug = session.get('current_school_slug', '') if session else ''
     user = getattr(request, 'user', None)
-    is_master = bool(user and user.is_authenticated and user.is_superuser)
+    is_authenticated = bool(user and user.is_authenticated)
+    is_master = bool(is_authenticated and user.is_superuser)
+
+    path = getattr(request, 'path', '')
+    scoped_school = getattr(request, 'school', None)
+    has_explicit_school_scope = bool(
+        scoped_school and (
+            path.startswith('/s/') or getattr(request, '_has_subdomain_scope', False)
+        )
+    )
 
     is_website_admin_mode = bool(
         (login_role == 'website_admin') or
         (is_master and current_school_slug == 'platform') or
-        (is_master and getattr(request, 'path', '').startswith('/platform/'))
+        (is_master and path.startswith('/platform/'))
+    )
+
+    is_public_mode = bool(
+        not is_authenticated
+        or (path in ('/', '/home/', '/home') and not has_explicit_school_scope and not is_website_admin_mode)
+        or (getattr(request, 'GET', {}).get('public') == '1')
     )
 
     active_logins = session.get('active_school_logins', {}) if session else {}
     active_school_logins_list = list(active_logins.values()) if is_master else []
 
-    if is_website_admin_mode:
+    if is_website_admin_mode or (is_public_mode and not has_explicit_school_scope):
         school = PlatformCompanyBrand()
         active_session = None
     else:
         school = getattr(request, 'school', None)
-        if not school:
+        if not school and is_authenticated and getattr(user, 'school', None):
+            school = user.school
+        if not school and has_explicit_school_scope:
             school = School.objects.filter(is_active=True).first()
 
         if not school:
@@ -72,6 +112,9 @@ def school_context(request):
         'platform_brand_name': "uSkill School Management System",
         'platform_short_name': "uSkill",
         'is_website_admin_mode': is_website_admin_mode,
+        'is_public_mode': is_public_mode,
+        'has_explicit_school_scope': has_explicit_school_scope,
+        'show_top_bar': False if is_public_mode else True,
         'active_session': active_session,
         'active_school_logins': active_logins if is_master else {},
         'active_school_logins_list': active_school_logins_list,

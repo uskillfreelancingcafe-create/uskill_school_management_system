@@ -1,13 +1,17 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ school.school_name|default:"School Dashboard" }} - EduManage{% endblock %}
+{% block title %}{{ school.school_name|default:"uSkill School Management System" }}{% if not is_public_mode and not is_website_admin_mode %} - Dashboard{% endif %}{% endblock %}
 
 {% block content %}
 <!-- Top Header & Live Session Pill -->
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h3 class="fw-bold m-0 text-dark">{{ school.school_name|default:"School Dashboard" }}</h3>
-        <p class="text-muted small m-0">Welcome back, {{ user.get_full_name|default:user.username }}! Institutional overview & analytics.</p>
+        <h3 class="fw-bold m-0 text-dark">{{ school.school_name|default:"uSkill School Management System" }}</h3>
+        {% if not user.is_authenticated or is_public_mode %}
+        <p class="text-muted small m-0">Public Institutional Overview &amp; Live System Analytics</p>
+        {% else %}
+        <p class="text-muted small m-0">Welcome back, {{ user.get_full_name|default:user.username }}! Institutional overview &amp; analytics.</p>
+        {% endif %}
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         {% if current_session %}
@@ -18,6 +22,16 @@
         <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill fs-6 fw-normal">
             <i class="bi bi-clock me-1"></i> {{ today|date:"F j, Y" }}
         </span>
+        {% if not user.is_authenticated or is_public_mode %}
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'login' %}" class="btn btn-primary btn-sm rounded-pill fw-semibold px-3 shadow-sm">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Portal
+            </a>
+            <a href="{% url 'public_home' %}" class="btn btn-outline-secondary btn-sm rounded-pill fw-semibold px-3 shadow-sm">
+                <i class="bi bi-globe me-1"></i> Public Website
+            </a>
+        </div>
+        {% else %}
         <div class="btn-group shadow-sm">
             <a href="{% url 'student_admission' %}" class="btn btn-outline-primary btn-sm fw-semibold">
                 <i class="bi bi-person-plus me-1"></i> Admit Student
@@ -29,6 +43,7 @@
                 <i class="bi bi-wallet2 me-1"></i> Cashflow & Accounts
             </a>
         </div>
+        {% endif %}
     </div>
 </div>
 
