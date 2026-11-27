@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ platform_brand_name|default:"uSkill School Management System" }} - Enterprise Cloud Multi-School Platform</title>
+
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.py.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css';">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <style>
+        :root {
+            --uskill-primary: #1e3a8a;
+            --uskill-primary-dark: #0f172a;
+            --uskill-primary-light: #3b82f6;
+            --uskill-secondary: #0d9488;
+            --uskill-accent: #f59e0b;
+            --uskill-body-bg: #f8fafc;
+            --uskill-dark: #0f172a;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--uskill-body-bg);
+            color: #334155;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        /* Navbar */
+        .platform-navbar {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+            transition: all 0.3s ease;
+        }
+        .platform-navbar .nav-link {
+            font-weight: 600;
+            color: #475569;
+            padding: 0.5rem 1rem;
+            transition: color 0.2s ease;
+        }
+        .platform-navbar .nav-link:hover, .platform-navbar .nav-link.active {
+            color: var(--uskill-primary-light);
+        }
+
+        /* Hero Section */
+        .hero-section {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #1e40af 100%);
+            color: white;
+            position: relative;
+            padding: 6.5rem 0 7.5rem;
+            overflow: hidden;
+        }
+        .hero-section::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: radial-gradient(circle at 80% 20%, rgba(59, 130, 246, 0.28) 0%, transparent 65%);
+            pointer-events: none;
+        }
+        .hero-badge {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #93c5fd;
+            font-size: 0.85rem;
+            font-weight: 600;
+            padding: 6px 16px;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Floating Stat Counter Card */
+        .stat-card-floating {
+            margin-top: -3.5rem;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.08);
+            border: 1px solid #f1f5f9;
+            z-index: 10;
+            position: relative;
+        }
+        .stat-item {
+            border-right: 1px solid #f1f5f9;
+        }
+        @media (max-width: 767.98px) {
+            .stat-item {
+                border-right: none;
+                border-bottom: 1px solid #f1f5f9;
+                padding-bottom: 1rem;
+                margin-bottom: 1rem;
+            }
+        }
+
+        /* Feature Cards */
+        .feature-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 2rem;
+            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+            height: 100%;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 30px rgba(15, 23, 42, 0.08);
+            border-color: var(--uskill-primary-light);
+        }
+        .feature-icon-wrapper {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1.25rem;
+        }
+
+        /* School Showcase Cards */
+        .school-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            overflow: hidden;
+        }
+        .school-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 16px 32px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Step Card */
+        .step-badge {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: var(--uskill-primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        /* Footer */
+        .platform-footer {
+            background-color: var(--uskill-dark);
+            color: #94a3b8;
+            padding: 4.5rem 0 2rem;
+        }
+        .platform-footer a {
+            color: #cbd5e1;
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+        .platform-footer a:hover {
+            color: white;
+        }
+    </style>
+
+    <!-- Multi-Tab Session Isolation Engine -->
+    {% include 'includes/tab_session.html' %}
+</head>
+<body>
+
+    <!-- 1. Sticky SaaS Navbar -->
+    <nav class="navbar navbar-expand-lg sticky-top platform-navbar py-3">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'public_home' %}">
+                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; font-weight: 800; font-size: 1.25rem;">
+                    uS
+                </div>
+                <div>
+                    <span class="fw-bold text-dark fs-5 d-block lh-1">uSkill <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill small ms-1" style="font-size: 0.68rem;">Cloud Platform</span></span>
+                    <small class="text-muted fw-semibold" style="font-size: 0.725rem;">School Management System</small>
+                </div>
+            </a>
+            
+            <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarPlatformNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarPlatformNav">
+                <ul class="navbar-nav ms-auto align-items-lg-center gap-1 mb-2 mb-lg-0 me-lg-3">
+                    <li class="nav-item"><a class="nav-link" href="#features">Features</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#modules">SaaS Modules</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#schools">Client Schools</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#how-it-works">How It Works</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#pricing">Affordable Plans</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+                </ul>
+                
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if user.is_authenticated %}
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-primary fw-semibold rounded-pill px-3 py-2 btn-sm">
+                        <i class="bi bi-speedometer2 me-1"></i> Dashboard
+                    </a>
+                    {% else %}
+                    <a href="{% url 'login' %}" class="btn btn-outline-primary fw-semibold rounded-pill px-3 py-2 btn-sm">
+                        <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Portal
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'school_register' %}" class="btn btn-primary fw-semibold rounded-pill px-3 py-2 btn-sm shadow-sm">
+                        <i class="bi bi-building-add me-1"></i> Sign Up Your School
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 2. Hero Section -->
+    <header class="hero-section">
+        <div class="container position-relative">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-7">
+                    <div class="hero-badge mb-3">
+                        <i class="bi bi-stars text-warning"></i>
+                        <span>Enterprise Multi-School Cloud Platform</span>
+                        <span class="text-white-50">&bull;</span>
+                        <span>Zero Infrastructure Setup</span>
+                    </div>
+                    <h1 class="display-4 fw-extrabold text-white mb-3" style="font-weight: 800; letter-spacing: -0.5px;">
+                        The Complete Cloud Platform to Power &amp; Modernize Your School
+                    </h1>
+                    <p class="fs-5 text-light opacity-90 fw-light mb-4" style="max-width: 620px;">
+                        <strong>uSkill School Management System</strong> delivers automated student admissions, fast digital roll call, NCTB creative grading, fee collections, conflict-free timetable scheduling, and dedicated parent portals — all with private, isolated cloud portals for each school.
+                    </p>
+                    <div class="d-flex flex-wrap gap-3">
+                        <a href="{% url 'school_register' %}" class="btn btn-warning text-dark fw-bold px-4 py-3 rounded-pill shadow">
+                            <i class="bi bi-building-add me-1"></i> Sign Up Your School Now
+                        </a>
+                        <a href="#schools" class="btn btn-outline-light fw-bold px-4 py-3 rounded-pill">
+                            <i class="bi bi-buildings me-1"></i> Explore Client Schools
+                        </a>
+                        {% if not user.is_authenticated %}
+                        <a href="{% url 'login' %}" class="btn btn-light text-primary fw-bold px-4 py-3 rounded-pill shadow-sm">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Portal Sign In
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-lg-5 d-none d-lg-block">
+                    <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white text-dark p-3">
+                        <div class="p-3 bg-primary-subtle rounded-3 mb-3 d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary p-2 rounded-circle"><i class="bi bi-shield-check"></i></span>
+                                <div>
+                                    <h6 class="fw-bold m-0 text-dark">uSkill Live Network</h6>
+                                    <small class="text-muted">Cloud Multi-Tenant Engine</small>
+                                </div>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill">
+                                <i class="bi bi-circle-fill fs-6 me-1" style="font-size: 0.5rem !important;"></i> 100% Operational
+                            </span>
+                        </div>
+                        <ul class="list-group list-group-flush small">
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-hdd-network text-primary me-2"></i>Multi-School Tenant Isolation</span>
+                                <span class="badge bg-light text-dark border">Dedicated Portals</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-people-fill text-success me-2"></i>Smart Student Records &amp; ID Cards</span>
+                                <span class="badge bg-light text-dark border">Automated</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-journal-check text-info me-2"></i>NCTB Creative Grading &amp; Marks</span>
+                                <span class="badge bg-light text-dark border">CQ + MCQ + Practical</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-wallet2 text-warning me-2"></i>Fee Invoicing &amp; Cashflow Ledger</span>
+                                <span class="badge bg-light text-dark border">Real-Time</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-calendar2-week text-danger me-2"></i>Conflict-Free Weekly Timetables</span>
+                                <span class="badge bg-light text-dark border">Matrix View</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-1">
+                                <span><i class="bi bi-window-plus text-primary me-2"></i>Multi-Tab Isolated Browser Sessions</span>
+                                <span class="badge bg-light text-dark border">Multi-User Ready</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 3. Floating Live Platform Metric Counter Card -->
+    <div class="container">
+        <div class="stat-card-floating p-4 p-md-5">
+            <div class="row text-center g-4">
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-5 fw-bold text-primary mb-1">{{ total_schools|default:"1" }}</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-buildings text-primary me-1"></i> Participating Schools</p>
+                </div>
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-5 fw-bold text-success mb-1">{{ total_students|default:"0" }}</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-people text-success me-1"></i> Enrolled Students</p>
+                </div>
+                <div class="col-6 col-md-3 stat-item">
+                    <h2 class="display-5 fw-bold text-warning mb-1">{{ total_teachers|default:"0" }}</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-person-badge text-warning me-1"></i> Faculty &amp; Staff</p>
+                </div>
+                <div class="col-6 col-md-3">
+                    <h2 class="display-5 fw-bold text-info mb-1">{{ total_classes|default:"5" }}</h2>
+                    <p class="text-muted fw-semibold m-0"><i class="bi bi-diagram-3 text-info me-1"></i> Academic Classes</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Key SaaS Modules Grid -->
+    <section class="py-5 mt-5" id="modules">
+        <div class="container">
+            <div class="text-center max-w-700 mx-auto mb-5">
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">
+                    Comprehensive SaaS Modules
+                </span>
+                <h2 class="fw-bold text-dark">Built to Eliminate Institutional Chaos</h2>
+                <p class="text-muted">Explore the specialized operational modules pre-configured for every participating school tenant.</p>
+            </div>
+
+            <div class="row g-4">
+                <!-- Module 1 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-primary-subtle text-primary">
+                            <i class="bi bi-hdd-network"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Multi-Tenant Isolation</h5>
+                        <p class="text-muted small m-0">Each school receives an isolated URL (<code>/s/school-slug/</code>), dedicated database partitioning, and strict cross-school boundary security.</p>
+                    </div>
+                </div>
+
+                <!-- Module 2 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-success-subtle text-success">
+                            <i class="bi bi-person-badge"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Admissions &amp; Smart IDs</h5>
+                        <p class="text-muted small m-0">Batch admissions, roll number allocation, photo management, and a custom printable Student ID Card generator with barcodes.</p>
+                    </div>
+                </div>
+
+                <!-- Module 3 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-warning-subtle text-warning">
+                            <i class="bi bi-qr-code-scan"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Fast Attendance Roll Call</h5>
+                        <p class="text-muted small m-0">One-click daily roll call with hardware barcode/QR scanner integration and automated monthly/annual percentage reports.</p>
+                    </div>
+                </div>
+
+                <!-- Module 4 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-danger-subtle text-danger">
+                            <i class="bi bi-journal-check"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">NCTB Exam &amp; Marks Sheets</h5>
+                        <p class="text-muted small m-0">Full Creative (CQ), MCQ, and Practical evaluation with NCTB grading policies, automatic GPA calculations, and rank merit lists.</p>
+                    </div>
+                </div>
+
+                <!-- Module 5 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-info-subtle text-info">
+                            <i class="bi bi-receipt"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Fees &amp; Cashflow Accounts</h5>
+                        <p class="text-muted small m-0">Custom fee structures, invoice generation, partial payment tracking, printable payment vouchers, and live cashflow analytics.</p>
+                    </div>
+                </div>
+
+                <!-- Module 6 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-primary-subtle text-primary">
+                            <i class="bi bi-calendar2-range"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Conflict-Free Timetables</h5>
+                        <p class="text-muted small m-0">Intelligent weekly class routine matrices, period management, and educator allocation ensuring zero schedule collisions.</p>
+                    </div>
+                </div>
+
+                <!-- Module 7 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-secondary-subtle text-secondary">
+                            <i class="bi bi-window-plus"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Multi-Tab Session Isolation</h5>
+                        <p class="text-muted small m-0">Log in as different users, teachers, or schools in separate tabs of the same browser without session overwrite or cookie collision.</p>
+                    </div>
+                </div>
+
+                <!-- Module 8 -->
+                <div class="col-md-6 col-lg-3">
+                    <div class="feature-card">
+                        <div class="feature-icon-wrapper bg-success-subtle text-success">
+                            <i class="bi bi-shield-lock"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">4 Role-Based Portals</h5>
+                        <p class="text-muted small m-0">Tailored, secure digital portals for Website Admins, School Admins, Teachers, Students, and Parents.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. Participating Schools Showcase -->
+    <section class="py-5 bg-white" id="schools">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-5">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">
+                        Institutional Network
+                    </span>
+                    <h2 class="fw-bold text-dark m-0">Schools Powered by uSkill</h2>
+                    <p class="text-muted m-0 mt-1">Each institution operates their own independent public website and private portal.</p>
+                </div>
+                <a href="{% url 'school_register' %}" class="btn btn-outline-primary fw-semibold rounded-pill px-4">
+                    <i class="bi bi-plus-circle me-1"></i> Register Your School
+                </a>
+            </div>
+
+            <div class="row g-4">
+                {% for school in active_schools %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="school-card p-4 h-100 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                {% if school.logo %}
+                                <img src="{{ school.logo.url }}" alt="{{ school.name }}" class="rounded-circle shadow-sm" width="48" height="48">
+                                {% else %}
+                                <div class="rounded-circle bg-primary-subtle text-primary fw-bold d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px; font-size: 1.15rem;">
+                                    {{ school.name|slice:":2"|upper }}
+                                </div>
+                                {% endif %}
+                                <div class="text-truncate">
+                                    <h5 class="fw-bold text-dark m-0 text-truncate">{{ school.name }}</h5>
+                                    <small class="text-muted d-block text-truncate">{{ school.motto|default:"Official Institutional Portal" }}</small>
+                                </div>
+                            </div>
+                            
+                            <p class="small text-muted mb-3">
+                                <i class="bi bi-geo-alt-fill text-danger me-1"></i> {{ school.address|default:"Campus Address" }}
+                            </p>
+
+                            <div class="d-flex gap-2 mb-3">
+                                <span class="badge bg-light text-dark border"><i class="bi bi-people me-1 text-primary"></i> {{ school.students_count|default:"0" }} Students</span>
+                                <span class="badge bg-light text-dark border"><i class="bi bi-person-badge me-1 text-warning"></i> {{ school.teachers_count|default:"0" }} Teachers</span>
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-top d-flex gap-2">
+                            <a href="{% url 'school_public_home' school.slug %}" class="btn btn-outline-primary btn-sm rounded-pill fw-semibold flex-grow-1" target="_blank">
+                                <i class="bi bi-globe me-1"></i> Public Website
+                            </a>
+                            <a href="{% url 'school_login' school.slug %}" class="btn btn-primary btn-sm rounded-pill fw-semibold px-3" target="_blank">
+                                <i class="bi bi-box-arrow-in-right me-1"></i> Portal
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12">
+                    <div class="card border-0 bg-light rounded-4 p-5 text-center">
+                        <i class="bi bi-buildings fs-1 text-primary mb-2"></i>
+                        <h4 class="fw-bold text-dark">Be the First School on uSkill Cloud!</h4>
+                        <p class="text-muted">Register your school now to get an instant isolated institutional website and portal.</p>
+                        <div>
+                            <a href="{% url 'school_register' %}" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                                <i class="bi bi-building-add me-1"></i> Register Your School
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. How It Works (Onboarding Journey) -->
+    <section class="py-5" id="how-it-works">
+        <div class="container">
+            <div class="text-center max-w-700 mx-auto mb-5">
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">
+                    Effortless Onboarding
+                </span>
+                <h2 class="fw-bold text-dark">Get Your School Online in 4 Simple Steps</h2>
+                <p class="text-muted">No IT department, hosting setup, or software installation needed.</p>
+            </div>
+
+            <div class="row g-4 text-center">
+                <div class="col-md-3">
+                    <div class="card border-0 bg-white p-4 rounded-4 shadow-sm h-100">
+                        <div class="step-badge mx-auto mb-3">1</div>
+                        <h5 class="fw-bold text-dark">Sign Up Your School</h5>
+                        <p class="text-muted small m-0">Provide your school name, contact email, and choose your unique portal subdomain slug.</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 bg-white p-4 rounded-4 shadow-sm h-100">
+                        <div class="step-badge mx-auto mb-3">2</div>
+                        <h5 class="fw-bold text-dark">Get Approved</h5>
+                        <p class="text-muted small m-0">Our platform team reviews your registration or provides instant access credentials.</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 bg-white p-4 rounded-4 shadow-sm h-100">
+                        <div class="step-badge mx-auto mb-3">3</div>
+                        <h5 class="fw-bold text-dark">Setup Classes &amp; Staff</h5>
+                        <p class="text-muted small m-0">Easily add your academic sessions, classes, sections, and invite teachers with one click.</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 bg-white p-4 rounded-4 shadow-sm h-100">
+                        <div class="step-badge mx-auto mb-3">4</div>
+                        <h5 class="fw-bold text-dark">Go Live Worldwide</h5>
+                        <p class="text-muted small m-0">Your school's public website (<code>/s/your-school/</code>) and student portal are immediately accessible.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. Pricing & Affordable Cloud Value -->
+    <section class="py-5 bg-white" id="pricing">
+        <div class="container">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-6">
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">
+                        Affordable SaaS Model
+                    </span>
+                    <h2 class="fw-bold text-dark mb-3">Enterprise-Grade School Management at Little Cost</h2>
+                    <p class="text-muted leading-relaxed mb-4">
+                        We believe quality educational technology should be accessible to every primary, secondary, and higher-secondary school. Our shared cloud infrastructure reduces server, maintenance, and IT staff costs to virtually zero.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-primary fs-3"><i class="bi bi-cloud-check-fill"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Zero Server Setup</h6>
+                                    <p class="small text-muted m-0">Hosted securely on cloud with automatic backups and updates.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-success fs-3"><i class="bi bi-shield-check"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Complete Data Privacy</h6>
+                                    <p class="small text-muted m-0">Strict database boundaries between different schools.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-warning fs-3"><i class="bi bi-speedometer2"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Blazing Fast</h6>
+                                    <p class="small text-muted m-0">Optimized response times for thousands of concurrent students.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="d-flex gap-3">
+                                <div class="text-info fs-3"><i class="bi bi-headset"></i></div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1">Dedicated Support</h6>
+                                    <p class="small text-muted m-0">Direct customer support to help with onboarding and data import.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-lg rounded-4 p-4 p-md-5 bg-gradient text-white" style="background: linear-gradient(135deg, #1e3a8a, #0f172a);">
+                        <span class="badge bg-warning text-dark px-3 py-1 rounded-pill fw-bold align-self-start mb-3">All-Inclusive Cloud Solution</span>
+                        <h3 class="fw-bold mb-2">Ready to Transform Your School?</h3>
+                        <p class="text-light opacity-90 small mb-4">Register your institution today and get instant access to the complete uSkill multi-school platform.</p>
+                        
+                        <ul class="list-unstyled mb-4 small">
+                            <li class="mb-2"><i class="bi bi-check2-circle text-warning me-2"></i> Dedicated School Website &amp; Portal (<code>/s/your-school/</code>)</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-warning me-2"></i> Unlimited Student &amp; Staff Records</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-warning me-2"></i> NCTB Creative Exam Marksheets &amp; GPA Evaluation</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-warning me-2"></i> Custom Fee Collection &amp; Invoicing</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-warning me-2"></i> Multi-Tab Isolation for Multiple Admin Logins</li>
+                        </ul>
+
+                        <a href="{% url 'school_register' %}" class="btn btn-warning text-dark fw-bold py-3 rounded-pill shadow w-100">
+                            <i class="bi bi-building-add me-1"></i> Sign Up Your School
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 8. Contact & Inquiries -->
+    <section class="py-5" id="contact">
+        <div class="container">
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-4 p-md-5">
+                <div class="row align-items-center g-4">
+                    <div class="col-lg-6">
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">Support &amp; Sales</span>
+                        <h3 class="fw-bold text-dark">Need Assistance or Custom Onboarding?</h3>
+                        <p class="text-muted">Our platform engineers are here to assist your school's transition to the cloud.</p>
+                        <div class="d-flex flex-column gap-2 mt-3">
+                            <a href="mailto:{{ support_email|default:'support@uskill.com' }}" class="text-decoration-none text-dark fw-semibold">
+                                <i class="bi bi-envelope-fill text-primary me-2"></i> {{ support_email|default:"support@uskill.com" }}
+                            </a>
+                            <a href="tel:{{ support_phone|default:'+15550192834' }}" class="text-decoration-none text-dark fw-semibold">
+                                <i class="bi bi-telephone-fill text-success me-2"></i> {{ support_phone|default:"+1 (555) 019-2834" }}
+                            </a>
+                        </div>
+                    </div>
+                    <div class="col-lg-6 text-lg-end">
+                        <a href="{% url 'school_register' %}" class="btn btn-primary fw-bold px-4 py-3 rounded-pill shadow-sm">
+                            <i class="bi bi-building-add me-1"></i> Register Your School Online
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. Footer -->
+    <footer class="platform-footer">
+        <div class="container">
+            <div class="row g-4 mb-4">
+                <div class="col-lg-5">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; font-weight: 800;">
+                            uS
+                        </div>
+                        <h5 class="text-white fw-bold m-0">{{ platform_brand_name|default:"uSkill School Management System" }}</h5>
+                    </div>
+                    <p class="small text-muted mb-3" style="max-width: 420px;">
+                        The premier multi-tenant school management cloud platform. Dedicated isolated institutional portals, NCTB evaluation, fee collections, and conflict-free timetables.
+                    </p>
+                    <div class="d-flex gap-2">
+                        <span class="badge bg-secondary"><i class="bi bi-cloud-check me-1"></i> SaaS Multi-School</span>
+                        <span class="badge bg-secondary"><i class="bi bi-shield-lock me-1"></i> Encrypted Data</span>
+                    </div>
+                </div>
+
+                <div class="col-6 col-lg-3 offset-lg-1">
+                    <h6 class="text-white fw-semibold mb-3">Platform Navigation</h6>
+                    <ul class="list-unstyled small">
+                        <li class="mb-2"><a href="{% url 'public_home' %}">Home</a></li>
+                        <li class="mb-2"><a href="#modules">SaaS Modules</a></li>
+                        <li class="mb-2"><a href="#schools">Client Schools</a></li>
+                        <li class="mb-2"><a href="#how-it-works">How It Works</a></li>
+                        <li><a href="{% url 'school_register' %}">Sign Up Your School</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-lg-3">
+                    <h6 class="text-white fw-semibold mb-3">Authorized Access</h6>
+                    <p class="small text-muted mb-3">Secure portal gateways for administrators, teachers, students, and parents.</p>
+                    <div class="d-grid gap-2">
+                        <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm fw-semibold rounded-pill">
+                            <i class="bi bi-person-fill-lock me-1"></i> Sign In to Portal
+                        </a>
+                        {% if user.is_authenticated %}
+                        <a href="{% url 'dashboard' %}" class="btn btn-primary btn-sm fw-semibold rounded-pill">
+                            <i class="bi bi-speedometer2 me-1"></i> Go to Dashboard
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-top border-secondary pt-3 d-flex flex-wrap justify-content-between align-items-center small text-muted">
+                <span>&copy; 2026 {{ platform_brand_name|default:"uSkill School Management System" }}. All rights reserved.</span>
+                <span>Enterprise Multi-School Cloud Platform</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -490,6 +490,7 @@ class PublicPageTests(TestCase):
             is_current=True
         )
         self.notice = Notice.objects.create(
+            school=self.school_tenant,
             title="Annual Examination Notice 2026",
             category=Notice.Category.EXAMINATION,
             content="Examination will be held under NCTB creative question pattern.",
@@ -499,30 +500,33 @@ class PublicPageTests(TestCase):
         self.admin = User.objects.create_user(username='admin_pub', password='password123', role=User.Role.ADMIN, school=self.school_tenant)
 
     def test_public_home_accessible_unauthenticated(self):
-        # Unauthenticated visitor to root landing page sees uSkill platform branding and no top bar
+        # Unauthenticated visitor to root landing page sees uSkill platform service landing page
         res = self.client.get(reverse('public_home'))
         self.assertEqual(res.status_code, 200)
-        self.assertTemplateUsed(res, 'core/public_home.html')
-        self.assertContains(res, "uSkill School Management System")
-        self.assertNotContains(res, "Matkhola ML High School")
-        self.assertNotContains(res, "top-info-bar")
-        self.assertContains(res, "Annual Examination Notice 2026")
+        self.assertTemplateUsed(res, 'core/platform_landing.html')
+        self.assertContains(res, "uSkill")
+        self.assertContains(res, "School Management System")
+        self.assertContains(res, "Sign Up Your School")
         self.assertContains(res, "Sign In to Portal")
+        self.assertContains(res, "Participating Schools")
+        self.assertNotContains(res, "top-info-bar")
+        self.assertNotContains(res, "Annual Examination Notice 2026")
 
     def test_school_public_home_unauthenticated(self):
-        # Unauthenticated visitor to specific school tenant URL sees that school's name
+        # Unauthenticated visitor to specific school tenant URL sees that school's name and school notices
         res = self.client.get(reverse('school_public_home', kwargs={'slug': 'matkhola'}))
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'core/public_home.html')
         self.assertContains(res, "Matkhola ML High School")
         self.assertContains(res, "Excellence in Education")
+        self.assertContains(res, "Annual Examination Notice 2026")
         self.assertNotContains(res, "top-info-bar")
 
     def test_public_home_with_authenticated_user(self):
         self.client.force_login(self.admin)
         res = self.client.get(reverse('public_home'))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "Go to Dashboard")
+        self.assertContains(res, "Dashboard")
 
     def test_notice_model(self):
         self.assertEqual(str(self.notice), "Annual Examination Notice 2026")

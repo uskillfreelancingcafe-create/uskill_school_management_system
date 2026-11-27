@@ -27,9 +27,9 @@ from .school_provisioning import provision_new_school
 
 def public_home(request, slug=None):
     """
-    Public Institutional Website:
-    Displays public school profile, academic programs, notices, faculty highlights,
-    campus facilities, contact information, and portal access gateway.
+    Public Institutional / Platform Landing Router:
+    - Root / platform paths without school scope display the SaaS Website Service Public Page (uSkill Platform Landing).
+    - School-scoped paths (/s/<slug>/ or subdomains) display the specific school tenant's official public website.
     """
     if slug:
         matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
@@ -42,29 +42,55 @@ def public_home(request, slug=None):
         school_tenant = None
 
     if not school_tenant:
+        # =========================================================================
+        # 1. WEBSITE SERVICE PUBLIC PAGE (uSkill Platform Master Landing Page)
+        # =========================================================================
+        active_schools = School.objects.filter(is_active=True).annotate(
+            students_count=Count('students', filter=Q(students__is_active=True)),
+            teachers_count=Count('staff_profiles', filter=Q(staff_profiles__is_active=True, staff_profiles__user__role='TEACHER'))
+        ).order_by('name')
+
+        total_schools = active_schools.count()
+        total_students = Student.objects.filter(is_active=True).count()
+        total_teachers = StaffProfile.objects.filter(is_active=True, user__role='TEACHER').count()
+        if total_teachers == 0:
+            total_teachers = StaffProfile.objects.filter(is_active=True).count()
+        total_classes = ClassLevel.objects.count()
+
+        context = {
+            'platform_brand_name': "uSkill School Management System",
+            'platform_short_name': "uSkill",
+            'platform_motto': "Enterprise Multi-School Cloud Platform",
+            'support_email': "support@uskill.com",
+            'support_phone': "+1 (555) 019-2834",
+            'active_schools': active_schools,
+            'total_schools': total_schools,
+            'total_students': total_students,
+            'total_teachers': total_teachers,
+            'total_classes': total_classes,
+        }
+        return render(request, 'core/platform_landing.html', context)
+
+    # =========================================================================
+    # 2. INDIVIDUAL SCHOOL PUBLIC PAGE (Specific Tenant Institutional Website)
+    # =========================================================================
+    setting = SchoolSetting.objects.filter(school=school_tenant).first()
+    if not setting and hasattr(school_tenant, 'setting'):
+        setting = school_tenant.setting
+    if not setting:
         setting = SchoolSetting(
-            school_name="uSkill School Management System",
-            school_motto="Enterprise Multi-School Cloud Platform",
-            email="support@uskill.com",
-            phone="+1 (555) 019-2834",
-            address="uSkill Headquarters, Cloud Center",
+            school_name=school_tenant.name,
+            school_motto=school_tenant.motto or "Inspiring Excellence, Fostering Innovation",
+            email=school_tenant.email or "info@school.edu",
+            phone=school_tenant.phone or "+1 (555) 019-2834",
+            address=school_tenant.address or "Campus Address",
         )
-    else:
-        setting = SchoolSetting.objects.filter(school=school_tenant).first()
-        if not setting and hasattr(school_tenant, 'setting'):
-            setting = school_tenant.setting
-        if not setting:
-            setting = SchoolSetting(
-                school_name=school_tenant.name,
-                school_motto=school_tenant.motto or "Inspiring Excellence, Fostering Innovation",
-                email=school_tenant.email or "info@school.edu",
-                phone=school_tenant.phone or "+1 (555) 019-2834",
-                address=school_tenant.address or "Campus Address",
-            )
 
-    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school_tenant), is_current=True).first()
+    current_session = AcademicSession.objects.filter(school=school_tenant, is_current=True).first()
+    if not current_session:
+        current_session = AcademicSession.objects.filter(get_tenant_school_filter(school_tenant), is_current=True).first()
 
-    # Core Public Statistics
+    # Core Public Statistics (strictly scoped to this school tenant)
     total_students = Student.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).count()
     total_teachers = StaffProfile.objects.filter(get_tenant_school_filter(school_tenant), is_active=True, user__role='TEACHER').count()
     if total_teachers == 0:
@@ -102,6 +128,7 @@ def public_home(request, slug=None):
 
     context = {
         'school': setting,
+        'school_tenant': school_tenant,
         'session': current_session,
         'total_students': total_students,
         'total_teachers': total_teachers,
