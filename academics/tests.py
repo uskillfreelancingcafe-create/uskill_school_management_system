@@ -529,6 +529,15 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(res_del.status_code, 200)
         self.assertFalse(TimetableEntry.objects.filter(id=entry.id).exists())
 
+        # 5. Verify initial GET with tab parameter is unbound with zero validation warnings
+        if 'sessionid' in self.client.cookies:
+            self.client.cookies['sessionid_t_test123'] = self.client.cookies['sessionid'].value
+        res_initial = self.client.get(reverse('timetable_view') + '?tab=t_test123')
+        self.assertEqual(res_initial.status_code, 200)
+        self.assertFalse(res_initial.context['filter_form'].is_bound)
+        self.assertNotContains(res_initial, "This field is required.")
+        self.assertNotContains(res_initial, "is-invalid")
+
     def test_teacher_timetable_view(self):
         session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
         sec = Section.objects.create(class_level=self.class_level, name="A")

@@ -122,7 +122,8 @@ def delete_assignment(request, assignment_id):
 @admin_required
 def student_promotion(request):
     school = getattr(request, 'school', None)
-    form = PromotionFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = PromotionFilterForm(request.GET if has_filter_submission else None, school=school)
     student_rows = []
     to_sections = []
     from_sections = []
@@ -416,7 +417,8 @@ def timetable_view(request):
     Renders the weekly class timetable grid and enables adding/modifying time periods and slot assignments.
     """
     school = getattr(request, 'school', None)
-    filter_form = TimetableFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    filter_form = TimetableFilterForm(request.GET if has_filter_submission else None, school=school)
     period_form = ClassPeriodForm()
     entry_form = TimetableEntryForm(school=school)
 

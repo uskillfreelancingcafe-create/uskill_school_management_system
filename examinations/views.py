@@ -1320,7 +1320,8 @@ def batch_report_cards(request, exam_id, class_level_id):
 @teacher_required
 def tabulation_sheet(request):
     school = getattr(request, 'school', None)
-    form = TabulationFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = TabulationFilterForm(request.GET if has_filter_submission else None, school=school)
     student_rows = []
     exam_subjects = []
     stats = {}
@@ -1909,7 +1910,8 @@ def result_sheet(request):
     total marks, percentage, GPA, total grade, result status, and failed subject details.
     """
     school = getattr(request, 'school', None)
-    form = ResultSheetFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = ResultSheetFilterForm(request.GET if has_filter_submission else None, school=school)
     student_rows = []
     stats = {}
     exam = None

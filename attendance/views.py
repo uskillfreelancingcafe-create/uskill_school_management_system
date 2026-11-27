@@ -19,7 +19,8 @@ from accounts.decorators import teacher_required, admin_required
 @teacher_required
 def student_attendance(request):
     school = getattr(request, 'school', None)
-    form = StudentAttendanceFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = StudentAttendanceFilterForm(request.GET if has_filter_submission else None, school=school)
     student_rows = []
     selected_date = None
     session = None
@@ -102,7 +103,8 @@ def student_attendance(request):
 @teacher_required
 def student_attendance_report(request):
     school = getattr(request, 'school', None)
-    form = StudentAttendanceReportFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = StudentAttendanceReportFilterForm(request.GET if has_filter_submission else None, school=school)
     summary_rows = []
     class_level = None
     section = None
@@ -161,7 +163,8 @@ def student_attendance_report(request):
 @admin_required
 def staff_attendance(request):
     school = getattr(request, 'school', None)
-    form = StaffAttendanceFilterForm(request.GET or None, school=school)
+    has_filter_submission = any(k for k in request.GET.keys() if k not in ('tab', 'public', 'school_view'))
+    form = StaffAttendanceFilterForm(request.GET if has_filter_submission else None, school=school)
     staff_rows = []
     selected_date = timezone.now().date()
     department = None
