@@ -86,7 +86,7 @@ class RBACDecoratorTests(TestCase):
         req = self._setup_request(self.teacher)
         response = dummy_view(req)
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse('dashboard'))
+        self.assertEqual(response.url, reverse('teacher_portal'))
 
     def test_admin_required_redirects_student_to_portal(self):
         @admin_required
@@ -123,6 +123,7 @@ class RBACDecoratorTests(TestCase):
         self.assertEqual(dummy_view(req_acct).status_code, 200)
         self.assertEqual(dummy_view(req_admin).status_code, 200)
         self.assertEqual(dummy_view(req_teacher).status_code, 302)
+        self.assertEqual(dummy_view(req_teacher).url, reverse('teacher_portal'))
 
 
 class ModernUserManagementTests(TestCase):
@@ -346,6 +347,47 @@ class RoleBasedAuthenticationTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertFalse(res.context['user'].is_authenticated)
         self.assertFormError(res.context['form'], None, "Access Denied: School staff and administrator accounts cannot sign in through the Student / Parent portal. Please select the 'School Admin' portal to sign in.")
+
+    def test_teacher_cannot_login_as_school_admin(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.teacher.username,
+            'password': 'password123',
+            'role': 'school_admin'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context['user'].is_authenticated)
+        self.assertFormError(
+            res.context['form'],
+            None,
+            "Access Denied: Only the Principal / Head Teacher can access the School Admin portal. Teachers must sign in via the Teacher / Faculty portal."
+        )
+
+    def test_teacher_login_via_teacher_portal_succeeds(self):
+        res = self.client.post(reverse('login'), {
+            'username': self.teacher.username,
+            'password': 'password123',
+            'role': 'teacher'
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertRedirects(res, reverse('teacher_portal'))
+
+    def test_teacher_blocked_from_school_settings(self):
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('school_settings'))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.url, reverse('teacher_portal'))
+
+    def test_teacher_blocked_from_staff_management(self):
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('staff_list'))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.url, reverse('teacher_portal'))
+
+    def test_teacher_blocked_from_finance(self):
+        self.client.force_login(self.teacher)
+        res = self.client.get(reverse('invoice_list'))
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.url, reverse('teacher_portal'))
 
     def test_regular_admin_cannot_login_as_website_admin(self):
         res = self.client.post(reverse('login'), {

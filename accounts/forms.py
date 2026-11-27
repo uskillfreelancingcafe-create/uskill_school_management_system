@@ -64,7 +64,7 @@ class RoleBasedAuthenticationForm(AuthenticationForm):
                 or getattr(user, 'is_parent', False)
             )
 
-            # 1. School Admin portal validation
+            # 1. School Admin portal validation (Principal / Head Teacher only)
             if role == 'school_admin':
                 if is_student_or_parent:
                     raise forms.ValidationError(
@@ -72,8 +72,27 @@ class RoleBasedAuthenticationForm(AuthenticationForm):
                         "Please select the 'Student / Parent' portal to sign in.",
                         code='role_mismatch'
                     )
+                if getattr(user, 'is_teacher', False) and not getattr(user, 'is_school_admin', False):
+                    raise forms.ValidationError(
+                        "Access Denied: Only the Principal / Head Teacher can access the School Admin portal. "
+                        "Teachers must sign in via the Teacher / Faculty portal.",
+                        code='role_mismatch'
+                    )
 
-            # 2. Student / Parent portal validation
+            # 2. Teacher / Faculty portal validation
+            elif role == 'teacher':
+                if is_student_or_parent:
+                    raise forms.ValidationError(
+                        "Access Denied: Students and parents cannot sign in through the Teacher / Faculty portal.",
+                        code='role_mismatch'
+                    )
+                if not (getattr(user, 'is_teacher', False) or getattr(user, 'is_school_admin', False) or getattr(user, 'is_accountant', False)):
+                    raise forms.ValidationError(
+                        "Access Denied: This portal is reserved for teachers and faculty members.",
+                        code='role_mismatch'
+                    )
+
+            # 3. Student / Parent portal validation
             elif role == 'student':
                 if not is_student_or_parent:
                     raise forms.ValidationError(
@@ -82,7 +101,7 @@ class RoleBasedAuthenticationForm(AuthenticationForm):
                         code='role_mismatch'
                     )
 
-            # 3. Website Admin (Platform Master) portal validation
+            # 4. Website Admin (Platform Master) portal validation
             elif role == 'website_admin':
                 if not user.is_superuser:
                     raise forms.ValidationError(

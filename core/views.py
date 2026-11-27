@@ -13,7 +13,7 @@ from staff.models import StaffProfile, Department, Designation
 from academics.models import ClassLevel, Section, Subject
 from finance.models import FeeInvoice, FeePayment, Income, Expense
 from examinations.models import Exam
-from accounts.decorators import admin_required
+from accounts.decorators import admin_required, teacher_required
 from accounts.utils import generate_random_password
 from django.core.paginator import Paginator
 from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, get_tenant_school_filter
@@ -154,7 +154,7 @@ def dashboard(request, slug=None):
             return redirect('student_portal')
 
         if getattr(request.user, 'is_teacher', False) and not request.user.is_school_admin:
-            return teacher_dashboard(request)
+            return teacher_dashboard(request, slug=slug)
 
         # SuperAdmin / Platform Owner lands on their Platform Dashboard to manage schools
         # ONLY when in Website Admin mode (request.session.get('login_role') != 'school_admin')
@@ -492,12 +492,21 @@ def dashboard(request, slug=None):
 
 
 @login_required
-def teacher_dashboard(request):
+@teacher_required
+def teacher_dashboard(request, slug=None):
     """
     Dedicated Teacher Dashboard:
     Surfaces the educator's assigned curriculum, today's teaching routine,
     quick 1-click marks entry access, and student attendance tools.
     """
+    if slug:
+        matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
+        if matched_school:
+            request.school = matched_school
+            set_current_school(matched_school)
+            if hasattr(request, 'session'):
+                request.session['current_school_slug'] = matched_school.slug
+
     today = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     weekday = today.isoweekday()  # 1=Mon, ..., 7=Sun
     current_session = AcademicSession.objects.filter(is_current=True).first()

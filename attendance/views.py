@@ -224,6 +224,7 @@ def staff_attendance(request):
 
 
 @login_required
+@teacher_required
 def export_attendance_csv(request):
     school = getattr(request, 'school', None)
     session_id = request.GET.get('session')

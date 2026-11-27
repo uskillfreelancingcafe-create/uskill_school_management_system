@@ -51,6 +51,7 @@ def staff_list(request):
 
 
 @login_required
+@admin_required
 def staff_detail(request, staff_id):
     school = getattr(request, 'school', None)
     staff = get_object_or_404(

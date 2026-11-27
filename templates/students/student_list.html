@@ -35,12 +35,14 @@
             class="btn btn-outline-dark fw-semibold">
             <i class="bi bi-download me-1"></i> Export CSV
         </a>
+        {% if user.is_school_admin %}
         <a href="{% url 'bulk_student_admission' %}" class="btn btn-outline-primary fw-semibold">
             <i class="bi bi-people-fill me-1"></i> Bulk Admission
         </a>
         <a href="{% url 'student_admission' %}" class="btn btn-primary fw-semibold">
             <i class="bi bi-person-plus-fill me-1"></i> New Admission
         </a>
+        {% endif %}
     </div>
 </div>
 
@@ -181,9 +183,11 @@
                                 <a href="{% url 'student_detail' item.student.id %}" class="btn btn-outline-primary" title="View Profile">
                                     <i class="bi bi-eye"></i> View
                                 </a>
+                                {% if user.is_school_admin %}
                                 <a href="{% url 'student_edit' item.student.id %}" class="btn btn-outline-secondary" title="Edit Student">
                                     <i class="bi bi-pencil"></i> Edit
                                 </a>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>

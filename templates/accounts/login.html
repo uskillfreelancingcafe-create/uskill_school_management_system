@@ -18,7 +18,7 @@
                     </div>
 
                     <div class="d-flex flex-column gap-3">
-                        <!-- 1. School Admin (Principal) -->
+                        <!-- 1. School Admin (Principal / Head Teacher) -->
                         <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
                              id="card-school_admin" onclick="selectRole('school_admin')">
                             <div class="d-flex align-items-center justify-content-between gap-3">
@@ -32,7 +32,7 @@
                                             <h6 class="fw-bold text-dark m-0">School Admin</h6>
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill small">Principal</span>
                                         </div>
-                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Manage school academics, teachers, exams &amp; finances</small>
+                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Head of Institution portal managing academics, staff &amp; institutional finances</small>
                                     </div>
                                 </div>
                                 <span class="badge bg-primary rounded-pill px-2 py-1 role-active-indicator" id="indicator-school_admin">
@@ -41,7 +41,30 @@
                             </div>
                         </div>
 
-                        <!-- 2. Student / Parent Portal -->
+                        <!-- 2. Teacher / Faculty Portal -->
+                        <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
+                             id="card-teacher" onclick="selectRole('teacher')">
+                            <div class="d-flex align-items-center justify-content-between gap-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-4 bg-info text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
+                                         style="width: 46px; height: 46px; font-size: 1.25rem;">
+                                        <i class="bi bi-person-video3"></i>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <h6 class="fw-bold text-dark m-0">Teacher / Faculty</h6>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill small">Faculty</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.78rem;">Take attendance, view class routine &amp; enter marks</small>
+                                    </div>
+                                </div>
+                                <span class="badge bg-info rounded-pill px-2 py-1 role-active-indicator d-none" id="indicator-teacher">
+                                    <i class="bi bi-check-lg"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 3. Student / Parent Portal -->
                         <div class="card border rounded-4 bg-white p-3 role-select-card cursor-pointer transition-all shadow-sm"
                              id="card-student" onclick="selectRole('student')">
                             <div class="d-flex align-items-center justify-content-between gap-3">
@@ -302,11 +325,11 @@ function selectRole(roleKey) {
     }
 
     // Reset card borders
-    ['school_admin', 'student', 'website_admin'].forEach(r => {
+    ['school_admin', 'teacher', 'student', 'website_admin'].forEach(r => {
         const card = document.getElementById('card-' + r);
         const indicator = document.getElementById('indicator-' + r);
         if (card) {
-            card.classList.remove('border-primary', 'border-success', 'border-danger', 'bg-light');
+            card.classList.remove('border-primary', 'border-info', 'border-success', 'border-danger', 'bg-light');
             card.classList.add('border');
         }
         if (indicator) {
@@ -330,14 +353,27 @@ function selectRole(roleKey) {
         if (activeIndicator) activeIndicator.classList.remove('d-none');
         roleBadge.className = 'badge bg-primary text-white rounded-pill px-3 py-1 fw-bold text-uppercase';
         roleBadge.textContent = 'School Admin';
-        titleEl.textContent = 'School Administrator Sign In';
-        descEl.textContent = 'Enter institutional administrator or staff credentials to manage the school.';
-        usernameLabel.innerHTML = '<i class="bi bi-person me-1"></i>Admin / Teacher Username <span class="text-danger">*</span>';
+        titleEl.textContent = 'Principal / Head Teacher Sign In';
+        descEl.textContent = 'Enter institutional administrator credentials to manage the school, staff, and finances.';
+        usernameLabel.innerHTML = '<i class="bi bi-person me-1"></i>Principal / Head Teacher Username <span class="text-danger">*</span>';
         usernameInput.placeholder = 'e.g. dr_farhana';
         submitBtn.className = 'btn btn-primary w-100 py-2 fw-semibold shadow-sm rounded-pill';
         submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i> Sign In as School Admin';
         demoFillContainer.innerHTML = '<i class="bi bi-info-circle me-1"></i>Sample: <code>dr_farhana / pass1234</code>';
         btnFillDemo.onclick = function() { fillCredentials('dr_farhana', 'pass1234'); };
+    } else if (roleKey === 'teacher') {
+        if (activeCard) activeCard.classList.add('border-info', 'bg-light');
+        if (activeIndicator) activeIndicator.classList.remove('d-none');
+        roleBadge.className = 'badge bg-info text-white rounded-pill px-3 py-1 fw-bold text-uppercase';
+        roleBadge.textContent = 'Teacher / Faculty';
+        titleEl.textContent = 'Teacher & Faculty Sign In';
+        descEl.textContent = 'Enter your teacher credentials to access your routine, marks entry, and student attendance.';
+        usernameLabel.innerHTML = '<i class="bi bi-person me-1"></i>Teacher Username <span class="text-danger">*</span>';
+        usernameInput.placeholder = 'e.g. enamul_math';
+        submitBtn.className = 'btn btn-info text-white w-100 py-2 fw-semibold shadow-sm rounded-pill';
+        submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i> Sign In to Teacher Portal';
+        demoFillContainer.innerHTML = '<i class="bi bi-info-circle me-1"></i>Sample: <code>enamul_math / pass1234</code>';
+        btnFillDemo.onclick = function() { fillCredentials('enamul_math', 'pass1234'); };
     } else if (roleKey === 'student') {
         if (activeCard) activeCard.classList.add('border-success', 'bg-light');
         if (activeIndicator) activeIndicator.classList.remove('d-none');

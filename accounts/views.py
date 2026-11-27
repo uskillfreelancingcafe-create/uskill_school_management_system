@@ -345,6 +345,11 @@ class RoleBasedLoginView(LoginView):
             return reverse('student_portal')
         elif login_role == 'website_admin':
             return reverse('platform_dashboard')
+        elif login_role == 'teacher' or (getattr(self.request.user, 'is_teacher', False) and not getattr(self.request.user, 'is_school_admin', False)):
+            slug = self.request.session.get('current_school_slug')
+            if slug:
+                return reverse('school_teacher_portal', kwargs={'slug': slug})
+            return reverse('teacher_portal')
         elif login_role == 'school_admin':
             slug = self.request.session.get('current_school_slug')
             if slug:
@@ -362,8 +367,12 @@ class RoleBasedLoginView(LoginView):
                 role = 'student'
             elif user.is_superuser:
                 role = 'website_admin'
+            elif getattr(user, 'is_teacher', False) and not getattr(user, 'is_school_admin', False):
+                role = 'teacher'
             else:
                 role = 'school_admin'
+        elif getattr(user, 'is_teacher', False) and not getattr(user, 'is_school_admin', False):
+            role = 'teacher'
 
         # Preserve multi-school logins across auth_login session rotation
         active_logins = dict(self.request.session.get('active_school_logins', {}))

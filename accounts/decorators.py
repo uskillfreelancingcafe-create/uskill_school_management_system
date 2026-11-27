@@ -15,9 +15,11 @@ def role_required(allowed_roles):
             if request.user.is_superuser or request.user.role in allowed_roles:
                 return view_func(request, *args, **kwargs)
             
-            messages.error(request, "Access denied. You do not have permission to view that section.")
+            messages.error(request, "Permission denied: Access denied. You do not have permission to view that section.")
             if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):
                 return redirect('student_portal')
+            if getattr(request.user, 'is_teacher', False) and not getattr(request.user, 'is_school_admin', False):
+                return redirect('teacher_portal')
             return redirect('dashboard')
         return _wrapped_view
     return decorator

@@ -80,11 +80,19 @@ def invoice_detail(request, invoice_id):
         id=invoice_id
     )
 
+    # Teachers have no access to finance
+    if getattr(request.user, 'is_teacher', False) and not getattr(request.user, 'is_school_admin', False):
+        messages.error(request, "Access denied. Teachers do not have access to finance.")
+        return redirect('teacher_portal')
+
     # Permission check: students can only access their own invoices
     if getattr(request.user, 'is_student', False):
         if not (hasattr(request.user, 'student_profile') and request.user.student_profile == invoice.student):
-            messages.error(request, "You do not have permission to view that invoice.")
+            messages.error(request, "Access denied. You do not have permission to view that invoice.")
             return redirect('student_portal')
+    elif not (request.user.is_superuser or getattr(request.user, 'role', '') in ['ADMIN', 'ACCOUNTANT']):
+        messages.error(request, "Access denied. You do not have permission to view that section.")
+        return redirect('dashboard')
     payment_form = FeePaymentForm(
         invoice=invoice,
         initial={
@@ -148,6 +156,7 @@ def invoice_detail(request, invoice_id):
 
 
 @login_required
+@accountant_required
 def invoice_delete(request, invoice_id):
     """
     Deletes a fee invoice. Restricted to school administrators.
@@ -178,11 +187,19 @@ def invoice_pdf(request, invoice_id):
         id=invoice_id
     )
 
+    # Teachers have no access to finance
+    if getattr(request.user, 'is_teacher', False) and not getattr(request.user, 'is_school_admin', False):
+        messages.error(request, "Access denied. Teachers do not have access to finance.")
+        return redirect('teacher_portal')
+
     # Permission check: students can only access their own invoices
     if getattr(request.user, 'is_student', False):
         if not (hasattr(request.user, 'student_profile') and request.user.student_profile == invoice.student):
             messages.error(request, "You do not have permission to view that invoice.")
             return redirect('student_portal')
+    elif not (request.user.is_superuser or getattr(request.user, 'role', '') in ['ADMIN', 'ACCOUNTANT']):
+        messages.error(request, "Access denied. You do not have permission to view that section.")
+        return redirect('dashboard')
 
     layout = request.GET.get('layout', '3part')
     if layout == 'single':
@@ -349,6 +366,7 @@ def invoice_create(request):
 
 
 @login_required
+@accountant_required
 def api_student_fee_items(request):
     """
     AJAX endpoint returning student details, class fee categories, unit rates,
@@ -585,6 +603,7 @@ def api_student_fee_items(request):
 
 
 @login_required
+@accountant_required
 def api_calculate_fee(request):
     """
     AJAX endpoint returning suggested fee amount based on student's class fee
@@ -613,6 +632,7 @@ def api_calculate_fee(request):
 
 
 @login_required
+@accountant_required
 def student_annual_fees(request):
     """
     Calculates each student's total fee per year, factoring in the FeeStructure of
@@ -966,6 +986,7 @@ def fee_category_list(request):
 
 
 @login_required
+@accountant_required
 def fee_category_edit(request, category_id):
     """
     Dedicated view to edit a single FeeCategory.
@@ -987,6 +1008,7 @@ def fee_category_edit(request, category_id):
 
 
 @login_required
+@accountant_required
 def fee_category_delete(request, category_id):
     """
     Confirmation view to delete a FeeCategory.
@@ -1011,6 +1033,7 @@ def fee_category_delete(request, category_id):
 
 
 @login_required
+@accountant_required
 def api_create_fee_category(request):
     """
     AJAX endpoint to create a FeeCategory inline (e.g. from the Add/Configure Fee Structure modal).

@@ -241,11 +241,13 @@
                             <i class="bi bi-journal-text me-1"></i> Examination Results
                         </button>
                     </li>
+                    {% if can_view_finance %}
                     <li class="nav-item">
                         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#feesTab">
                             <i class="bi bi-receipt me-1"></i> Fee Invoices
                         </button>
                     </li>
+                    {% endif %}
                     <li class="nav-item">
                         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#attendanceTab">
                             <i class="bi bi-calendar-check me-1"></i> Attendance
@@ -351,6 +353,7 @@
                 </div>
 
                 <!-- Fees Tab -->
+                {% if can_view_finance %}
                 <div class="tab-pane fade" id="feesTab">
                     {% if annual_fee_data %}
                     <!-- Annual Fee Assessment Card -->
@@ -505,6 +508,7 @@
                         </table>
                     </div>
                 </div>
+                {% endif %}
 
                 <!-- Attendance Tab -->
                 <div class="tab-pane fade" id="attendanceTab">

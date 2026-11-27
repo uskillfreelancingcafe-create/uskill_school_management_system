@@ -207,7 +207,7 @@
 
                 {% elif user.is_teacher and not user.is_school_admin %}
                 <!-- Teacher / Faculty Navigation -->
-                <a href="{% url 'dashboard' %}" class="nav-link">
+                <a href="{% url 'teacher_portal' %}" class="nav-link">
                     <i class="bi bi-speedometer2"></i> Faculty Dashboard
                 </a>
 
@@ -521,10 +521,14 @@
                             <i class="bi bi-shield-shaded"></i> <span class="d-none d-sm-inline">Return to Website Admin</span>
                         </a>
                         {% endif %}
-                        {% if request.session.login_role == 'school_admin' %}
-                        <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">School Admin</span>
-                        {% elif request.session.login_role == 'website_admin' %}
+                        {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
                         <span class="badge bg-danger px-2 px-md-3 py-1 py-md-2 rounded-pill small">Website Admin</span>
+                        {% elif user.is_school_admin %}
+                        <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">Principal / Head Teacher</span>
+                        {% elif user.is_teacher %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 px-md-3 py-1 py-md-2 rounded-pill small"><i class="bi bi-person-video3 me-1"></i>Faculty / Teacher</span>
+                        {% elif user.is_accountant %}
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 px-md-3 py-1 py-md-2 rounded-pill small"><i class="bi bi-receipt me-1"></i>Accountant</span>
                         {% else %}
                         <span class="badge bg-primary px-2 px-md-3 py-1 py-md-2 rounded-pill small">{{ user.get_role_display }}</span>
                         {% endif %}

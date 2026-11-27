@@ -9,7 +9,7 @@ from accounts.views import (
     password_reset_request, password_reset_confirm
 )
 from core.views import (
-    public_home, dashboard, school_settings,
+    public_home, dashboard, teacher_dashboard, school_settings,
     notice_list, notice_create, notice_edit, notice_delete,
     notice_toggle_pin, notice_toggle_status,
     school_register, school_explore,
@@ -42,6 +42,7 @@ urlpatterns = [
     path('s/<slug:slug>/home/', public_home, name='school_public_home_alt'),
     path('s/<slug:slug>/dashboard/', dashboard, name='school_dashboard'),
     path('s/<slug:slug>/portal/', student_portal, name='school_portal_tenant'),
+    path('s/<slug:slug>/teacher/portal/', teacher_dashboard, name='school_teacher_portal'),
     path('s/<slug:slug>/login/', RoleBasedLoginView.as_view(), name='school_login'),
     path('s/<slug:slug>/password-reset/', password_reset_request, name='school_password_reset_request'),
 
@@ -65,6 +66,7 @@ urlpatterns = [
 
     # Dashboard & Institutional Settings
     path('dashboard/', dashboard, name='dashboard'),
+    path('teacher/portal/', teacher_dashboard, name='teacher_portal'),
     path('settings/', school_settings, name='school_settings'),
     path('portal/', student_portal, name='student_portal'),
     path('users/', include('accounts.urls')),
