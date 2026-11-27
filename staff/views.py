@@ -70,6 +70,49 @@ def staff_detail(request, staff_id):
 
 @login_required
 @admin_required
+def staff_edit(request, staff_id):
+    school = getattr(request, 'school', None)
+    staff = get_object_or_404(
+        StaffProfile.objects.filter(get_tenant_school_filter(school)).select_related('user', 'department', 'designation'),
+        id=staff_id
+    )
+    user = staff.user
+
+    if request.method == 'POST':
+        user_form = StaffUserForm(request.POST, instance=user)
+        profile_form = StaffProfileForm(request.POST, instance=staff, school=school)
+
+        if user_form.is_valid() and profile_form.is_valid():
+            with transaction.atomic():
+                u = user_form.save(commit=False)
+                raw_pwd = user_form.cleaned_data.get('password')
+                if raw_pwd:
+                    u.set_password(raw_pwd)
+                    u.initial_password = raw_pwd
+                u.save()
+
+                p = profile_form.save()
+
+            messages.success(
+                request,
+                f"Staff member '{user.get_full_name() or user.username}' ({staff.employee_id}) updated successfully!"
+            )
+            return redirect('staff_detail', staff_id=staff.id)
+    else:
+        user_form = StaffUserForm(instance=user)
+        profile_form = StaffProfileForm(instance=staff, school=school)
+
+    context = {
+        'user_form': user_form,
+        'profile_form': profile_form,
+        'staff': staff,
+        'is_edit': True,
+    }
+    return render(request, 'staff/staff_form.html', context)
+
+
+@login_required
+@admin_required
 def staff_create(request):
     school = getattr(request, 'school', None)
     if request.method == 'POST':

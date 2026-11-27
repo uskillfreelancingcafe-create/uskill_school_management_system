@@ -393,6 +393,19 @@
                                 <span class="fw-semibold text-dark">Sun - Thu (9:00 AM - 3:00 PM)</span>
                             </div>
                         </div>
+                        {% if user.is_authenticated and user.is_school_admin %}
+                        <div class="mt-3 pt-2 border-top">
+                            {% if principal %}
+                            <a href="{% url 'staff_edit' principal.id %}" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3 w-100">
+                                <i class="bi bi-pencil-square me-1"></i> Edit Principal Info
+                            </a>
+                            {% else %}
+                            <a href="{% url 'staff_create' %}" class="btn btn-sm btn-primary rounded-pill fw-semibold px-3 w-100">
+                                <i class="bi bi-person-plus-fill me-1"></i> Add Principal Profile
+                            </a>
+                            {% endif %}
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
 

@@ -83,6 +83,44 @@ class StaffViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'staff/staff_detail.html')
         self.assertContains(res, "EMP-202")
+        # Ensure Edit Profile button points to in-app edit view, never Django admin
+        self.assertContains(res, reverse('staff_edit', args=[self.staff.id]))
+        self.assertNotContains(res, '/admin/staff/staffprofile/')
+
+    def test_staff_edit_get_and_post(self):
+        edit_url = reverse('staff_edit', args=[self.staff.id])
+        # GET
+        res_get = self.client.get(edit_url)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertTemplateUsed(res_get, 'staff/staff_form.html')
+        self.assertContains(res_get, "Edit Staff Member")
+
+        # POST update
+        post_data = {
+            'first_name': 'Johnathan',
+            'last_name': 'Keats',
+            'username': 'john_keats',
+            'email': 'j_keats@school.edu',
+            'role': User.Role.TEACHER,
+            'password': '',  # Keep existing password
+            'employee_id': 'EMP-202',
+            'department': self.dept.id,
+            'designation': self.desig.id,
+            'gender': 'M',
+            'date_of_joining': '2025-03-01',
+            'qualification': 'M.A. in Literature, B.Ed (Distinction)',
+            'emergency_contact': '+880 1711-554433',
+            'basic_salary': '3500.00',
+            'is_active': True,
+        }
+        res_post = self.client.post(edit_url, data=post_data, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.staff.refresh_from_db()
+        self.staff.user.refresh_from_db()
+        self.assertEqual(self.staff.user.first_name, 'Johnathan')
+        self.assertEqual(self.staff.qualification, 'M.A. in Literature, B.Ed (Distinction)')
+        self.assertEqual(self.staff.emergency_contact, '+880 1711-554433')
+        self.assertTrue(self.staff.user.check_password('password'))
 
     def test_staff_create_post(self):
         post_data = {

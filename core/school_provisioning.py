@@ -199,4 +199,62 @@ def provision_new_school(
             is_active=True,
         )
 
+        # 9. Starter Departments, Designations & Administrator Staff Profile
+        from staff.models import Department, Designation, StaffProfile
+        admin_dept = Department.objects.create(
+            school=school,
+            name="Administration & Management",
+            description="Institutional leadership, office administration and governance"
+        )
+        academic_dept = Department.objects.create(
+            school=school,
+            name="Academic & Teaching",
+            description="Faculty educators and curriculum instructors"
+        )
+        accounts_dept = Department.objects.create(
+            school=school,
+            name="Accounts & Finance",
+            description="Financial accounting, fees collection, and payroll"
+        )
+
+        principal_desig = Designation.objects.create(
+            school=school,
+            title="Head Teacher / Principal",
+            department=admin_dept
+        )
+        Designation.objects.create(
+            school=school,
+            title="Assistant Headmaster / Vice Principal",
+            department=admin_dept
+        )
+        Designation.objects.create(
+            school=school,
+            title="Senior Teacher",
+            department=academic_dept
+        )
+        Designation.objects.create(
+            school=school,
+            title="Assistant Teacher",
+            department=academic_dept
+        )
+        Designation.objects.create(
+            school=school,
+            title="Accountant",
+            department=accounts_dept
+        )
+
+        StaffProfile.objects.create(
+            school=school,
+            user=admin_user,
+            employee_id="EMP-001",
+            department=admin_dept,
+            designation=principal_desig,
+            gender="M",
+            date_of_joining=date(current_year, 1, 1),
+            qualification="M.Ed / M.A.",
+            basic_salary=Decimal("50000.00"),
+            emergency_contact=phone.strip() if phone else "+880 1711-000000",
+            is_active=True,
+        )
+
         return school, admin_user

@@ -9,7 +9,7 @@
         <a href="{% url 'staff_list' %}" class="text-decoration-none text-muted small">
             <i class="bi bi-arrow-left me-1"></i> Back to Staff Directory
         </a>
-        <h4 class="fw-bold m-0 text-dark mt-1">Register New Staff Member</h4>
+        <h4 class="fw-bold m-0 text-dark mt-1">{% if is_edit %}Edit Staff Member: {{ staff.user.get_full_name|default:staff.user.username }}{% else %}Register New Staff Member{% endif %}</h4>
     </div>
 </div>
 
@@ -41,7 +41,7 @@
         <div class="col-12 text-end pt-2">
             <a href="{% url 'staff_list' %}" class="btn btn-light border px-4 me-2">Cancel</a>
             <button type="submit" class="btn btn-primary px-5 fw-semibold shadow-sm">
-                <i class="bi bi-check-circle-fill me-1"></i> Complete Registration
+                <i class="bi bi-check-circle-fill me-1"></i> {% if is_edit %}Save Changes{% else %}Complete Registration{% endif %}
             </button>
         </div>
     </div>

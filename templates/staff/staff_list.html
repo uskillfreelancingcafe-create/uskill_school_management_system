@@ -142,6 +142,9 @@
                             <a href="{% url 'staff_detail' s.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
                                 View Profile
                             </a>
+                            <a href="{% url 'staff_edit' s.id %}" class="btn btn-sm btn-outline-secondary fw-semibold ms-1" title="Edit Profile">
+                                <i class="bi bi-pencil"></i>
+                            </a>
                         </td>
                     </tr>
                     {% empty %}

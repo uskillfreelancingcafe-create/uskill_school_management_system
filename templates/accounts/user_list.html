@@ -20,9 +20,11 @@
         <a href="{% url 'export_student_credentials_csv' %}" class="btn btn-outline-dark fw-semibold btn-sm d-flex align-items-center">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Logins CSV
         </a>
+        {% if user.is_superuser %}
         <a href="/admin/accounts/user/" class="btn btn-outline-secondary fw-semibold btn-sm d-flex align-items-center" target="_blank" title="Open Django Backend Admin">
             <i class="bi bi-box-arrow-up-right me-1"></i> Django Admin
         </a>
+        {% endif %}
         <button type="button" class="btn btn-primary fw-semibold btn-sm d-flex align-items-center shadow-sm" data-bs-toggle="modal" data-bs-target="#addUserModal">
             <i class="bi bi-person-plus-fill me-1"></i> Add New User
         </button>

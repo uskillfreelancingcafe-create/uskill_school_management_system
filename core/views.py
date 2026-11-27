@@ -98,6 +98,12 @@ def public_home(request, slug=None):
         is_active=True
     ).select_related('user', 'designation', 'department').first()
     if not principal:
+        principal = StaffProfile.objects.filter(
+            get_tenant_school_filter(school_tenant),
+            Q(designation__title__icontains='Head') | Q(user__role=User.Role.ADMIN),
+            is_active=True
+        ).select_related('user', 'designation', 'department').first()
+    if not principal:
         principal = StaffProfile.objects.filter(get_tenant_school_filter(school_tenant), is_active=True).select_related('user', 'designation', 'department').first()
 
     # Faculty Highlights (Educators)
@@ -623,10 +629,6 @@ def school_settings(request):
                 from finance.models import FeePayment, FeeInvoice, FeeStructure, Income, Expense, SalaryPayment
                 from academics.models import TimetableEntry, ClassSubject, ClassPeriod, Section, ClassLevel, Subject
                 from students.models import StudentEnrollment, Student
-                from staff.models import StaffProfile, Department, Designation
-                from django.contrib.auth import get_user_model
-
-                User = get_user_model()
 
                 # 1. Clear examination marks and exam configs for this school
                 StudentMark.objects.filter(exam_subject__exam__in=Exam.objects.filter(get_tenant_school_filter(school))).delete()
@@ -696,12 +698,27 @@ def school_settings(request):
 
     sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).prefetch_related('terms').order_by('-start_date')
 
+    principal = StaffProfile.objects.filter(
+        get_tenant_school_filter(school),
+        designation__title__icontains='Principal',
+        is_active=True
+    ).select_related('user', 'designation', 'department').first()
+    if not principal:
+        principal = StaffProfile.objects.filter(
+            get_tenant_school_filter(school),
+            Q(designation__title__icontains='Head') | Q(user__role=User.Role.ADMIN),
+            is_active=True
+        ).select_related('user', 'designation', 'department').first()
+    if not principal:
+        principal = StaffProfile.objects.filter(get_tenant_school_filter(school), is_active=True).select_related('user', 'designation', 'department').first()
+
     context = {
         'school_form': school_form,
         'session_form': session_form,
         'term_form': term_form,
         'sessions': sessions,
         'setting': setting,
+        'principal': principal,
     }
     return render(request, 'core/school_settings.html', context)
 

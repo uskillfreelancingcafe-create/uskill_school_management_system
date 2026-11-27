@@ -13,7 +13,7 @@ class StaffUserForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'username', 'email', 'role', 'phone_number', 'password']
+        fields = ['first_name', 'last_name', 'username', 'email', 'role', 'phone_number']
         help_texts = {
             'role': 'Select Teacher, Accountant, or Admin role',
         }
@@ -26,6 +26,8 @@ class StaffUserForm(forms.ModelForm):
             (User.Role.ACCOUNTANT, 'Accountant'),
             (User.Role.ADMIN, 'Admin / Principal'),
         ]
+        if self.instance and self.instance.pk:
+            self.fields['password'].help_text = "Leave blank to keep existing password"
 
 
 class StaffProfileForm(forms.ModelForm):
