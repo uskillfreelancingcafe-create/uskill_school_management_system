@@ -309,6 +309,9 @@ class StudentViewsTests(TestCase):
         self.assertTemplateUsed(res, 'students/bulk_admission.html')
         self.assertContains(res, "Multiple Students Admission")
         self.assertContains(res, "Fast Interactive Grid Entry")
+        # Ensure multi-tab session submit handler uses getAttribute('action') so <input name="action"> does not shadow form.action
+        self.assertContains(res, "form.getAttribute('action')")
+        self.assertNotContains(res, "new URL(form.action")
 
     def test_bulk_student_admission_grid_success(self):
         self.client.force_login(self.admin)

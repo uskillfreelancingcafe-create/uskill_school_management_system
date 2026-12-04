@@ -151,12 +151,13 @@
             input.value = tabId;
         }
 
-        if (form.action) {
+        var rawAction = typeof form.getAttribute === 'function' ? form.getAttribute('action') : null;
+        if (rawAction) {
             try {
-                var u = new URL(form.action, window.location.origin);
+                var u = new URL(rawAction, window.location.href);
                 if (u.origin === window.location.origin && !u.searchParams.has('tab')) {
                     u.searchParams.set('tab', tabId);
-                    form.action = u.toString();
+                    form.setAttribute('action', u.toString());
                 }
             } catch (err) {}
         }

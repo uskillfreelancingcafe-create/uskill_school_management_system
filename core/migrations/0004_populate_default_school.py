@@ -27,7 +27,7 @@ def populate_default_school(apps, schema_editor):
 
     # Find existing setting or create default
     setting = SchoolSetting.objects.first()
-    name = setting.school_name if setting and setting.school_name else "Matkhola ML High School"
+    name = setting.school_name if setting and setting.school_name else "Sample School"
     motto = setting.school_motto if setting else "Excellence in Education"
     address = setting.address if setting else "Dhanmondi, Dhaka"
     phone = setting.phone if setting else "+880 1711-234567"
