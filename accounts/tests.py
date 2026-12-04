@@ -1,4 +1,5 @@
-from django.test import TestCase, RequestFactory
+from django.test import TestCase, RequestFactory, override_settings
+from django.core import mail
 from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.http import HttpResponse
@@ -7,6 +8,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from core.models import School
+from students.models import Student
 from accounts.decorators import admin_required, teacher_required, accountant_required, staff_required
 
 User = get_user_model()
@@ -610,6 +612,7 @@ class RoleBasedAuthenticationTests(TestCase):
 class PasswordResetTests(TestCase):
     def setUp(self):
         self.school = School.objects.create(name="St. Mary School", slug="st-mary", is_active=True)
+        self.other_school = School.objects.create(name="Northwood High", slug="northwood", is_active=True)
         self.admin = User.objects.create_user(
             username="st_mary_principal",
             email="principal@stmary.edu",
@@ -617,19 +620,58 @@ class PasswordResetTests(TestCase):
             role=User.Role.ADMIN,
             school=self.school
         )
-        self.student = User.objects.create_user(
+        self.teacher = User.objects.create_user(
+            username="st_mary_teacher",
+            email="teacher@stmary.edu",
+            password="teacherPassword123!",
+            role=User.Role.TEACHER,
+            school=self.school
+        )
+        self.student_user = User.objects.create_user(
             username="st_mary_student",
-            email="student@stmary.edu",
+            email="",
             password="studentPassword123!",
             role=User.Role.STUDENT,
             school=self.school
+        )
+        self.student_profile = Student.objects.create(
+            school=self.school,
+            user=self.student_user,
+            admission_number="ADM-2026-0001",
+            first_name="Ayaan",
+            last_name="Rahman",
+            gender="M",
+            parent_name="Tariq Rahman",
+            parent_phone="01700000001",
+            parent_email="guardian@stmary.edu",
+            address="Dhaka",
+        )
+        self.student_no_email = User.objects.create_user(
+            username="no_email_student",
+            email="",
+            password="studentPassword123!",
+            role=User.Role.STUDENT,
+            school=self.school
+        )
+        self.other_admin = User.objects.create_user(
+            username="northwood_principal",
+            email="principal@northwood.edu",
+            password="otherPassword123!",
+            role=User.Role.ADMIN,
+            school=self.other_school
         )
 
     def test_password_reset_request_view_get(self):
         res = self.client.get(reverse('password_reset_request'))
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'accounts/password_reset_request.html')
-        self.assertContains(res, "Reset Admin Password")
+        self.assertContains(res, "Reset Account Password")
+
+    def test_school_scoped_password_reset_request_get(self):
+        res = self.client.get(reverse('school_password_reset_request', kwargs={'slug': 'st-mary'}))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_request.html')
+        self.assertContains(res, "St. Mary School")
 
     def test_password_reset_request_post_with_admin_username(self):
         res = self.client.post(reverse('password_reset_request'), {
@@ -639,6 +681,8 @@ class PasswordResetTests(TestCase):
         self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
         self.assertContains(res, "Check Your Email")
         self.assertContains(res, "p*******l@stmary.edu")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['principal@stmary.edu'])
 
     def test_password_reset_request_post_with_admin_email(self):
         res = self.client.post(reverse('password_reset_request'), {
@@ -647,14 +691,47 @@ class PasswordResetTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
         self.assertContains(res, "Check Your Email")
+        self.assertEqual(len(mail.outbox), 1)
 
-    def test_password_reset_request_post_student_shows_guidance(self):
+    def test_password_reset_request_post_teacher(self):
         res = self.client.post(reverse('password_reset_request'), {
-            'identifier': 'st_mary_student'
+            'identifier': 'st_mary_teacher'
         })
         self.assertEqual(res.status_code, 200)
-        self.assertTemplateUsed(res, 'accounts/password_reset_request.html')
-        self.assertContains(res, "Student and Parent account passwords are maintained directly by your institution")
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertContains(res, "t*****r@stmary.edu")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['teacher@stmary.edu'])
+
+    def test_password_reset_request_post_student_falls_back_to_parent_email(self):
+        res = self.client.post(reverse('password_reset_request'), {
+            'identifier': 'ADM-2026-0001'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertContains(res, "Check Your Email")
+        self.assertContains(res, "g******n@stmary.edu")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['guardian@stmary.edu'])
+
+    @override_settings(DEBUG=False)
+    def test_password_reset_request_post_without_email_on_file(self):
+        res = self.client.post(reverse('password_reset_request'), {
+            'identifier': 'no_email_student'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertContains(res, "No Email Address Registered")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_school_scoped_password_reset_filters_other_school(self):
+        res = self.client.post(
+            reverse('school_password_reset_request', kwargs={'slug': 'st-mary'}),
+            {'identifier': 'northwood_principal'},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/password_reset_sent.html')
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_password_reset_confirm_successful_password_update(self):
         token = default_token_generator.make_token(self.admin)

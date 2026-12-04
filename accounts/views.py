@@ -1,4 +1,5 @@
 import csv
+import logging
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash, login as auth_login
@@ -521,38 +522,77 @@ def _mask_email(email):
     return f"{masked_user}@{domain}"
 
 
-def password_reset_request(request):
+logger = logging.getLogger(__name__)
+
+
+def _resolve_reset_email(user):
+    """Return the user's primary email, falling back to student parent_email if present."""
+    if user.email and user.email.strip():
+        return user.email.strip()
+    try:
+        student_profile = user.student_profile
+    except Exception:
+        student_profile = None
+    if student_profile and student_profile.parent_email and student_profile.parent_email.strip():
+        return student_profile.parent_email.strip()
+    return None
+
+
+def _resolve_login_role_param(user):
+    """Return the login portal role query param matching the user's role."""
+    if user.is_superuser:
+        return 'website_admin'
+    if user.role in [User.Role.STUDENT, User.Role.PARENT] or getattr(user, 'is_student', False) or getattr(user, 'is_parent', False):
+        return 'student'
+    if getattr(user, 'is_teacher', False) and not getattr(user, 'is_school_admin', False):
+        return 'teacher'
+    return 'school_admin'
+
+
+def password_reset_request(request, slug=None):
     """
-    Self-Service Password Reset for School Administrators and Staff:
-    Accepts an administrator username or registered email.
-    If valid, generates a cryptographic token and dispatches a reset link.
-    In local development / DEBUG mode, simulates and renders direct access link.
+    Self-Service Password Reset for all school portal roles:
+    Supports School Admins, Teachers, Accountants, Students, Parents, and Superusers.
+    Accepts username, registered email, student admission number, or parent email.
     """
     error_message = None
+    matched_school = School.objects.filter(slug__iexact=slug).first() if slug else None
+    school_slug = matched_school.slug if matched_school else None
 
     if request.method == 'POST':
         identifier = request.POST.get('identifier', '').strip()
         if not identifier:
-            error_message = "Please enter your administrator username or registered email."
+            error_message = "Please enter your username, registered email, or admission number."
+        elif slug and not matched_school:
+            return render(request, 'accounts/password_reset_sent.html', {
+                'user_found': None,
+                'email_sent': False,
+                'reset_url': None,
+                'matched_school': None,
+                'school_slug': None,
+            })
         else:
-            # Match by username or email
             user_candidates = User.objects.filter(
-                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+                Q(username__iexact=identifier) |
+                Q(email__iexact=identifier) |
+                Q(student_profile__admission_number__iexact=identifier) |
+                Q(student_profile__parent_email__iexact=identifier)
+            ).distinct()
+            if matched_school:
+                user_candidates = user_candidates.filter(school=matched_school)
+
+            user = (
+                user_candidates.filter(role=User.Role.ADMIN).first()
+                or user_candidates.filter(role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).first()
+                or user_candidates.filter(role__in=[User.Role.STUDENT, User.Role.PARENT]).first()
+                or user_candidates.first()
             )
 
-            # Prioritize admin / staff accounts
-            user = user_candidates.filter(role=User.Role.ADMIN).first()
-            if not user:
-                user = user_candidates.filter(role__in=[User.Role.TEACHER, User.Role.ACCOUNTANT]).first()
-            if not user:
-                user = user_candidates.first()
-
             if user:
-                # Student / Parent accounts are instructed to contact school office
-                if user.role in [User.Role.STUDENT, User.Role.PARENT]:
+                if not user.is_active:
                     error_message = (
-                        "Student and Parent account passwords are maintained directly by your institution's School Administration. "
-                        "Please contact your school office or class teacher to receive a new password."
+                        "This account is currently deactivated. "
+                        "Please contact your School Administrator for assistance."
                     )
                 elif user.school and not user.school.is_active:
                     error_message = (
@@ -560,14 +600,12 @@ def password_reset_request(request):
                         "Please contact the platform administrator for assistance."
                     )
                 else:
-                    # Generate cryptographic token & uid
                     token = default_token_generator.make_token(user)
                     uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
                     reset_url = request.build_absolute_uri(
                         reverse('password_reset_confirm', kwargs={'uidb64': uidb64, 'token': token})
                     )
 
-                    # Prepare email content
                     school_title = user.school.name if user.school else "uSkill School Management System"
                     subject = f"Password Reset Request - {school_title}"
                     body = (
@@ -581,8 +619,11 @@ def password_reset_request(request):
                         f"{school_title} Administration"
                     )
 
-                    recipient = user.email if user.email else None
+                    recipient = _resolve_reset_email(user)
                     email_sent = False
+                    delivery_failed = False
+                    no_email_on_file = recipient is None
+
                     if recipient:
                         try:
                             send_mail(
@@ -594,23 +635,36 @@ def password_reset_request(request):
                             )
                             email_sent = True
                         except Exception:
+                            logger.exception("Failed to send password reset email for user_id=%s", user.pk)
                             email_sent = False
+                            delivery_failed = True
 
                     return render(request, 'accounts/password_reset_sent.html', {
                         'user_found': user,
                         'email_sent': email_sent,
+                        'delivery_failed': delivery_failed,
+                        'no_email_on_file': no_email_on_file,
                         'reset_url': reset_url if settings.DEBUG else None,
-                        'recipient_masked': _mask_email(user.email) if user.email else None,
+                        'recipient_masked': _mask_email(recipient) if recipient else None,
+                        'matched_school': matched_school or user.school,
+                        'school_slug': school_slug or (user.school.slug if user.school else None),
+                        'login_role': _resolve_login_role_param(user),
                     })
             else:
                 return render(request, 'accounts/password_reset_sent.html', {
                     'user_found': None,
                     'email_sent': False,
+                    'delivery_failed': False,
+                    'no_email_on_file': False,
                     'reset_url': None,
+                    'matched_school': matched_school,
+                    'school_slug': school_slug,
                 })
 
     return render(request, 'accounts/password_reset_request.html', {
         'error_message': error_message,
+        'matched_school': matched_school,
+        'school_slug': school_slug,
     })
 
 
@@ -626,11 +680,15 @@ def password_reset_confirm(request, uidb64, token):
         user = None
 
     token_valid = bool(user and default_token_generator.check_token(user, token))
+    school_slug = user.school.slug if (user and user.school) else None
 
     if not token_valid:
-        return render(request, 'accounts/password_reset_invalid.html')
+        return render(request, 'accounts/password_reset_invalid.html', {
+            'school_slug': school_slug,
+        })
 
     form_error = None
+    login_role = _resolve_login_role_param(user)
     if request.method == 'POST':
         p1 = request.POST.get('password1', '').strip()
         p2 = request.POST.get('password2', '').strip()
@@ -649,16 +707,21 @@ def password_reset_confirm(request, uidb64, token):
 
             messages.success(
                 request,
-                f"🎉 Password updated successfully for @{user.username}! You can now sign in with your new password."
+                f"Password updated successfully for @{user.username}! You can now sign in with your new password."
             )
-            role_param = 'school_admin' if user.role == User.Role.ADMIN else ('student' if user.role in [User.Role.STUDENT, User.Role.PARENT] else 'school_admin')
-            return redirect(f"{reverse('login')}?role={role_param}")
+            if school_slug:
+                login_url = reverse('school_login', kwargs={'slug': school_slug})
+            else:
+                login_url = reverse('login')
+            return redirect(f"{login_url}?role={login_role}")
 
     return render(request, 'accounts/password_reset_confirm.html', {
         'user_to_reset': user,
         'form_error': form_error,
         'uidb64': uidb64,
         'token': token,
+        'school_slug': school_slug,
+        'login_role': login_role,
     })
 
 

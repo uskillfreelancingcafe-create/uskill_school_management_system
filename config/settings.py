@@ -256,6 +256,7 @@ mailer_backend = os.getenv('MAILER_BACKEND') or os.getenv('EMAIL_BACKEND')
 _email_host = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
 _email_port = int(os.getenv('EMAIL_PORT', 587))
 _email_use_tls = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes', 't')
+_email_use_ssl = os.getenv('EMAIL_USE_SSL', 'False').lower() in ('true', '1', 'yes', 't')
 _email_user = os.getenv('EMAIL_HOST_USER', '')
 _email_password = os.getenv('EMAIL_HOST_PASSWORD', '')
 
@@ -263,15 +264,21 @@ if not mailer_backend:
     has_smtp_creds = bool(_email_user.strip() and _email_password.strip())
     mailer_backend = 'django.core.mail.backends.smtp.EmailBackend' if (not DEBUG and has_smtp_creds) else 'django.core.mail.backends.console.EmailBackend'
 
+_default_mailer = {
+    'BACKEND': mailer_backend,
+}
+if mailer_backend == 'django.core.mail.backends.smtp.EmailBackend':
+    _default_mailer['OPTIONS'] = {
+        'host': _email_host,
+        'port': _email_port,
+        'use_tls': _email_use_tls,
+        'use_ssl': _email_use_ssl,
+        'username': _email_user,
+        'password': _email_password,
+    }
+
 MAILERS = {
-    'default': {
-        'BACKEND': mailer_backend,
-        'HOST': _email_host,
-        'PORT': _email_port,
-        'USE_TLS': _email_use_tls,
-        'USERNAME': _email_user,
-        'PASSWORD': _email_password,
-    },
+    'default': _default_mailer,
 }
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@school.edu.bd')
 

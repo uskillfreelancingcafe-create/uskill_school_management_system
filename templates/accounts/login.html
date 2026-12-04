@@ -267,34 +267,34 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <!-- Option 1: School Administrators & Staff -->
+                <!-- Option 1: Online Email Reset (All Roles) -->
                 <div class="card border border-primary-subtle rounded-3 p-3 mb-3 bg-light">
                     <div class="d-flex align-items-start gap-3">
                         <div class="bg-primary text-white p-2 rounded-3 shadow-sm flex-shrink-0">
-                            <i class="bi bi-building-gear fs-5"></i>
+                            <i class="bi bi-envelope-check-fill fs-5"></i>
                         </div>
                         <div class="flex-grow-1">
-                            <h6 class="fw-bold text-dark mb-1">Are you a School Administrator or Teacher?</h6>
+                            <h6 class="fw-bold text-dark mb-1">Reset Password via Email (All Roles)</h6>
                             <p class="text-muted small mb-2">
-                                Reset your institutional credentials online using your registered administrator email address or username.
+                                School Admins, Teachers, Accountants, Students &amp; Parents can request a secure reset link using their username, email, or admission number.
                             </p>
-                            <a href="{% url 'password_reset_request' %}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm">
-                                <i class="bi bi-key-fill me-1"></i> Reset Admin Password Online &rarr;
+                            <a href="{% if active_school_slug %}{% url 'school_password_reset_request' slug=active_school_slug %}{% else %}{% url 'password_reset_request' %}{% endif %}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm">
+                                <i class="bi bi-key-fill me-1"></i> Reset Password Online &rarr;
                             </a>
                         </div>
                     </div>
                 </div>
 
-                <!-- Option 2: Students & Guardians -->
+                <!-- Option 2: No Email Registered -->
                 <div class="card border rounded-3 p-3 bg-white">
                     <div class="d-flex align-items-start gap-3">
                         <div class="bg-success text-white p-2 rounded-3 shadow-sm flex-shrink-0">
-                            <i class="bi bi-backpack-fill fs-5"></i>
+                            <i class="bi bi-person-check-fill fs-5"></i>
                         </div>
                         <div class="flex-grow-1">
-                            <h6 class="fw-bold text-dark mb-1">Are you a Student or Parent?</h6>
+                            <h6 class="fw-bold text-dark mb-1">No email registered on your account?</h6>
                             <p class="text-muted small mb-0">
-                                For student privacy and security, student and parent passwords are managed directly by your institution's School Administration. Please contact your Class Teacher or school administration office to receive a temporary password.
+                                Teachers, staff, students, and parents without an email on file can ask their School Administrator or Class Teacher to reset their password in 1 click from User Management.
                             </p>
                         </div>
                     </div>
