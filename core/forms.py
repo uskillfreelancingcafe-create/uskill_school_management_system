@@ -97,22 +97,22 @@ class SchoolRegistrationForm(forms.Form):
     # Administrator details
     admin_name = forms.CharField(
         max_length=150,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Dr. Robert Frost'})
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Dr. Robert Frost', 'autocomplete': 'off'})
     )
     admin_username = forms.CharField(
         max_length=150,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. greenwood_admin'})
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. greenwood_admin', 'autocomplete': 'off'})
     )
     admin_email = forms.EmailField(
-        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'admin@greenwood.edu'})
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'admin@greenwood.edu', 'autocomplete': 'off'})
     )
     admin_password = forms.CharField(
         min_length=6,
-        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Minimum 6 characters'})
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Minimum 6 characters', 'autocomplete': 'new-password'})
     )
     admin_password_confirm = forms.CharField(
         min_length=6,
-        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Confirm password'})
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Confirm password', 'autocomplete': 'new-password'})
     )
 
     def clean_slug(self):

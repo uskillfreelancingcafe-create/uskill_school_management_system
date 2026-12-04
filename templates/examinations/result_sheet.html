@@ -530,7 +530,7 @@
             available.forEach(sec => {
                 const opt = document.createElement('option');
                 opt.value = sec.id;
-                opt.textContent = `Section ${sec.name}`;
+                opt.textContent = sec.name;
                 if (String(sec.id) === String(currentSectionVal)) {
                     opt.selected = true;
                     found = true;

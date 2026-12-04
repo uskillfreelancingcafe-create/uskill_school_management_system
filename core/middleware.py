@@ -46,6 +46,31 @@ class MultiTabSessionMiddleware(SessionMiddleware):
             or request.POST.get(self.TAB_PARAM)
             or request.headers.get('X-Tab-ID')
         )
+        if tab_id and not self.TAB_RE.match(tab_id):
+            tab_id = None
+
+        request._tab_id_from_referer = False
+
+        # Fallback to Referer header if tab is missing from current request parameters:
+        # Handles cases where JavaScript (e.g. dropdown onchange, location.href)
+        # navigated without appending ?tab=..., but the originating page was on this tab.
+        if not tab_id and request.headers.get('Referer'):
+            try:
+                ref = request.headers.get('Referer')
+                parsed_ref = urllib.parse.urlparse(ref)
+                ref_host = parsed_ref.netloc.split(':')[0].lower()
+                cur_host = request.get_host().split(':')[0].lower()
+                if not ref_host or ref_host == cur_host:
+                    ref_query = urllib.parse.parse_qs(parsed_ref.query)
+                    ref_tab = ref_query.get(self.TAB_PARAM, [None])[0]
+                    if ref_tab and self.TAB_RE.match(ref_tab):
+                        tab_cookie_name = f"{settings.SESSION_COOKIE_NAME}_{ref_tab}"
+                        if tab_cookie_name in request.COOKIES:
+                            tab_id = ref_tab
+                            request._tab_id_from_referer = True
+            except Exception:
+                pass
+
         if tab_id and self.TAB_RE.match(tab_id):
             request.tab_id = tab_id
             session_cookie_name = f"{settings.SESSION_COOKIE_NAME}_{tab_id}"
@@ -61,6 +86,27 @@ class MultiTabSessionMiddleware(SessionMiddleware):
         request.csrf_cookie_name = csrf_cookie_name
 
         session_key = request.COOKIES.get(session_cookie_name)
+        if not session_key and tab_id:
+            # Fork from parent tab ONLY when explicitly requested via from_tab or parent_tab
+            from_tab = request.GET.get('from_tab') or request.GET.get('parent_tab')
+            if from_tab:
+                parent_cookie = f"{settings.SESSION_COOKIE_NAME}_{from_tab}"
+                source_key = (
+                    request.COOKIES.get(parent_cookie)
+                    or request.COOKIES.get(settings.SESSION_COOKIE_NAME)
+                )
+                if source_key:
+                    source_session = self.SessionStore(source_key)
+                    if not source_session.is_empty():
+                        forked_session = self.SessionStore()
+                        for k, v in source_session.items():
+                            forked_session[k] = v
+                        forked_session.save()
+                        request.session = forked_session
+                        request.session.modified = True
+                        request._tab_session_forked = True
+                        return
+
         request.session = self.SessionStore(session_key)
 
     def process_response(self, request, response):
@@ -75,17 +121,26 @@ class MultiTabSessionMiddleware(SessionMiddleware):
         csrf_cookie_name = getattr(request, 'csrf_cookie_name', settings.CSRF_COOKIE_NAME)
 
         need_vary_cookie = False
-        if cookie_name in request.COOKIES and empty:
-            response.delete_cookie(
-                cookie_name,
-                path=settings.SESSION_COOKIE_PATH,
-                domain=settings.SESSION_COOKIE_DOMAIN,
-                samesite=settings.SESSION_COOKIE_SAMESITE,
-            )
-            need_vary_cookie = True
+        if empty:
+            if cookie_name in request.COOKIES:
+                response.delete_cookie(
+                    cookie_name,
+                    path=settings.SESSION_COOKIE_PATH,
+                    domain=settings.SESSION_COOKIE_DOMAIN,
+                    samesite=settings.SESSION_COOKIE_SAMESITE,
+                )
+                need_vary_cookie = True
+            if settings.SESSION_COOKIE_NAME in request.COOKIES and cookie_name != settings.SESSION_COOKIE_NAME:
+                response.delete_cookie(
+                    settings.SESSION_COOKIE_NAME,
+                    path=settings.SESSION_COOKIE_PATH,
+                    domain=settings.SESSION_COOKIE_DOMAIN,
+                    samesite=settings.SESSION_COOKIE_SAMESITE,
+                )
+                need_vary_cookie = True
         else:
             need_vary_cookie = accessed
-            if (modified or settings.SESSION_SAVE_EVERY_REQUEST) and not empty:
+            if (modified or settings.SESSION_SAVE_EVERY_REQUEST or getattr(request, '_tab_session_forked', False)) and not empty:
                 if request.session.get_expire_at_browser_close():
                     max_age = None
                     expires = None
@@ -134,13 +189,25 @@ class MultiTabSessionMiddleware(SessionMiddleware):
             tab_id = getattr(request, 'tab_id', None)
             if tab_id and response.has_header('Location'):
                 loc = response['Location']
+                is_internal = False
+                parsed = urllib.parse.urlparse(loc)
                 if loc.startswith('/') and not loc.startswith('//'):
-                    parsed = urllib.parse.urlparse(loc)
+                    is_internal = True
+                elif parsed.netloc:
+                    loc_host = parsed.netloc.split(':')[0].lower()
+                    cur_host = request.get_host().split(':')[0].lower()
+                    if loc_host == cur_host:
+                        is_internal = True
+
+                if is_internal:
                     query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
                     if self.TAB_PARAM not in query:
                         query[self.TAB_PARAM] = [tab_id]
-                        new_query = urllib.parse.urlencode(query, doseq=True)
-                        response['Location'] = urllib.parse.urlunparse(parsed._replace(query=new_query))
+                    school_param = request.GET.get('school')
+                    if school_param and 'school' not in query:
+                        query['school'] = [school_param]
+                    new_query = urllib.parse.urlencode(query, doseq=True)
+                    response['Location'] = urllib.parse.urlunparse(parsed._replace(query=new_query))
 
         if need_vary_cookie:
             patch_vary_headers(response, ("Cookie",))
@@ -198,7 +265,17 @@ class TenantMiddleware(MiddlewareMixin):
                     school = path_school
                     is_path_prefix = True
 
-        is_scoped_tenant = is_custom_domain or has_subdomain or is_path_prefix
+        # 3b. Check Query Parameter '?school=<slug>'
+        is_query_tenant = False
+        if not school:
+            query_school_slug = request.GET.get('school')
+            if query_school_slug:
+                query_school = School.objects.filter(slug__iexact=query_school_slug, is_active=True).first()
+                if query_school:
+                    school = query_school
+                    is_query_tenant = True
+
+        is_scoped_tenant = is_custom_domain or has_subdomain or is_path_prefix or is_query_tenant
         session = getattr(request, 'session', None)
         active_logins = session.get('active_school_logins', {}) if session else {}
         user = getattr(request, 'user', None)
@@ -235,19 +312,23 @@ class TenantMiddleware(MiddlewareMixin):
                         if session:
                             session['login_role'] = 'website_admin'
 
-        # If school was resolved from URL and user is logged into that school in multi-school session
-        if school and school.slug in active_logins:
-            s_login = active_logins[school.slug]
-            s_user_id = s_login.get('user_id')
-            if s_user_id and (not user or not user.is_authenticated or user.id != s_user_id):
-                from accounts.models import User
-                t_user = User.objects.filter(id=s_user_id, is_active=True).first()
-                if t_user:
-                    request.user = t_user
-                    user = t_user
-                    if session:
-                        session['login_role'] = s_login.get('role', 'school_admin')
-                        session['current_school_slug'] = school.slug
+        # If school was resolved from URL/query and user is logged into that school in multi-school session
+        if school and user and user.is_authenticated:
+            if school.slug in active_logins:
+                s_login = active_logins[school.slug]
+                s_user_id = s_login.get('user_id')
+                if s_user_id and user.id != s_user_id:
+                    from accounts.models import User
+                    t_user = User.objects.filter(id=s_user_id, is_active=True).first()
+                    if t_user:
+                        request.user = t_user
+                        user = t_user
+                if session:
+                    session['login_role'] = s_login.get('role', 'school_admin')
+                    session['current_school_slug'] = school.slug
+            elif is_scoped_tenant and session:
+                if user.is_superuser and request.session.get('login_role') == 'school_admin':
+                    session['current_school_slug'] = school.slug
 
         # 4. Handle Authenticated User's Bound School
         if user and user.is_authenticated:
@@ -255,12 +336,17 @@ class TenantMiddleware(MiddlewareMixin):
             # If the URL is NOT scoped to a specific school (e.g. generic /dashboard/, /portal/, /finance/),
             # check active session school or fall back to user's bound school.
             if not is_scoped_tenant:
-                if session and session.get('current_school_slug'):
+                if not user.is_superuser and user_school and user_school.is_active:
+                    # Regular school users (teachers, school admins, students) are STRICTLY bound to their own school!
+                    school = user_school
+                    if session:
+                        session['current_school_slug'] = user_school.slug
+                elif session and session.get('current_school_slug'):
                     curr_slug = session['current_school_slug']
-                    if curr_slug in active_logins:
-                        s_obj = School.objects.filter(slug__iexact=curr_slug, is_active=True).first()
-                        if s_obj:
-                            school = s_obj
+                    s_obj = School.objects.filter(slug__iexact=curr_slug, is_active=True).first()
+                    if s_obj:
+                        school = s_obj
+                        if curr_slug in active_logins:
                             curr_user_id = active_logins[curr_slug].get('user_id')
                             if curr_user_id and user.id != curr_user_id:
                                 from accounts.models import User

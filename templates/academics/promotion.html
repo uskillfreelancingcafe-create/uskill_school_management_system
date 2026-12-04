@@ -267,11 +267,11 @@
                                 <select name="section_{{ row.student.id }}" class="form-select form-select-sm">
                                     {% for sec in to_sections %}
                                     <option value="{{ sec.id }}" {% if sec.id == row.selected_section_id %}selected{% endif %}>
-                                        Section {{ sec.name }} ({{ to_class.name }})
+                                        {{ sec.name }}
                                     </option>
                                     {% empty %}
                                     <option value="{{ row.enrollment.section.id }}">
-                                        Section {{ row.enrollment.section.name }}
+                                        {{ row.enrollment.section.name }}
                                     </option>
                                     {% endfor %}
                                 </select>
@@ -437,4 +437,30 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 {% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
+    const fromClassSelect = document.getElementById('id_from_class');
+    const fromSectionSelect = document.getElementById('id_from_section');
+    const toClassSelect = document.getElementById('id_to_class');
+    const toSectionSelect = document.getElementById('id_to_section');
+
+    if (typeof window.bindClassSectionCascade === 'function') {
+        if (fromClassSelect && fromSectionSelect) {
+            window.bindClassSectionCascade(fromClassSelect, fromSectionSelect, classSectionsMap, {
+                emptyLabel: 'All Sections',
+                autoSelectFirst: false,
+                initialValue: "{{ form.from_section.value|default:'' }}"
+            });
+        }
+        if (toClassSelect && toSectionSelect) {
+            window.bindClassSectionCascade(toClassSelect, toSectionSelect, classSectionsMap, {
+                emptyLabel: 'Select Default Section (Optional)',
+                autoSelectFirst: false,
+                initialValue: "{{ form.to_section.value|default:'' }}"
+            });
+        }
+    }
+});
+</script>
 {% endblock %}

@@ -141,6 +141,9 @@ def public_home(request, slug=None):
 
 
 def dashboard(request, slug=None):
+    if not slug and request.GET.get('school'):
+        slug = request.GET.get('school')
+
     if slug:
         matched_school = School.objects.filter(slug__iexact=slug, is_active=True).first()
         if matched_school:
@@ -148,6 +151,8 @@ def dashboard(request, slug=None):
             set_current_school(matched_school)
             if hasattr(request, 'session'):
                 request.session['current_school_slug'] = matched_school.slug
+                if request.user.is_authenticated and request.user.is_superuser:
+                    request.session['login_role'] = 'school_admin'
 
     if request.user.is_authenticated:
         if getattr(request.user, 'is_student', False) or getattr(request.user, 'is_parent', False):

@@ -1,3 +1,4 @@
+import math
 from decimal import Decimal
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
@@ -1022,10 +1023,35 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
                 is_passed = True
 
     pct = round((float(combined_score) / float(combined_full)) * 100, 2) if combined_full > 0 else 0.00
+
+    cq1 = Decimal(str(p1_mark.cq_marks or '0.00')) if (p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_cq', False) and not p1_absent and not p1_unmarked) else Decimal('0.00')
+    cq2 = Decimal(str(p2_mark.cq_marks or '0.00')) if (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_cq', False) and not p2_absent and not p2_unmarked) else Decimal('0.00')
+
+    mcq1 = Decimal(str(p1_mark.mcq_marks or '0.00')) if (p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_mcq', False) and not p1_absent and not p1_unmarked) else Decimal('0.00')
+    mcq2 = Decimal(str(p2_mark.mcq_marks or '0.00')) if (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_mcq', False) and not p2_absent and not p2_unmarked) else Decimal('0.00')
+
+    prac1 = Decimal(str(p1_mark.practical_marks or '0.00')) if (p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_practical', False) and not p1_absent and not p1_unmarked) else Decimal('0.00')
+    prac2 = Decimal(str(p2_mark.practical_marks or '0.00')) if (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_practical', False) and not p2_absent and not p2_unmarked) else Decimal('0.00')
+
+    has_cq = bool((p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_cq', False)) or (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_cq', False)))
+    has_mcq = bool((p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_mcq', False)) or (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_mcq', False)))
+    has_practical = bool((p1_mark and getattr(getattr(p1_mark, 'exam_subject', None), 'has_practical', False)) or (p2_mark and getattr(getattr(p2_mark, 'exam_subject', None), 'has_practical', False)))
+
+    # Total CQ and MCQ sum (unhalved: never divide CQ or MCQ by two)
+    combined_cq = (cq1 + cq2) if has_cq else Decimal('0.00')
+    combined_mcq = (mcq1 + mcq2) if has_mcq else Decimal('0.00')
+    combined_practical = (prac1 + prac2) if has_practical else Decimal('0.00')
+
+    # Divide ONLY the total marks by 2 and round them up
+    combined_total_halved = Decimal(str(math.ceil(float(combined_score) / 2.0)))
+
     if is_incomplete:
         grade = '-'
         gp = Decimal('0.00')
     else:
+        # For senior classes (base 200 marks), halved-and-rounded total gives standard 100-mark normalized score
+        if not is_junior and combined_full == Decimal('200.00'):
+            pct = float(combined_total_halved)
         grade, gp = _resolve_grade_and_gp(pct, is_passed)
 
     return {
@@ -1035,6 +1061,17 @@ def _compute_combined_context(p1_mark, p2_mark, family, is_junior=None):
         'combined_score': combined_score,
         'combined_full': combined_full,
         'combined_pass': combined_pass,
+        'combined_cq': combined_cq,
+        'combined_mcq': combined_mcq,
+        'combined_practical': combined_practical,
+        'combined_total_halved': combined_total_halved,
+        'total_cq': combined_cq,
+        'total_mcq': combined_mcq,
+        'total_practical': combined_practical,
+        'total_halved': combined_total_halved,
+        'has_cq': has_cq,
+        'has_mcq': has_mcq,
+        'has_practical': has_practical,
         'is_passed': is_passed,
         'is_incomplete': is_incomplete,
         'percentage': pct,
@@ -1694,6 +1731,27 @@ class StudentMark(models.Model):
                 }
                 self._combined_cache = ctx
                 return ctx
+
+    @property
+    def combined_cq(self):
+        ctx = self.get_combined_context()
+        if ctx and not ctx.get('standalone_fallback'):
+            return ctx.get('combined_cq')
+        return self.cq_marks
+
+    @property
+    def combined_mcq(self):
+        ctx = self.get_combined_context()
+        if ctx and not ctx.get('standalone_fallback'):
+            return ctx.get('combined_mcq')
+        return self.mcq_marks
+
+    @property
+    def combined_total_halved(self):
+        ctx = self.get_combined_context()
+        if ctx and not ctx.get('standalone_fallback'):
+            return ctx.get('combined_total_halved')
+        return self.marks_obtained
 
     @property
     def percentage(self):

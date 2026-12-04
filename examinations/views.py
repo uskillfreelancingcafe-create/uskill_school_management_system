@@ -577,12 +577,8 @@ def marks_entry(request):
         ]
 
     # Build class -> sections map
-    class_sections_map = {}
-    for sec in Section.objects.select_related('class_level').all().order_by('name'):
-        class_sections_map.setdefault(str(sec.class_level_id), []).append({
-            'id': sec.id,
-            'name': sec.name,
-        })
+    from academics.utils import get_class_sections_map
+    class_sections_map = get_class_sections_map(school)
 
     # Build session -> exams map
     session_exams_map = {}
@@ -1597,10 +1593,8 @@ def tabulation_sheet(request):
                 'total_appeared': len(scores) + abs_cnt,
             })
 
-    sections_by_class = {}
-    for s in Section.objects.select_related('class_level').order_by('name'):
-        sections_by_class.setdefault(s.class_level_id, []).append({'id': s.id, 'name': s.name})
-    sections_by_class_json = json.dumps(sections_by_class)
+    from academics.utils import get_class_sections_map
+    sections_by_class_json = json.dumps(get_class_sections_map(school))
 
     context = {
         'form': form,
@@ -2077,10 +2071,8 @@ def result_sheet(request):
             'grade_distribution': [{'grade': k, 'count': grade_counts.get(k, 0)} for k in ['A+', 'A', 'A-', 'B', 'C', 'D', 'F']],
         }
 
-    sections_by_class = {}
-    for s in Section.objects.select_related('class_level').order_by('name'):
-        sections_by_class.setdefault(s.class_level_id, []).append({'id': s.id, 'name': s.name})
-    sections_by_class_json = json.dumps(sections_by_class)
+    from academics.utils import get_class_sections_map
+    sections_by_class_json = json.dumps(get_class_sections_map(school))
 
     context = {
         'form': form,

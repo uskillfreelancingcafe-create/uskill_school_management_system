@@ -199,7 +199,7 @@
         <button onclick="window.print()" class="btn btn-outline-dark fw-semibold shadow-sm">
             <i class="bi bi-printer me-1"></i> Print Marksheet
         </button>
-        <a href="{% url 'dual_report_card' student.id %}?exam1={{ exam.id }}" class="btn btn-outline-primary fw-semibold shadow-sm">
+        <a href="{% url 'dual_report_card' student.id %}?exam1={{ exam.id }}{% if current_tab_id %}&tab={{ current_tab_id }}{% endif %}" class="btn btn-outline-primary fw-semibold shadow-sm">
             <i class="bi bi-layout-split me-1"></i> Dual Marksheet (Landscape)
         </a>
         {% if is_user_student %}
@@ -222,7 +222,7 @@
         <div class="d-flex align-items-center gap-2">
             <div class="btn-group shadow-sm" role="group" aria-label="Student Navigation">
                 {% if prev_student %}
-                <a href="{% url 'report_card' prev_student.id exam.id %}" 
+                <a href="{% url 'report_card' prev_student.id exam.id %}{% if current_tab_id %}?tab={{ current_tab_id }}{% endif %}" 
                    class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" 
                    id="btnPrevStudent"
                    title="Previous: Roll #{{ prev_student.roll_number|default:'-' }} - {{ prev_student.full_name }}"
@@ -246,7 +246,7 @@
                 </span>
 
                 {% if next_student %}
-                <a href="{% url 'report_card' next_student.id exam.id %}" 
+                <a href="{% url 'report_card' next_student.id exam.id %}{% if current_tab_id %}?tab={{ current_tab_id }}{% endif %}" 
                    class="btn btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" 
                    id="btnNextStudent"
                    title="Next: Roll #{{ next_student.roll_number|default:'-' }} - {{ next_student.full_name }}"
@@ -286,7 +286,7 @@
                     <option value="#{{ s.roll_number|default:'-' }} {{ s.full_name }} ({{ s.admission_number }})">
                     {% endfor %}
                 </datalist>
-                <select id="studentSelectNav" class="form-select border-start bg-light" style="max-width: 210px;" aria-label="Select student">
+                <select id="studentSelectNav" class="form-select border-start bg-light" style="max-width: 210px;" aria-label="Select student" onchange="navigateTo(this.value)">
                     <option value="" disabled>Jump to student...</option>
                     {% for s in nav_students %}
                     <option value="{{ s.id }}" {% if s.is_current %}selected{% endif %}>
@@ -385,8 +385,13 @@
                         </span>
                         {% elif m.get_combined_context and not m.get_combined_context.standalone_fallback %}
                         <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
-                            Combined {{ m.get_combined_context.family|title }} ({% if m.get_combined_context.is_incomplete %}-{% else %}{{ m.get_combined_context.combined_score|floatformat }}{% endif %}/{{ m.get_combined_context.combined_full|floatformat }})
+                            Combined {{ m.get_combined_context.family|title }} ({% if m.get_combined_context.is_incomplete %}-{% else %}{{ m.get_combined_context.combined_score|floatformat }}/{{ m.get_combined_context.combined_full|floatformat }}{% endif %})
                         </span>
+                        {% if m.get_combined_context.family|upper == 'BANGLA' and m.get_combined_context.combined_cq %}
+                        <span class="badge bg-light text-success border border-success-subtle ms-1" style="font-size: 0.72rem;" title="Total CQ: {{ m.get_combined_context.combined_cq|floatformat:0 }} | Total MCQ: {{ m.get_combined_context.combined_mcq|floatformat:0 }} | Total (Halved &amp; Rounded): {{ m.get_combined_context.combined_total_halved|floatformat:0 }}">
+                            Total CQ: {{ m.get_combined_context.combined_cq|floatformat:0 }} | Total MCQ: {{ m.get_combined_context.combined_mcq|floatformat:0 }} &rarr; Total: {{ m.get_combined_context.combined_total_halved|floatformat:0 }}
+                        </span>
+                        {% endif %}
                         {% endif %}
                     </td>
                     <td>
@@ -399,7 +404,7 @@
                     </td>
                     <td>
                         {% if m.get_combined_context and not m.get_combined_context.standalone_fallback %}
-                        <span title="Combined Pass Mark: {{ m.get_combined_context.combined_pass|floatformat:1 }}/{{ m.get_combined_context.combined_full|floatformat:0 }}">{{ m.exam_subject.pass_marks|floatformat }}</span>
+                        <span title="Combined Pass Mark: {{ m.get_combined_context.combined_pass|floatformat:0 }}/{{ m.get_combined_context.combined_full|floatformat:0 }}">{{ m.exam_subject.pass_marks|floatformat }}</span>
                         {% else %}
                         {{ m.exam_subject.pass_marks|floatformat }}
                         {% endif %}
@@ -412,10 +417,10 @@
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_cq %}
                         <span class="{% if m.cq_marks is not None and not is_junior_class and m.cq_marks < m.exam_subject.cq_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
-                            {{ m.cq_marks|default:"0.00"|floatformat:1 }}
+                            {{ m.cq_marks|default:"0"|floatformat:0 }}
                         </span>
                         {% if not is_junior_class and m.cq_marks is not None and m.cq_marks < m.exam_subject.cq_pass_marks %}
-                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.cq_pass_marks|floatformat }})</span>
+                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.cq_pass_marks|floatformat:0 }})</span>
                         {% endif %}
                         {% else %}
                         <span class="text-muted">-</span>
@@ -429,10 +434,10 @@
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_mcq %}
                         <span class="{% if m.mcq_marks is not None and not is_junior_class and m.mcq_marks < m.exam_subject.mcq_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
-                            {{ m.mcq_marks|default:"0.00"|floatformat:1 }}
+                            {{ m.mcq_marks|default:"0"|floatformat:0 }}
                         </span>
                         {% if not is_junior_class and m.mcq_marks is not None and m.mcq_marks < m.exam_subject.mcq_pass_marks %}
-                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.mcq_pass_marks|floatformat }})</span>
+                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.mcq_pass_marks|floatformat:0 }})</span>
                         {% endif %}
                         {% else %}
                         <span class="text-muted">-</span>
@@ -446,10 +451,10 @@
                         <span class="text-muted">-</span>
                         {% elif m.exam_subject.has_practical %}
                         <span class="{% if m.practical_marks is not None and not is_junior_class and m.practical_marks < m.exam_subject.practical_pass_marks %}text-danger fw-bold{% else %}text-dark{% endif %}">
-                            {{ m.practical_marks|default:"0.00"|floatformat:1 }}
+                            {{ m.practical_marks|default:"0"|floatformat:0 }}
                         </span>
                         {% if not is_junior_class and m.practical_marks is not None and m.practical_marks < m.exam_subject.practical_pass_marks %}
-                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.practical_pass_marks|floatformat }})</span>
+                        <span class="badge bg-danger-subtle text-danger d-block" style="font-size: 0.65rem;">F (&lt;{{ m.exam_subject.practical_pass_marks|floatformat:0 }})</span>
                         {% endif %}
                         {% else %}
                         <span class="text-muted">-</span>
@@ -463,7 +468,7 @@
                         <span class="badge bg-secondary">Absent</span>
                         {% else %}
                         <strong class="{% if m.is_passed %}text-dark{% else %}text-danger{% endif %} fs-6">
-                            {{ m.marks_obtained|floatformat:2 }}
+                            {{ m.marks_obtained|floatformat:0 }}
                         </strong>
                         {% endif %}
                     </td>
@@ -552,12 +557,12 @@
             <tfoot class="table-light fw-bold text-center">
                 <tr>
                     <td colspan="2" class="text-start ps-3">Grand Total / Overall Performance</td>
-                    <td>{{ total_full }}</td>
-                    <td>{{ total_pass }}</td>
-                    <td>{{ total_cq_obtained|floatformat:1 }}</td>
-                    <td>{{ total_mcq_obtained|floatformat:1 }}</td>
-                    <td>{{ total_practical_obtained|floatformat:1 }}</td>
-                    <td class="text-primary fs-6">{{ total_obtained }}</td>
+                    <td>{{ total_full|floatformat:0 }}</td>
+                    <td>{{ total_pass|floatformat:0 }}</td>
+                    <td>{{ total_cq_obtained|floatformat:0 }}</td>
+                    <td>{{ total_mcq_obtained|floatformat:0 }}</td>
+                    <td>{{ total_practical_obtained|floatformat:0 }}</td>
+                    <td class="text-primary fs-6">{{ total_obtained|floatformat:0 }}</td>
                     <td><span class="badge {% if is_incomplete %}bg-secondary{% elif all_passed %}bg-success{% else %}bg-danger{% endif %} fs-6">{{ overall_grade }}</span></td>
                     <td class="{% if is_incomplete %}text-muted{% elif all_passed %}text-success{% else %}text-danger{% endif %} fs-6">{% if is_incomplete %}-{% else %}{{ gpa|floatformat:2 }}{% endif %}</td>
                     <td>
@@ -579,7 +584,7 @@
         <div class="col-sm-6 col-md-3">
             <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-3 text-center">
                 <small class="text-muted text-uppercase fw-bold summary-title">Total Score</small>
-                <h4 class="fw-bold text-dark m-0 mt-1 summary-value">{{ total_obtained|floatformat:1 }} <small class="text-muted fs-6">/ {{ total_full|floatformat:0 }}</small></h4>
+                <h4 class="fw-bold text-dark m-0 mt-1 summary-value">{{ total_obtained|floatformat:0 }} <small class="text-muted fs-6">/ {{ total_full|floatformat:0 }}</small></h4>
                 <small class="text-muted mt-1 summary-sub">{{ overall_percentage }}%</small>
             </div>
         </div>
@@ -699,7 +704,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function navigateTo(studentId) {
         if (!studentId) return;
         var targetUrl = baseUrl.replace('/0/', '/' + studentId + '/');
-        window.location.href = targetUrl;
+        try {
+            var u = new URL(targetUrl, window.location.origin);
+            var currentParams = new URLSearchParams(window.location.search);
+            var tabVal = currentParams.get('tab') || (window.name && window.name.indexOf('sms_tab_') === 0 ? window.name.substring(8) : null);
+            if (tabVal && !u.searchParams.has('tab')) {
+                u.searchParams.set('tab', tabVal);
+            }
+            window.location.href = u.toString();
+        } catch (e) {
+            window.location.href = targetUrl;
+        }
     }
 
     if (selectNav) {

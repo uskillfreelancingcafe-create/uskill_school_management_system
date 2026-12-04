@@ -120,14 +120,15 @@ class MarksFilterForm(forms.Form):
             self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
             self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
         else:
             self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
             self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.all()
             self.fields['subject'].queryset = Subject.objects.all().order_by('name')
+
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=school)
 
         curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound and 'session' not in self.initial:
@@ -252,11 +253,12 @@ class TabulationFilterForm(forms.Form):
         if school:
             self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
         else:
             self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.all()
+
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=school, allow_cross_class=True)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -302,11 +304,12 @@ class ResultSheetFilterForm(forms.Form):
         if school:
             self.fields['exam'].queryset = Exam.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
         else:
             self.fields['exam'].queryset = Exam.objects.all().order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.all()
+
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=school, allow_cross_class=True)
 
     def clean(self):
         cleaned_data = super().clean()

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: school-management-system
+    runtime: python
+    plan: free
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn config.wsgi:application --config gunicorn.conf.py"
+    healthCheckPath: "/"
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GUNICORN_WORKERS
+        value: "2"
+      - key: SESSION_COOKIE_SECURE
+        value: "True"
+      - key: CSRF_COOKIE_SECURE
+        value: "True"
+      - key: SECURE_SSL_REDIRECT
+        value: "False"
+      - key: TIME_ZONE
+        value: "Asia/Dhaka"

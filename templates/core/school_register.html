@@ -34,8 +34,11 @@
         <!-- Registration Form Card -->
         <div class="card border-0 shadow-sm rounded-4 bg-white">
             <div class="card-body p-4 p-md-5">
-                <form method="post" action="{% url 'school_register' %}" novalidate>
+                <form method="post" action="{% url 'school_register' %}" autocomplete="off" novalidate>
                     {% csrf_token %}
+                    <!-- Decoy hidden fields to absorb browser password-manager autofill heuristics -->
+                    <input type="text" style="position: absolute; opacity: 0; pointer-events: none; height: 0; width: 0;" tabindex="-1" name="fake_username_to_prevent_autofill" autocomplete="off" aria-hidden="true">
+                    <input type="password" style="position: absolute; opacity: 0; pointer-events: none; height: 0; width: 0;" tabindex="-1" name="fake_password_to_prevent_autofill" autocomplete="new-password" aria-hidden="true">
 
                     {% if form.errors %}
                     <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4">
@@ -75,13 +78,13 @@
                             </div>
 
                             <div class="col-md-5">
-                                <label class="form-label fw-bold text-dark small">Portal Subdomain Code <span class="text-danger">*</span></label>
+                                <label class="form-label fw-bold text-dark small">Portal Code / Slug <span class="text-danger">*</span></label>
                                 <div class="input-group">
-                                    <span class="input-group-text bg-light text-muted small">https://</span>
+                                    <span class="input-group-text bg-light text-muted small">/s/</span>
                                     {{ form.slug }}
-                                    <span class="input-group-text bg-light text-muted small">.edumanage.com</span>
+                                    <span class="input-group-text bg-light text-muted small">/</span>
                                 </div>
-                                <small class="text-muted">Unique identifier (letters, numbers, hyphens only).</small>
+                                <small class="text-muted">Unique code for your school (e.g. <code>/s/greenwood/</code> or <code>greenwood.localhost:8000</code>).</small>
                             </div>
 
                             <div class="col-md-6">
@@ -182,4 +185,36 @@
 
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var u = document.querySelector('input[name="admin_username"]');
+    var p1 = document.querySelector('input[name="admin_password"]');
+    var p2 = document.querySelector('input[name="admin_password_confirm"]');
+
+    {% if not form.is_bound %}
+    // On fresh initial page load, clear any aggressive browser autofill
+    function clearAutofill() {
+        if (u && !u.dataset.userEdited) u.value = '';
+        if (p1 && !p1.dataset.userEdited) p1.value = '';
+        if (p2 && !p2.dataset.userEdited) p2.value = '';
+    }
+    clearAutofill();
+    // Catch delayed autofill that browsers (e.g. Chrome/Edge) inject 50-300ms after load
+    setTimeout(clearAutofill, 50);
+    setTimeout(clearAutofill, 200);
+    setTimeout(clearAutofill, 500);
+    {% endif %}
+
+    [u, p1, p2].forEach(function(el) {
+        if (el) {
+            el.addEventListener('input', function() {
+                this.dataset.userEdited = 'true';
+            });
+        }
+    });
+});
+</script>
 {% endblock %}

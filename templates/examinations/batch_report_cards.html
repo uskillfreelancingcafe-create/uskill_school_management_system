@@ -309,25 +309,42 @@
                             {% if m.is_optional %}
                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.65rem;">4th</span>
                             {% elif m.get_combined_context and not m.get_combined_context.standalone_fallback %}
-                            <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.65rem;">
+                            <span class="badge bg-light text-primary border border-primary-subtle ms-1" style="font-size: 0.65rem;" title="Total CQ: {{ m.get_combined_context.combined_cq|floatformat:0 }} | Total MCQ: {{ m.get_combined_context.combined_mcq|floatformat:0 }} | Total (Halved): {{ m.get_combined_context.combined_total_halved|floatformat:0 }}">
+                                {% if m.get_combined_context.has_cq or m.get_combined_context.has_mcq %}
+                                Combined (CQ:{{ m.get_combined_context.combined_cq|floatformat:0 }} MCQ:{{ m.get_combined_context.combined_mcq|floatformat:0 }} &rarr; Tot:{{ m.get_combined_context.combined_total_halved|floatformat:0 }})
+                                {% else %}
                                 Combined ({{ m.get_combined_context.combined_score|floatformat }}/{{ m.get_combined_context.combined_full|floatformat }})
+                                {% endif %}
                             </span>
                             {% endif %}
                         </td>
-                        <td>{{ m.exam_subject.full_marks|floatformat }}</td>
-                        <td>{{ m.exam_subject.pass_marks|floatformat }}</td>
-                        <td>{% if m.exam_subject.has_cq %}{{ m.cq_marks|default:"0"|floatformat:1 }}{% else %}-{% endif %}</td>
-                        <td>{% if m.exam_subject.has_mcq %}{{ m.mcq_marks|default:"0"|floatformat:1 }}{% else %}-{% endif %}</td>
-                        <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|default:"0"|floatformat:1 }}{% else %}-{% endif %}</td>
+                        <td>{{ m.exam_subject.full_marks|floatformat:0 }}</td>
+                        <td>{{ m.exam_subject.pass_marks|floatformat:0 }}</td>
+                        <td>{% if m.exam_subject.has_cq %}{{ m.cq_marks|default:"0"|floatformat:0 }}{% else %}-{% endif %}</td>
+                        <td>{% if m.exam_subject.has_mcq %}{{ m.mcq_marks|default:"0"|floatformat:0 }}{% else %}-{% endif %}</td>
+                        <td>{% if m.exam_subject.has_practical %}{{ m.practical_marks|default:"0"|floatformat:0 }}{% else %}-{% endif %}</td>
                         <td>
                             {% if m.is_absent %}
                             <span class="badge bg-secondary">Absent</span>
                             {% else %}
                             <strong class="{% if m.is_passed %}text-dark{% else %}text-danger{% endif %}">
-                                {{ m.marks_obtained|floatformat:1 }}
+                                {{ m.marks_obtained|floatformat:0 }}
                             </strong>
                             {% endif %}
                         </td>
+                        {% if m.is_combined_head %}
+                        <td rowspan="2" class="align-middle"><span class="badge {% if m.is_passed %}bg-success{% else %}bg-danger{% endif %}">{{ m.get_grade }}</span></td>
+                        <td rowspan="2" class="align-middle"><strong>{{ m.get_grade_point|floatformat:2 }}</strong></td>
+                        <td rowspan="2" class="align-middle">
+                            {% if m.is_absent %}
+                            <span class="badge bg-secondary">Absent</span>
+                            {% elif m.is_passed %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Pass</span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Fail</span>
+                            {% endif %}
+                        </td>
+                        {% elif not m.is_combined_companion %}
                         <td><span class="badge {% if m.is_passed %}bg-success{% else %}bg-danger{% endif %}">{{ m.get_grade }}</span></td>
                         <td><strong>{{ m.get_grade_point|floatformat:2 }}</strong></td>
                         <td>
@@ -339,6 +356,7 @@
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Fail</span>
                             {% endif %}
                         </td>
+                        {% endif %}
                     </tr>
                     {% empty %}
                     <tr>
@@ -351,10 +369,10 @@
                         <td class="text-start ps-3">Total / Performance</td>
                         <td>{{ card.total_full|floatformat:0 }}</td>
                         <td>{{ card.total_pass|floatformat:0 }}</td>
-                        <td>{{ card.total_cq_obtained|floatformat:1 }}</td>
-                        <td>{{ card.total_mcq_obtained|floatformat:1 }}</td>
-                        <td>{{ card.total_practical_obtained|floatformat:1 }}</td>
-                        <td class="text-primary">{{ card.total_obtained|floatformat:1 }}</td>
+                        <td>{{ card.total_cq_obtained|floatformat:0 }}</td>
+                        <td>{{ card.total_mcq_obtained|floatformat:0 }}</td>
+                        <td>{{ card.total_practical_obtained|floatformat:0 }}</td>
+                        <td class="text-primary">{{ card.total_obtained|floatformat:0 }}</td>
                         <td><span class="badge {% if card.is_incomplete %}bg-secondary{% elif card.all_passed %}bg-success{% else %}bg-danger{% endif %}">{{ card.overall_grade }}</span></td>
                         <td>{{ card.gpa|floatformat:2 }}</td>
                         <td>
@@ -376,7 +394,7 @@
             <div class="col-6 col-md-3">
                 <div class="card summary-card border-0 shadow-sm rounded-3 bg-light p-2 text-center">
                     <small class="text-muted text-uppercase fw-bold summary-title">Total Marks</small>
-                    <h5 class="fw-bold text-dark m-0 mt-1 summary-value">{{ card.total_obtained|floatformat:1 }} <small class="text-muted">/ {{ card.total_full|floatformat:0 }}</small></h5>
+                    <h5 class="fw-bold text-dark m-0 mt-1 summary-value">{{ card.total_obtained|floatformat:0 }} <small class="text-muted">/ {{ card.total_full|floatformat:0 }}</small></h5>
                     <small class="text-muted summary-sub">{{ card.overall_percentage }}%</small>
                 </div>
             </div>

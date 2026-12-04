@@ -939,9 +939,15 @@
             hudCqInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
-                    else if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
-                    else saveHudEntry();
+                    if (e.shiftKey) {
+                        focusAndSelect(hudRollInput);
+                    } else if (hudMcqInput && !hudMcqInput.disabled) {
+                        focusAndSelect(hudMcqInput);
+                    } else if (hudPracticalInput && !hudPracticalInput.disabled) {
+                        focusAndSelect(hudPracticalInput);
+                    } else {
+                        saveHudEntry();
+                    }
                 }
             });
         }
@@ -950,8 +956,14 @@
             hudMcqInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
-                    else saveHudEntry();
+                    if (e.shiftKey) {
+                        if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
+                        else focusAndSelect(hudRollInput);
+                    } else if (hudPracticalInput && !hudPracticalInput.disabled) {
+                        focusAndSelect(hudPracticalInput);
+                    } else {
+                        saveHudEntry();
+                    }
                 }
             });
         }
@@ -960,7 +972,13 @@
             hudPracticalInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    saveHudEntry();
+                    if (e.shiftKey) {
+                        if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
+                        else if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
+                        else focusAndSelect(hudRollInput);
+                    } else {
+                        saveHudEntry();
+                    }
                 }
             });
         }
@@ -1038,19 +1056,15 @@
                     hudSuccessAlert.style.display = 'inline-block';
                     setTimeout(() => { hudSuccessAlert.style.display = 'none'; }, 3000);
 
-                    // Advance to next roll
+                    // Advance to next roll and return cursor to the Roll Number field
                     if (data.next_roll) {
                         hudRollInput.value = data.next_roll;
                         updateHudStudent();
-                        if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
-                        else if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
-                        else if (hudPracticalInput && !hudPracticalInput.disabled) focusAndSelect(hudPracticalInput);
-                        else focusAndSelect(hudRollInput);
                     } else {
                         hudRollInput.value = '';
                         hudStudentName.value = 'End of roll list';
-                        hudRollInput.focus();
                     }
+                    focusAndSelect(hudRollInput);
                 } else {
                     playChime(false);
                     alert(data.error || 'Failed to save marks');

@@ -59,7 +59,7 @@
 <!-- Class & Section Filter Form -->
 <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 no-print">
     <div class="card-body p-4">
-        <form method="get" class="row g-3" novalidate>
+        <form method="get" id="timetableFilterForm" class="row g-3" novalidate>
             <div class="col-md-4">
                 {{ filter_form.session|as_crispy_field }}
             </div>
@@ -297,7 +297,7 @@
                 <h5 class="modal-title fw-bold">Schedule Class Slot</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="post">
+            <form method="post" id="timetableEntryForm">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_entry">
                 <div class="modal-body py-4">
@@ -655,5 +655,37 @@
             if (modal) modal.hide();
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
+        if (typeof window.bindClassSectionCascade === 'function') {
+            const filterForm = document.getElementById('timetableFilterForm');
+            if (filterForm) {
+                window.bindClassSectionCascade(
+                    filterForm.querySelector('select[name="class_level"]'),
+                    filterForm.querySelector('select[name="section"]'),
+                    classSectionsMap,
+                    {
+                        emptyLabel: 'Select Section',
+                        autoSelectFirst: true,
+                        initialValue: "{{ filter_form.section.value|default:'' }}"
+                    }
+                );
+            }
+            const entryForm = document.getElementById('timetableEntryForm');
+            if (entryForm) {
+                window.bindClassSectionCascade(
+                    entryForm.querySelector('select[name="class_level"]'),
+                    entryForm.querySelector('select[name="section"]'),
+                    classSectionsMap,
+                    {
+                        emptyLabel: '---------',
+                        autoSelectFirst: true,
+                        initialValue: "{{ entry_form.section.value|default:'' }}"
+                    }
+                );
+            }
+        }
+    });
 </script>
 {% endblock %}

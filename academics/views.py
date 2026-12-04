@@ -1,3 +1,4 @@
+import json
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.http import JsonResponse
@@ -5,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from .models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
+from .utils import get_class_sections_map
 from core.models import get_tenant_school_filter
 from .forms import (
     ClassLevelForm, SectionForm, SubjectForm, ClassSubjectForm,
@@ -102,6 +104,7 @@ def subject_assignment_list(request):
     context = {
         'assignments': assignments,
         'form': form,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
     }
     return render(request, 'academics/assignment_list.html', context)
 
@@ -406,6 +409,7 @@ def student_promotion(request):
         'to_section': to_section,
         'to_sections': to_sections,
         'from_sections': from_sections,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
     }
     return render(request, 'academics/promotion.html', context)
 
@@ -590,6 +594,7 @@ def timetable_view(request):
         'selected_session': selected_session,
         'selected_class': selected_class,
         'selected_section': selected_section,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
     }
     return render(request, 'academics/timetable.html', context)
 

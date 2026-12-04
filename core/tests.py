@@ -854,6 +854,9 @@ class MultiTenantProvisioningAndRegistrationTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTemplateUsed(res, 'core/school_register.html')
         self.assertContains(res, "Register Your School Institution")
+        # Ensure autofill protection is in place
+        self.assertContains(res, 'autocomplete="off"')
+        self.assertContains(res, 'autocomplete="new-password"')
 
     def test_school_register_view_post_success(self):
         post_data = {
@@ -1477,6 +1480,321 @@ class MultiTabSessionTests(TestCase):
         res_master = self.client.get(reverse('platform_dashboard'))
         self.assertEqual(res_master.status_code, 200)
         self.assertContains(res_master, "New Session Tab")
+
+    def test_multi_tab_session_forking_and_reload_isolation(self):
+        from django.test import RequestFactory
+        from django.contrib.auth import login
+        from django.contrib.auth.middleware import AuthenticationMiddleware
+        from django.http import HttpResponse
+        from core.middleware import MultiTabSessionMiddleware, TenantMiddleware
+
+        rf = RequestFactory()
+        school_a = School.objects.create(name="School Alpha", slug="school_a", is_active=True)
+        school_b = School.objects.create(name="School Beta", slug="school_b", is_active=True)
+        school_c = School.objects.create(name="School Gamma", slug="school_c", is_active=True)
+
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+        auth_mw = AuthenticationMiddleware(lambda r: HttpResponse('ok'))
+        tenant_mw = TenantMiddleware(lambda r: HttpResponse('ok'))
+        browser_cookies = {}
+
+        # 1. Base login in Tab 1 (tab=t1) as superuser
+        req1 = rf.get('/login/?tab=t1')
+        req1.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1)
+        auth_mw.process_request(req1)
+        login(req1, self.user_tab1)
+        req1.session['current_school_slug'] = school_a.slug
+        req1.session['login_role'] = 'school_admin'
+        req1.session.save()
+        resp1 = HttpResponse('ok')
+        session_mw.process_response(req1, resp1)
+        if 'sessionid_t1' in resp1.cookies:
+            browser_cookies['sessionid_t1'] = resp1.cookies['sessionid_t1'].value
+
+        # 2. Open Tab 2 forking from Tab 1 (tab=t2&from_tab=t1)
+        req2 = rf.get('/s/school_b/dashboard/?tab=t2&from_tab=t1')
+        req2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2)
+        auth_mw.process_request(req2)
+        tenant_mw.process_request(req2)
+        # Tab 2 switches its active school to school_b
+        req2.session['current_school_slug'] = school_b.slug
+        req2.session.save()
+        resp2 = HttpResponse('ok')
+        session_mw.process_response(req2, resp2)
+        if 'sessionid_t2' in resp2.cookies:
+            browser_cookies['sessionid_t2'] = resp2.cookies['sessionid_t2'].value
+
+        # 3. Open Tab 3 forking from Tab 1 (tab=t3&from_tab=t1)
+        req3 = rf.get('/s/school_c/dashboard/?tab=t3&from_tab=t1')
+        req3.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req3)
+        auth_mw.process_request(req3)
+        tenant_mw.process_request(req3)
+        # Tab 3 switches its active school to school_c
+        req3.session['current_school_slug'] = school_c.slug
+        req3.session.save()
+        resp3 = HttpResponse('ok')
+        session_mw.process_response(req3, resp3)
+        if 'sessionid_t3' in resp3.cookies:
+            browser_cookies['sessionid_t3'] = resp3.cookies['sessionid_t3'].value
+
+        # 4. Now RELOAD Tab 1 on generic /dashboard/?tab=t1
+        req1_reload = rf.get('/dashboard/?tab=t1')
+        req1_reload.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_reload)
+        auth_mw.process_request(req1_reload)
+        tenant_mw.process_request(req1_reload)
+        self.assertEqual(req1_reload.session.get('current_school_slug'), 'school_a')
+        self.assertEqual(req1_reload.school.slug, 'school_a')
+
+        # 5. RELOAD Tab 2 on generic /dashboard/?tab=t2
+        req2_reload = rf.get('/dashboard/?tab=t2')
+        req2_reload.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2_reload)
+        auth_mw.process_request(req2_reload)
+        tenant_mw.process_request(req2_reload)
+        self.assertEqual(req2_reload.session.get('current_school_slug'), 'school_b')
+        self.assertEqual(req2_reload.school.slug, 'school_b')
+
+        # 6. RELOAD Tab 3 on generic /dashboard/?tab=t3
+        req3_reload = rf.get('/dashboard/?tab=t3')
+        req3_reload.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req3_reload)
+        auth_mw.process_request(req3_reload)
+        tenant_mw.process_request(req3_reload)
+        self.assertEqual(req3_reload.session.get('current_school_slug'), 'school_c')
+        self.assertEqual(req3_reload.school.slug, 'school_c')
+
+        # 7. RELOAD Tab 1 AGAIN to guarantee no collapse occurred
+        req1_reload2 = rf.get('/dashboard/?tab=t1')
+        req1_reload2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_reload2)
+        auth_mw.process_request(req1_reload2)
+        tenant_mw.process_request(req1_reload2)
+        self.assertEqual(req1_reload2.session.get('current_school_slug'), 'school_a')
+        self.assertEqual(req1_reload2.school.slug, 'school_a')
+
+    def test_three_schools_multi_tab_live_simulation(self):
+        from django.test import RequestFactory
+        from django.contrib.auth import login
+        from django.contrib.auth.middleware import AuthenticationMiddleware
+        from django.http import HttpResponse
+        from core.middleware import MultiTabSessionMiddleware, TenantMiddleware
+        from core.views import dashboard
+        from students.views import student_list
+
+        rf = RequestFactory()
+        school_1 = School.objects.create(name="Asiya Bari High School", slug="asiyabarihighschool", is_active=True)
+        school_2 = School.objects.create(name="Matkhola ML High School", slug="matkholamlhighschool", is_active=True)
+        school_3 = School.objects.create(name="uSkill English Medium School", slug="uskill", is_active=True)
+
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+        auth_mw = AuthenticationMiddleware(lambda r: HttpResponse('ok'))
+        tenant_mw = TenantMiddleware(lambda r: HttpResponse('ok'))
+        browser_cookies = {}
+
+        # 1. Login Tab 1 as superuser into Asiya Bari High School
+        req1 = rf.get('/s/asiyabarihighschool/dashboard/?tab=t_asiya')
+        req1.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1)
+        auth_mw.process_request(req1)
+        tenant_mw.process_request(req1)
+        login(req1, self.user_tab1)
+        req1.session['current_school_slug'] = school_1.slug
+        req1.session['login_role'] = 'school_admin'
+        req1.session.save()
+        resp1 = HttpResponse('ok')
+        session_mw.process_response(req1, resp1)
+        if 'sessionid_t_asiya' in resp1.cookies:
+            browser_cookies['sessionid_t_asiya'] = resp1.cookies['sessionid_t_asiya'].value
+
+        # 2. Open Tab 2 forked from Tab 1 into Matkhola ML High School
+        req2 = rf.get('/s/matkholamlhighschool/dashboard/?tab=t_matkhola&from_tab=t_asiya')
+        req2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2)
+        auth_mw.process_request(req2)
+        tenant_mw.process_request(req2)
+        req2.session['current_school_slug'] = school_2.slug
+        req2.session['login_role'] = 'school_admin'
+        req2.session.save()
+        resp2 = HttpResponse('ok')
+        session_mw.process_response(req2, resp2)
+        if 'sessionid_t_matkhola' in resp2.cookies:
+            browser_cookies['sessionid_t_matkhola'] = resp2.cookies['sessionid_t_matkhola'].value
+
+        # 3. Open Tab 3 forked from Tab 1 into uSkill English Medium School
+        req3 = rf.get('/s/uskill/dashboard/?tab=t_uskill&from_tab=t_asiya')
+        req3.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req3)
+        auth_mw.process_request(req3)
+        tenant_mw.process_request(req3)
+        req3.session['current_school_slug'] = school_3.slug
+        req3.session['login_role'] = 'school_admin'
+        req3.session.save()
+        resp3 = HttpResponse('ok')
+        session_mw.process_response(req3, resp3)
+        if 'sessionid_t_uskill' in resp3.cookies:
+            browser_cookies['sessionid_t_uskill'] = resp3.cookies['sessionid_t_uskill'].value
+
+        # 4. Verify each tab has independent cookie
+        self.assertIn('sessionid_t_asiya', browser_cookies)
+        self.assertIn('sessionid_t_matkhola', browser_cookies)
+        self.assertIn('sessionid_t_uskill', browser_cookies)
+        self.assertNotEqual(browser_cookies['sessionid_t_asiya'], browser_cookies['sessionid_t_matkhola'])
+        self.assertNotEqual(browser_cookies['sessionid_t_matkhola'], browser_cookies['sessionid_t_uskill'])
+
+        # 5. Reload Tab 1 -> must strictly resolve Asiya Bari
+        req1_rel = rf.get('/dashboard/?tab=t_asiya')
+        req1_rel.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_rel)
+        auth_mw.process_request(req1_rel)
+        tenant_mw.process_request(req1_rel)
+        self.assertEqual(req1_rel.school.slug, 'asiyabarihighschool')
+        self.assertEqual(req1_rel.session['current_school_slug'], 'asiyabarihighschool')
+
+        # 6. Reload Tab 2 -> must strictly resolve Matkhola
+        req2_rel = rf.get('/dashboard/?tab=t_matkhola')
+        req2_rel.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req2_rel)
+        auth_mw.process_request(req2_rel)
+        tenant_mw.process_request(req2_rel)
+        self.assertEqual(req2_rel.school.slug, 'matkholamlhighschool')
+        self.assertEqual(req2_rel.session['current_school_slug'], 'matkholamlhighschool')
+
+        # 7. Reload Tab 3 -> must strictly resolve uSkill
+        req3_rel = rf.get('/dashboard/?tab=t_uskill')
+        req3_rel.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req3_rel)
+        auth_mw.process_request(req3_rel)
+        tenant_mw.process_request(req3_rel)
+        self.assertEqual(req3_rel.school.slug, 'uskill')
+        self.assertEqual(req3_rel.session['current_school_slug'], 'uskill')
+
+        # 8. Reload Tab 1 AGAIN after all other tabs were queried
+        req1_rel2 = rf.get('/dashboard/?tab=t_asiya')
+        req1_rel2.COOKIES = dict(browser_cookies)
+        session_mw.process_request(req1_rel2)
+        auth_mw.process_request(req1_rel2)
+        tenant_mw.process_request(req1_rel2)
+        self.assertEqual(req1_rel2.school.slug, 'asiyabarihighschool')
+        self.assertEqual(req1_rel2.session['current_school_slug'], 'asiyabarihighschool')
+
+    def test_logout_school_removes_from_active_list_and_dropdown(self):
+        self.client.force_login(self.user_tab1)
+        school_x = School.objects.create(name="School X", slug="school_x", is_active=True)
+        school_y = School.objects.create(name="School Y", slug="school_y", is_active=True)
+
+        # Login to School X and School Y as admin
+        self.client.get(reverse('platform_login_as_school_admin', kwargs={'school_id': school_x.id}), follow=True)
+        self.client.get(reverse('platform_login_as_school_admin', kwargs={'school_id': school_y.id}), follow=True)
+
+        session = self.client.session
+        active_logins = session.get('active_school_logins', {})
+        self.assertIn('school_x', active_logins)
+        self.assertIn('school_y', active_logins)
+
+        # Logout of School Y
+        res_logout_y = self.client.get(reverse('logout_school', kwargs={'slug': 'school_y'}), follow=True)
+        self.assertEqual(res_logout_y.status_code, 200)
+
+        session_after = self.client.session
+        self.assertNotIn('school_y', session_after.get('active_school_logins', {}))
+        self.assertIn('school_x', session_after.get('active_school_logins', {}))
+
+        # Logout of School X (the last active school)
+        res_logout_x = self.client.get(reverse('logout_school', kwargs={'slug': 'school_x'}), follow=True)
+        self.assertEqual(res_logout_x.status_code, 200)
+
+        session_final = self.client.session
+        self.assertNotIn('school_x', session_final.get('active_school_logins', {}))
+        self.assertEqual(session_final.get('login_role'), 'website_admin')
+        self.assertIsNone(session_final.get('current_school_slug'))
+
+    def test_referer_fallback_resolves_tab_session_when_query_param_missing(self):
+        from django.test import RequestFactory
+        from django.http import HttpResponse, HttpResponseRedirect
+        from core.middleware import MultiTabSessionMiddleware
+
+        rf = RequestFactory()
+        session_mw = MultiTabSessionMiddleware(lambda r: HttpResponse('ok'))
+
+        # 1. Simulate an initial request on tab 't_dualmark'
+        req1 = rf.get('/examinations/dual-report-card/1/?exam1=1&exam2=2&tab=t_dualmark')
+        session_mw.process_request(req1)
+        req1.session['user_id'] = 42
+        req1.session.save()
+        resp1 = HttpResponse('ok')
+        session_mw.process_response(req1, resp1)
+
+        cookie_name = f"{settings.SESSION_COOKIE_NAME}_t_dualmark"
+        self.assertIn(cookie_name, resp1.cookies)
+        tab_session_key = resp1.cookies[cookie_name].value
+
+        # 2. Simulate subsequent request where JavaScript navigated WITHOUT ?tab=,
+        # but the browser sends the Referer header from the previous page
+        req2 = rf.get(
+            '/examinations/dual-report-card/2/?exam1=1&exam2=2',
+            HTTP_REFERER='http://testserver/examinations/dual-report-card/1/?exam1=1&exam2=2&tab=t_dualmark'
+        )
+        req2.COOKIES[cookie_name] = tab_session_key
+        session_mw.process_request(req2)
+
+        # Tab ID should be recovered from Referer
+        self.assertEqual(req2.tab_id, 't_dualmark')
+        self.assertEqual(req2.session_cookie_name, cookie_name)
+        self.assertEqual(req2.session.get('user_id'), 42)
+
+        # 3. Simulate redirect from req2 -> should automatically preserve tab parameter
+        redirect_resp = HttpResponseRedirect('/some/destination/')
+        session_mw.process_response(req2, redirect_resp)
+        self.assertIn('tab=t_dualmark', redirect_resp['Location'])
+
+    def test_dual_report_card_student_switch_via_referer_preserves_session(self):
+        from examinations.models import Exam
+        from core.models import AcademicSession
+
+        # Setup school, session, class, students, exams
+        school = School.objects.create(name="Test Dual School", slug="testdualschool", is_active=True)
+        session = AcademicSession.objects.create(name="2026-2027", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+        class_lvl = ClassLevel.objects.create(name="Class 9", numeric_order=9)
+        section = Section.objects.create(name="A", class_level=class_lvl)
+
+        st1 = Student.objects.create(first_name="Rahim", last_name="Uddin", admission_number="ST001")
+        st2 = Student.objects.create(first_name="Karim", last_name="Uddin", admission_number="ST002")
+        StudentEnrollment.objects.create(student=st1, session=session, class_level=class_lvl, section=section, roll_number=1)
+        StudentEnrollment.objects.create(student=st2, session=session, class_level=class_lvl, section=section, roll_number=2)
+
+        exam1 = Exam.objects.create(name="Mid Term", session=session, start_date=date(2026, 6, 1), end_date=date(2026, 6, 15))
+        exam2 = Exam.objects.create(name="Final Exam", session=session, start_date=date(2026, 11, 1), end_date=date(2026, 11, 15))
+
+        # Admin user
+        admin_user = User.objects.create_superuser('dual_admin', 'dual@test.com', 'pass123')
+        admin_user.school = school
+        admin_user.save()
+
+        # Login admin on tab 't_marksheet'
+        self.client.force_login(admin_user)
+        session_obj = self.client.session
+        session_obj['current_school_slug'] = school.slug
+        session_obj['login_role'] = 'school_admin'
+        session_obj.save()
+        self.client.cookies[f"{settings.SESSION_COOKIE_NAME}_t_marksheet"] = self.client.session.session_key
+
+        # Request student 1 marksheet with ?tab=t_marksheet
+        url1 = f"{reverse('dual_report_card', args=[st1.id])}?exam1={exam1.id}&exam2={exam2.id}&tab=t_marksheet"
+        res1 = self.client.get(url1)
+        self.assertEqual(res1.status_code, 200)
+
+        # Switch to student 2 WITHOUT tab in URL, but with HTTP_REFERER matching url1
+        url2 = f"{reverse('dual_report_card', args=[st2.id])}?exam1={exam1.id}&exam2={exam2.id}"
+        res2 = self.client.get(url2, HTTP_REFERER=f"http://testserver{url1}")
+
+        # MUST NOT redirect to /login/
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.context['student'].id, st2.id)
+
 
 
 

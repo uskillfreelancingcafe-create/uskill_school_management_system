@@ -63,28 +63,28 @@
 <!-- Student Overview Metric Cards -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Attendance Rate</small>
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center cursor-pointer" role="button" onclick="if(window.activateTabByTarget) window.activateTabByTarget('#tabAttendance', true);" title="Click to view Attendance Log">
+            <small class="text-muted text-uppercase fw-bold">Attendance Rate <i class="bi bi-box-arrow-in-down-right ms-1"></i></small>
             <h3 class="fw-bold {% if attendance_rate >= 80 %}text-success{% elif attendance_rate >= 60 %}text-warning{% else %}text-danger{% endif %} m-0">
                 {{ attendance_rate }}%
             </h3>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Exams Appeared</small>
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center cursor-pointer" role="button" onclick="if(window.activateTabByTarget) window.activateTabByTarget('#tabResults', true);" title="Click to view Examination Results">
+            <small class="text-muted text-uppercase fw-bold">Exams Appeared <i class="bi bi-box-arrow-in-down-right ms-1"></i></small>
             <h3 class="fw-bold text-primary m-0">{{ marks|length }}</h3>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Total Fees Invoiced</small>
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center cursor-pointer" role="button" onclick="if(window.activateTabByTarget) window.activateTabByTarget('#tabFees', true);" title="Click to view Fee Invoices">
+            <small class="text-muted text-uppercase fw-bold">Total Fees Invoiced <i class="bi bi-box-arrow-in-down-right ms-1"></i></small>
             <h3 class="fw-bold text-dark m-0">${{ total_invoiced }}</h3>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center">
-            <small class="text-muted text-uppercase fw-bold">Balance Due</small>
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center cursor-pointer" role="button" onclick="if(window.activateTabByTarget) window.activateTabByTarget('#tabFees', true);" title="Click to view Due Invoices">
+            <small class="text-muted text-uppercase fw-bold">Balance Due <i class="bi bi-box-arrow-in-down-right ms-1"></i></small>
             <h3 class="fw-bold {% if total_due > 0 %}text-danger{% else %}text-success{% endif %} m-0">
                 ${{ total_due }}
             </h3>

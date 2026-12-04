@@ -1,8 +1,9 @@
 import multiprocessing
 import os
 
+default_workers = 2 if os.getenv('RENDER') else min(4, multiprocessing.cpu_count() * 2 + 1)
 bind = f"0.0.0.0:{os.getenv('PORT', '8000')}"
-workers = int(os.getenv('GUNICORN_WORKERS', multiprocessing.cpu_count() * 2 + 1))
+workers = int(os.getenv('GUNICORN_WORKERS', default_workers))
 threads = int(os.getenv('GUNICORN_THREADS', 2))
 timeout = int(os.getenv('GUNICORN_TIMEOUT', 120))
 keepalive = int(os.getenv('GUNICORN_KEEPALIVE', 5))

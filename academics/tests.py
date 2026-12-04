@@ -865,6 +865,80 @@ class AcademicsViewsTests(TestCase):
         self.assertEqual(rows[2]['default_roll'], 3)
 
 
+class SimpleSectionDropdownTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(username='admin_sec_ui', password='password', role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.c8 = ClassLevel.objects.create(name="Class 8", numeric_order=8)
+        self.c9 = ClassLevel.objects.create(name="Class 9", numeric_order=9)
+        self.sec8_a = Section.objects.create(class_level=self.c8, name="A")
+        self.sec9_a = Section.objects.create(class_level=self.c9, name="A")
+        self.sec9_b = Section.objects.create(class_level=self.c9, name="B")
+
+    def test_forms_render_simple_section_labels_and_scope_to_class(self):
+        from academics.forms import ClassSubjectForm, TimetableFilterForm, PromotionFilterForm
+        from attendance.forms import StudentAttendanceFilterForm, StudentAttendanceReportFilterForm
+        from students.forms import StudentAdmissionForm
+        from examinations.forms import MarksFilterForm, TabulationFilterForm, ResultSheetFilterForm
+
+        single_forms = [
+            ClassSubjectForm,
+            TimetableFilterForm,
+            StudentAttendanceFilterForm,
+            StudentAttendanceReportFilterForm,
+            StudentAdmissionForm,
+            MarksFilterForm,
+            TabulationFilterForm,
+            ResultSheetFilterForm,
+        ]
+        for form_cls in single_forms:
+            unbound = form_cls()
+            self.assertEqual(unbound.fields['section'].queryset.count(), 0)
+
+            bound = form_cls(data={'class_level': self.c9.id})
+            qs = bound.fields['section'].queryset
+            self.assertEqual(list(qs.values_list('id', flat=True)), [self.sec9_a.id, self.sec9_b.id])
+            labels = [bound.fields['section'].label_from_instance(s) for s in qs]
+            self.assertEqual(labels, ['A', 'B'])
+            html = bound.as_p()
+            self.assertNotIn("Class 9 - Section A", html)
+            self.assertIn(">A</option>", html)
+            self.assertIn(">B</option>", html)
+
+        promo_unbound = PromotionFilterForm()
+        self.assertEqual(promo_unbound.fields['from_section'].queryset.count(), 0)
+        self.assertEqual(promo_unbound.fields['to_section'].queryset.count(), 0)
+
+        promo_bound = PromotionFilterForm(data={'from_class': self.c8.id, 'to_class': self.c9.id})
+        self.assertEqual(list(promo_bound.fields['from_section'].queryset.values_list('id', flat=True)), [self.sec8_a.id])
+        self.assertEqual(list(promo_bound.fields['to_section'].queryset.values_list('id', flat=True)), [self.sec9_a.id, self.sec9_b.id])
+        promo_html = promo_bound.as_p()
+        self.assertNotIn("Class 8 - Section A", promo_html)
+        self.assertNotIn("Class 9 - Section A", promo_html)
+
+    def test_views_provide_class_sections_json_and_simple_options(self):
+        for url_name in [
+            'student_admission',
+            'student_attendance',
+            'student_attendance_report',
+            'student_promotion',
+            'timetable_view',
+            'subject_assignment_list',
+            'marks_entry',
+            'tabulation_sheet',
+            'result_sheet',
+        ]:
+            res = self.client.get(reverse(url_name))
+            self.assertEqual(res.status_code, 200, f"{url_name} failed")
+            raw_json = res.context.get('class_sections_json') or res.context.get('sections_by_class_json')
+            self.assertIsNotNone(raw_json, f"{url_name} missing sections JSON")
+            html = res.content.decode('utf-8')
+            self.assertNotIn("Class 9 - Section A", html)
+            if url_name in ('tabulation_sheet', 'result_sheet'):
+                self.assertIn("function syncSections()", html)
+
+
 
 
 

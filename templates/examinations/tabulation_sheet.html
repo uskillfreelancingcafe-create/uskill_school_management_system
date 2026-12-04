@@ -652,6 +652,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 <script>
 function setTabView(mode) {
@@ -690,7 +691,7 @@ document.addEventListener('DOMContentLoaded', function() {
         available.forEach(sec => {
             const opt = document.createElement('option');
             opt.value = sec.id;
-            opt.textContent = `Section ${sec.name}`;
+            opt.textContent = sec.name;
             if (String(sec.id) === String(currentSectionVal)) {
                 opt.selected = true;
                 found = true;
@@ -731,6 +732,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
-{% endif %}
 {% endwith %}
 {% endblock %}

@@ -489,6 +489,10 @@ def logout_school(request, slug):
     removed = active_logins.pop(slug, None)
     request.session['active_school_logins'] = active_logins
 
+    # If the active school in session was the one logged out of, clear it
+    if request.session.get('current_school_slug') == slug:
+        request.session.pop('current_school_slug', None)
+
     if removed:
         messages.info(request, f"Signed out of {removed.get('school_name', slug)}.")
 
@@ -496,12 +500,11 @@ def logout_school(request, slug):
     if remaining_slugs:
         next_slug = remaining_slugs[0]
         return redirect('switch_active_school', slug=next_slug)
-    elif 'platform' in active_logins:
-        return redirect('switch_active_school', slug='platform')
     else:
-        from django.contrib.auth import logout
-        logout(request)
-        return redirect('login')
+        # If no other managed schools remain, return cleanly to Website Admin Platform Master
+        request.session['login_role'] = 'website_admin'
+        request.session.pop('current_school_slug', None)
+        return redirect('platform_dashboard')
 
 
 def _mask_email(email):

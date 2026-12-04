@@ -160,6 +160,9 @@
         <!-- Exam Switchers -->
         <div class="col-12 col-lg-8">
             <form method="get" class="row g-2 align-items-center">
+                {% if current_tab_id %}
+                <input type="hidden" name="tab" value="{{ current_tab_id }}">
+                {% endif %}
                 <div class="col-auto">
                     <span class="small fw-bold text-muted text-uppercase">Compare Exams:</span>
                 </div>
@@ -195,7 +198,7 @@
         <div class="col-12 col-lg-4 d-flex justify-content-lg-end align-items-center gap-2">
             <div class="btn-group btn-group-sm shadow-sm" role="group">
                 {% if prev_student %}
-                <a href="{% url 'dual_report_card' prev_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" 
+                <a href="{% url 'dual_report_card' prev_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}{% if current_tab_id %}&tab={{ current_tab_id }}{% endif %}" 
                    class="btn btn-outline-primary fw-semibold" title="Roll #{{ prev_student.roll_number }} - {{ prev_student.full_name }}">
                     <i class="bi bi-chevron-left"></i> Prev
                 </a>
@@ -208,7 +211,7 @@
                 </span>
 
                 {% if next_student %}
-                <a href="{% url 'dual_report_card' next_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" 
+                <a href="{% url 'dual_report_card' next_student.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}{% if current_tab_id %}&tab={{ current_tab_id }}{% endif %}" 
                    class="btn btn-outline-primary fw-semibold" title="Roll #{{ next_student.roll_number }} - {{ next_student.full_name }}">
                     Next <i class="bi bi-chevron-right"></i>
                 </a>
@@ -218,9 +221,9 @@
             </div>
 
             <!-- Student Quick Dropdown -->
-            <select class="form-select form-select-sm w-auto" onchange="if(this.value) window.location.href=this.value;">
+            <select class="form-select form-select-sm w-auto" id="dualStudentNavSelect" onchange="navigateToDualStudent(this.value)">
                 {% for st in nav_students %}
-                <option value="{% url 'dual_report_card' st.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}" {% if st.id == student.id %}selected{% endif %}>
+                <option value="{% url 'dual_report_card' st.id %}?exam1={{ exam1.id }}&exam2={{ exam2.id }}{% if current_tab_id %}&tab={{ current_tab_id }}{% endif %}" {% if st.id == student.id %}selected{% endif %}>
                     Roll {{ st.roll_number|default:'-' }}: {{ st.full_name }}
                 </option>
                 {% endfor %}
@@ -312,6 +315,15 @@
                                     <td class="sub-name">
                                         {{ m.exam_subject.subject.name }}
                                         {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                        {% if m.get_combined_context and not m.get_combined_context.standalone_fallback and m.is_combined_head %}
+                                        <span class="badge bg-light text-primary border border-primary-subtle py-0 px-1 ms-1" style="font-size: 0.58rem;" title="Total CQ: {{ m.get_combined_context.combined_cq|floatformat:0 }} | Total MCQ: {{ m.get_combined_context.combined_mcq|floatformat:0 }} | Total (Halved &amp; Rounded): {{ m.get_combined_context.combined_total_halved|floatformat:0 }}">
+                                            {% if m.get_combined_context.has_cq or m.get_combined_context.has_mcq %}
+                                            Comb: CQ {{ m.get_combined_context.combined_cq|floatformat:0 }} + MCQ {{ m.get_combined_context.combined_mcq|floatformat:0 }} &rarr; Tot {{ m.get_combined_context.combined_total_halved|floatformat:0 }}
+                                            {% else %}
+                                            Comb: {{ m.get_combined_context.combined_score|floatformat:0 }}/{{ m.get_combined_context.combined_full|floatformat:0 }}
+                                            {% endif %}
+                                        </span>
+                                        {% endif %}
                                         {% if m.class_highest is not None %}
                                         <small class="text-muted d-none d-md-inline" style="font-size: 0.62rem;" title="Class Highest: {{ m.class_highest|floatformat:0 }} | Avg: {{ m.class_avg|floatformat:1 }}">(Top:{{ m.class_highest|floatformat:0 }})</small>
                                         {% endif %}
@@ -345,12 +357,21 @@
                                             {% endif %}
                                         {% endif %}
                                     </td>
+                                    {% if m.is_combined_head %}
+                                    <td rowspan="2" class="align-middle fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                                        {{ m.get_grade }}
+                                    </td>
+                                    <td rowspan="2" class="align-middle fw-semibold">
+                                        {{ m.get_grade_point|floatformat:2 }}
+                                    </td>
+                                    {% elif not m.is_combined_companion %}
                                     <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
                                         {{ m.get_grade }}
                                     </td>
                                     <td class="fw-semibold">
                                         {{ m.get_grade_point|floatformat:2 }}
                                     </td>
+                                    {% endif %}
                                 </tr>
                                 {% empty %}
                                 <tr>
@@ -449,6 +470,15 @@
                                     <td class="sub-name">
                                         {{ m.exam_subject.subject.name }}
                                         {% if m.exam_subject.subject.is_optional %}<span class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.6rem;">4th</span>{% endif %}
+                                        {% if m.get_combined_context and not m.get_combined_context.standalone_fallback and m.is_combined_head %}
+                                        <span class="badge bg-light text-primary border border-primary-subtle py-0 px-1 ms-1" style="font-size: 0.58rem;" title="Total CQ: {{ m.get_combined_context.combined_cq|floatformat:0 }} | Total MCQ: {{ m.get_combined_context.combined_mcq|floatformat:0 }} | Total (Halved &amp; Rounded): {{ m.get_combined_context.combined_total_halved|floatformat:0 }}">
+                                            {% if m.get_combined_context.has_cq or m.get_combined_context.has_mcq %}
+                                            Comb: CQ {{ m.get_combined_context.combined_cq|floatformat:0 }} + MCQ {{ m.get_combined_context.combined_mcq|floatformat:0 }} &rarr; Tot {{ m.get_combined_context.combined_total_halved|floatformat:0 }}
+                                            {% else %}
+                                            Comb: {{ m.get_combined_context.combined_score|floatformat:0 }}/{{ m.get_combined_context.combined_full|floatformat:0 }}
+                                            {% endif %}
+                                        </span>
+                                        {% endif %}
                                         {% if m.class_highest is not None %}
                                         <small class="text-muted d-none d-md-inline" style="font-size: 0.62rem;" title="Class Highest: {{ m.class_highest|floatformat:0 }} | Avg: {{ m.class_avg|floatformat:1 }}">(Top:{{ m.class_highest|floatformat:0 }})</small>
                                         {% endif %}
@@ -482,12 +512,21 @@
                                             {% endif %}
                                         {% endif %}
                                     </td>
+                                    {% if m.is_combined_head %}
+                                    <td rowspan="2" class="align-middle fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
+                                        {{ m.get_grade }}
+                                    </td>
+                                    <td rowspan="2" class="align-middle fw-semibold">
+                                        {{ m.get_grade_point|floatformat:2 }}
+                                    </td>
+                                    {% elif not m.is_combined_companion %}
                                     <td class="fw-bold {% if m.is_passed %}text-success{% else %}text-danger{% endif %}">
                                         {{ m.get_grade }}
                                     </td>
                                     <td class="fw-semibold">
                                         {{ m.get_grade_point|floatformat:2 }}
                                     </td>
+                                    {% endif %}
                                 </tr>
                                 {% empty %}
                                 <tr>
@@ -601,4 +640,21 @@
     </div>
 
 </div>
+
+<script>
+function navigateToDualStudent(targetUrl) {
+    if (!targetUrl) return;
+    try {
+        var u = new URL(targetUrl, window.location.origin);
+        var currentParams = new URLSearchParams(window.location.search);
+        var t = currentParams.get('tab') || (window.name && window.name.indexOf('sms_tab_') === 0 ? window.name.substring(8) : '');
+        if (t && !u.searchParams.has('tab')) {
+            u.searchParams.set('tab', t);
+        }
+        window.location.href = u.toString();
+    } catch (err) {
+        window.location.href = targetUrl;
+    }
+}
+</script>
 {% endblock %}

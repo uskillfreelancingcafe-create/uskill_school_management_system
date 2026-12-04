@@ -113,25 +113,45 @@ sudo certbot --nginx -d myschool.edu.bd -d www.myschool.edu.bd
 
 ---
 
-## Option 3: Cloud PaaS (Render / Railway / Heroku / DigitalOcean)
+## Option 3: Free Cloud Hosting (Render + Neon PostgreSQL)
 
-The repository includes a ready-to-use **`Procfile`**:
-```procfile
-web: gunicorn config.wsgi:application --config gunicorn.conf.py
-```
+The repository includes **`render.yaml`**, **`build.sh`**, **`.python-version`**, and **`Procfile`** pre-configured for **Render (Free Web Service)** paired with **Neon (Free PostgreSQL)**.
 
-### Environment Variables to set on PaaS dashboard:
-- `DJANGO_DEBUG`: `False`
-- `DJANGO_SECRET_KEY`: `<generated-50-character-key>`
-- `DJANGO_ALLOWED_HOSTS`: `.onrender.com,.railway.app,yourcustomdomain.com`
-- `DJANGO_CSRF_TRUSTED_ORIGINS`: `https://your-service.onrender.com,https://yourcustomdomain.com`
-- `DATABASE_URL`: Linked from managed PostgreSQL service
-- `DB_ENGINE`: `postgresql`
+### Step 1: Create a Free PostgreSQL Database on Neon
+1. Sign up / log in at https://neon.tech and create a new project (e.g. `school-management-system`).
+2. Copy the **Connection String** (`DATABASE_URL`), which looks like:
+   `postgresql://user:password@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require`
 
-### Build Command:
+### Step 2: Push Code & Deploy on Render
+1. Push your repository to GitHub.
+2. Log in at https://render.com, click **New + -> Blueprint** (to use `render.yaml` automatically) or **New + -> Web Service** connected to your GitHub repo.
+3. If using a Web Service manually:
+   - **Runtime**: `Python 3`
+   - **Build Command**: `./build.sh`
+   - **Start Command**: `gunicorn config.wsgi:application --config gunicorn.conf.py`
+4. Set these Environment Variables on Render:
+   - `DJANGO_DEBUG`: `False`
+   - `DJANGO_SECRET_KEY`: `<generated-50-character-key>`
+   - `DATABASE_URL`: `<your Neon PostgreSQL connection string>`
+   - `GUNICORN_WORKERS`: `2`
+   - `SESSION_COOKIE_SECURE`: `True`
+   - `CSRF_COOKIE_SECURE`: `True`
+   - `SECURE_SSL_REDIRECT`: `False` *(Render already terminates HTTPS at its proxy)*
+   *(Note: `RENDER_EXTERNAL_HOSTNAME` is automatically added to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.)*
+
+### Step 3: Initialize Data in Neon (From Your Local Machine)
+Because Render's Free tier does not include an interactive web shell, run database commands once from your Mac against your Neon `DATABASE_URL`:
 ```bash
-pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput
+# Option A: Copy your local db.sqlite3 data (all seeded schools, students, marks) into Neon:
+./venv/bin/python manage.py dumpdata --natural-foreign --natural-primary -e contenttypes -e auth.Permission -e sessions -e admin.logentry > local_backup.json
+DATABASE_URL="YOUR_NEON_CONNECTION_STRING" ./venv/bin/python manage.py migrate --noinput
+DATABASE_URL="YOUR_NEON_CONNECTION_STRING" ./venv/bin/python manage.py loaddata local_backup.json
+
+# Option B: Start fresh in Neon and create a superuser:
+DATABASE_URL="YOUR_NEON_CONNECTION_STRING" ./venv/bin/python manage.py migrate --noinput
+DATABASE_URL="YOUR_NEON_CONNECTION_STRING" ./venv/bin/python manage.py createsuperuser
 ```
+*(Delete `local_backup.json` afterwards so credentials are never committed to Git.)*
 
 ---
 

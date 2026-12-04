@@ -97,7 +97,9 @@
                                 </div>
                                 <div>
                                     <strong class="d-block text-dark">{{ sc.name }}</strong>
-                                    <code class="text-primary small font-monospace">https://{{ sc.slug }}.edumanage.com</code>
+                                    <a href="/s/{{ sc.slug }}/" target="_blank" class="text-primary text-decoration-none small font-monospace d-inline-flex align-items-center gap-1" title="Open School Public Website">
+                                        <i class="bi bi-box-arrow-up-right"></i> /s/{{ sc.slug }}/
+                                    </a>
                                     {% if sc.address %}<small class="text-muted d-block" style="font-size: 0.75rem;">{{ sc.address }}</small>{% endif %}
                                 </div>
                             </div>
@@ -245,7 +247,14 @@
                                 </div>
                                 <div>
                                     <strong class="d-block text-dark">{{ sc.name }}</strong>
-                                    <span class="badge bg-light text-dark border font-monospace small">https://{{ sc.slug }}.edumanage.com</span>
+                                    <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                        <a href="/s/{{ sc.slug }}/" target="_blank" class="badge bg-light text-primary border font-monospace small text-decoration-none" title="Open School Public Website">
+                                            <i class="bi bi-box-arrow-up-right me-1"></i>/s/{{ sc.slug }}/
+                                        </a>
+                                        {% if sc.domain %}
+                                        <span class="badge bg-light text-dark border font-monospace small">{{ sc.domain }}</span>
+                                        {% endif %}
+                                    </div>
                                     <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Registered: {{ sc.created_at|date:"M d, Y" }}</small>
                                 </div>
                             </div>
@@ -340,6 +349,12 @@
                                    class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm"
                                    title="Log into {{ sc.name }} as School Administrator">
                                     <i class="bi bi-box-arrow-in-right me-1"></i> Login as Admin
+                                </a>
+                                <a href="{% url 'platform_login_as_school_admin' sc.id %}" target="_blank"
+                                   class="btn btn-sm btn-outline-primary rounded-circle"
+                                   style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"
+                                   title="Open {{ sc.name }} Admin in New Tab">
+                                    <i class="bi bi-window-plus"></i>
                                 </a>
                                 <a href="/s/{{ sc.slug }}/" target="_blank"
                                    class="btn btn-sm btn-light border rounded-circle"

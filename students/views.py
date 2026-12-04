@@ -134,7 +134,11 @@ def student_admission(request):
     else:
         form = StudentAdmissionForm(school=school)
 
-    return render(request, 'students/student_admission.html', {'form': form})
+    from academics.utils import get_class_sections_map
+    return render(request, 'students/student_admission.html', {
+        'form': form,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
+    })
 
 
 @login_required

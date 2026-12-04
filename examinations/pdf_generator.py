@@ -360,9 +360,15 @@ def generate_report_card_pdf(student, exam, school=None):
         subj_display = short_name
         if comb and not comb.get('standalone_fallback'):
             if comb.get('is_incomplete'):
-                subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: -/{comb['combined_full']:g}</font>"
+                subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: -/{float(comb['combined_full']):g}</font>"
             else:
-                subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: {comb['combined_score']:g}/{comb['combined_full']:g}</font>"
+                if comb.get('has_cq') or comb.get('has_mcq'):
+                    cq_tot = f"{float(comb.get('combined_cq', Decimal('0.00'))):g}"
+                    mcq_tot = f"{float(comb.get('combined_mcq', Decimal('0.00'))):g}"
+                    tot_halved = f"{float(comb.get('combined_total_halved', Decimal('0.00'))):g}"
+                    subj_display = f"{short_name}<br/><font size='5.5' color='#4338CA'>Comb: CQ {cq_tot}+MCQ {mcq_tot}&rarr;Tot {tot_halved}</font>"
+                else:
+                    subj_display = f"{short_name}<br/><font size='6' color='#4338CA'>Combined: {float(comb['combined_score']):g}/{float(comb['combined_full']):g}</font>"
 
         is_unmk = getattr(m, 'is_unmarked', False)
         if is_unmk:
@@ -382,10 +388,10 @@ def generate_report_card_pdf(student, exam, school=None):
             gp_str = "0.00"
             status_html = "<font color='#DC2626'><b>ABSENT</b></font>"
         else:
-            cq_str = f"{m.cq_marks:g}" if m.exam_subject.has_cq and m.cq_marks is not None else "-"
-            mcq_str = f"{m.mcq_marks:g}" if m.exam_subject.has_mcq and m.mcq_marks is not None else "-"
-            prac_str = f"{m.practical_marks:g}" if m.exam_subject.has_practical and m.practical_marks is not None else "-"
-            obt_str = f"<b>{m.marks_obtained:g}</b>"
+            cq_str = f"{float(m.cq_marks):g}" if m.exam_subject.has_cq and m.cq_marks is not None else "-"
+            mcq_str = f"{float(m.mcq_marks):g}" if m.exam_subject.has_mcq and m.mcq_marks is not None else "-"
+            prac_str = f"{float(m.practical_marks):g}" if m.exam_subject.has_practical and m.practical_marks is not None else "-"
+            obt_str = f"<b>{float(m.marks_obtained):g}</b>"
             grade_str = m.get_grade()
             gp_str = f"{float(m.get_grade_point()):.2f}"
             status_html = "<font color='#16A34A'><b>PASS</b></font>" if m.is_passed else "<font color='#DC2626'><b>FAIL</b></font>"
@@ -406,7 +412,7 @@ def generate_report_card_pdf(student, exam, school=None):
             # Paper 1: Render full row with combined grade, and record span to companion Paper 2
             marks_table_data.append([
                 Paragraph(subj_display, style_cell_left),
-                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(f"{float(m.exam_subject.full_marks):g}", style_cell_body),
                 Paragraph(cq_str, style_cell_body),
                 Paragraph(mcq_str, style_cell_body),
                 Paragraph(prac_str, style_cell_body),
@@ -420,7 +426,7 @@ def generate_report_card_pdf(student, exam, school=None):
             # Paper 2: Empty placeholder cells for spanned Grade, GP, and Status columns
             marks_table_data.append([
                 Paragraph(subj_display, style_cell_left),
-                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(f"{float(m.exam_subject.full_marks):g}", style_cell_body),
                 Paragraph(cq_str, style_cell_body),
                 Paragraph(mcq_str, style_cell_body),
                 Paragraph(prac_str, style_cell_body),
@@ -432,7 +438,7 @@ def generate_report_card_pdf(student, exam, school=None):
         else:
             marks_table_data.append([
                 Paragraph(subj_display, style_cell_left),
-                Paragraph(f"{m.exam_subject.full_marks:g}", style_cell_body),
+                Paragraph(f"{float(m.exam_subject.full_marks):g}", style_cell_body),
                 Paragraph(cq_str, style_cell_body),
                 Paragraph(mcq_str, style_cell_body),
                 Paragraph(prac_str, style_cell_body),
@@ -452,11 +458,11 @@ def generate_report_card_pdf(student, exam, school=None):
 
     marks_table_data.append([
         Paragraph("<b>Grand Total</b>", style_cell_left),
-        Paragraph(f"<b>{total_full:g}</b>", style_cell_body),
-        Paragraph(f"<b>{total_cq_obtained:g}</b>", style_cell_body),
-        Paragraph(f"<b>{total_mcq_obtained:g}</b>", style_cell_body),
-        Paragraph(f"<b>{total_practical_obtained:g}</b>", style_cell_body),
-        Paragraph(f"<b>{total_obtained:g}</b>", style_cell_body),
+        Paragraph(f"<b>{float(total_full):g}</b>", style_cell_body),
+        Paragraph(f"<b>{float(total_cq_obtained):g}</b>", style_cell_body),
+        Paragraph(f"<b>{float(total_mcq_obtained):g}</b>", style_cell_body),
+        Paragraph(f"<b>{float(total_practical_obtained):g}</b>", style_cell_body),
+        Paragraph(f"<b>{float(total_obtained):g}</b>", style_cell_body),
         Paragraph(f"<b>{overall_grade}</b>", style_cell_body),
         Paragraph(f"<b>{gpa_footer}</b>", style_cell_body),
         Paragraph(result_badge, style_cell_body),
@@ -504,7 +510,7 @@ def generate_report_card_pdf(student, exam, school=None):
 
     summary_data = [
         [
-            Paragraph(f"<b>Total Score:</b> {total_obtained:g} / {total_full:g}", style_meta_value),
+            Paragraph(f"<b>Total Score:</b> {float(total_obtained):g} / {float(total_full):g}", style_meta_value),
             Paragraph(f"<b>Percentage:</b> {overall_percentage:.2f}%", style_meta_value),
             Paragraph(f"<b>GPA:</b> {gpa_summary}", style_meta_value),
             Paragraph(f"<b>Total Grade:</b> <b>{overall_grade}</b> ({overall_remark})", style_meta_value),

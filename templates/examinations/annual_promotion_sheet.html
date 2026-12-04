@@ -113,7 +113,7 @@
                 <option value="">All Sections</option>
                 {% for sec in sections %}
                 <option value="{{ sec.id }}" {% if selected_section and selected_section.id == sec.id %}selected{% endif %}>
-                    Section {{ sec.name }}
+                    {{ sec.name }}
                 </option>
                 {% endfor %}
             </select>

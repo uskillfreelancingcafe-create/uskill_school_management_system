@@ -183,27 +183,64 @@
             </div>
 
             <div class="offcanvas-body flex-column p-0 py-2 py-md-3">
-                {% if user.is_student or user.is_parent %}
-                <!-- Student / Parent Navigation -->
-                <div class="sidebar-heading">Student Portal</div>
-                <a href="{% url 'student_portal' %}" class="nav-link">
+                {% if user.is_student or user.is_parent or is_preview %}
+                <!-- Student / Parent / Preview Navigation -->
+                <div class="sidebar-heading">
+                    {% if is_preview %}Student Portal (Preview){% else %}Student Portal{% endif %}
+                </div>
+                {% if is_preview and student %}
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}" class="nav-link" data-tab-target="#tabResults">
                     <i class="bi bi-mortarboard-fill"></i> My Dashboard
                 </a>
-                <a href="{% url 'student_portal' %}#tabProfile" class="nav-link">
-                    <i class="bi bi-person-lines-fill"></i> My Details &amp; Profile
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabResults" class="nav-link" data-tab-target="#tabResults">
+                    <i class="bi bi-award-fill"></i> Examination Results
                 </a>
-                <a href="{% url 'student_portal' %}#tabResults" class="nav-link">
-                    <i class="bi bi-award-fill"></i> Exam Marksheets
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabAttendance" class="nav-link" data-tab-target="#tabAttendance">
+                    <i class="bi bi-calendar-check-fill"></i> Attendance Log
                 </a>
-                <a href="{% url 'student_portal' %}#tabAttendance" class="nav-link">
-                    <i class="bi bi-calendar-check-fill"></i> My Attendance
-                </a>
-                <a href="{% url 'student_portal' %}#tabFees" class="nav-link">
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabFees" class="nav-link" data-tab-target="#tabFees">
                     <i class="bi bi-receipt"></i> Fee Invoices
                 </a>
-                <a href="{% url 'student_portal' %}#tabRoutine" class="nav-link">
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabRoutine" class="nav-link" data-tab-target="#tabRoutine">
                     <i class="bi bi-clock-history"></i> Class Timetable
                 </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabProfile" class="nav-link" data-tab-target="#tabProfile">
+                    <i class="bi bi-person-lines-fill"></i> My Details &amp; Profile
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}?student_id={{ student.id }}#tabNotices" class="nav-link" data-tab-target="#tabNotices">
+                    <i class="bi bi-megaphone-fill"></i> School Notices
+                </a>
+
+                <div class="sidebar-heading mt-3 text-warning">Staff Controls</div>
+                <a href="{% url 'dashboard' %}" class="nav-link text-warning">
+                    <i class="bi bi-box-arrow-left"></i> Exit Student Preview
+                </a>
+                <a href="{% url 'student_list' %}" class="nav-link">
+                    <i class="bi bi-people"></i> All Students Directory
+                </a>
+                {% else %}
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}" class="nav-link" data-tab-target="#tabResults">
+                    <i class="bi bi-mortarboard-fill"></i> My Dashboard
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabResults" class="nav-link" data-tab-target="#tabResults">
+                    <i class="bi bi-award-fill"></i> Examination Results
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabAttendance" class="nav-link" data-tab-target="#tabAttendance">
+                    <i class="bi bi-calendar-check-fill"></i> Attendance Log
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabFees" class="nav-link" data-tab-target="#tabFees">
+                    <i class="bi bi-receipt"></i> Fee Invoices
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabRoutine" class="nav-link" data-tab-target="#tabRoutine">
+                    <i class="bi bi-clock-history"></i> Class Timetable
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabProfile" class="nav-link" data-tab-target="#tabProfile">
+                    <i class="bi bi-person-lines-fill"></i> My Details &amp; Profile
+                </a>
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_portal_tenant' slug=school.slug %}{% else %}{% url 'student_portal' %}{% endif %}#tabNotices" class="nav-link" data-tab-target="#tabNotices">
+                    <i class="bi bi-megaphone-fill"></i> School Notices
+                </a>
+                {% endif %}
 
                 {% elif user.is_teacher and not user.is_school_admin %}
                 <!-- Teacher / Faculty Navigation -->
@@ -426,12 +463,12 @@
                             sc.scrollTop = parseInt(pos, 10);
                         }
 
-                        window.__smsResolveActiveLink = function () {
+                        window.__smsResolveActiveLink = function (explicitHash) {
                             var currentPath = window.location.pathname;
                             if (!currentPath.endsWith('/')) {
                                 currentPath += '/';
                             }
-                            var currentHash = window.location.hash || '';
+                            var currentHash = (explicitHash !== undefined && explicitHash !== null) ? explicitHash : (window.location.hash || '');
                             var currentFull = currentPath + currentHash;
 
                             var links = sb.querySelectorAll('.nav-link');
@@ -442,6 +479,7 @@
                             links.forEach(function (link) {
                                 link.classList.remove('active');
                                 var rawHref = link.getAttribute('href');
+                                var dataTab = link.getAttribute('data-tab-target');
                                 if (!rawHref || rawHref === '#' || rawHref.startsWith('javascript:')) {
                                     return;
                                 }
@@ -451,10 +489,10 @@
                                 if (linkPath && !linkPath.endsWith('/')) {
                                     linkPath += '/';
                                 }
-                                var linkHash = parts.length > 1 && parts[1] ? ('#' + parts[1]) : '';
+                                var linkHash = dataTab || (parts.length > 1 && parts[1] ? ('#' + parts[1]) : '');
                                 var linkFull = linkPath + linkHash;
 
-                                if (linkHash && currentHash && linkFull === currentFull) {
+                                if (linkHash && currentHash && (linkHash === currentHash || linkFull === currentFull)) {
                                     bestMatch = link;
                                     bestPriority = 3;
                                 } else if (!linkHash && linkPath === currentPath && bestPriority < 2) {
@@ -579,11 +617,12 @@
                                                 <small class="text-muted d-block" style="font-size: 0.72rem;">{{ item.role_display }}</small>
                                             </div>
                                         </a>
-                                        {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}
-                                        <span class="badge bg-danger text-white rounded-pill px-2 py-1 ms-1" title="Currently Active"><i class="bi bi-check-lg"></i></span>
-                                        {% else %}
-                                        <a href="{% url 'logout_school' item.school_slug %}" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Remove {{ item.school_name }} from active list"><i class="bi bi-x-circle"></i></a>
-                                        {% endif %}
+                                        <div class="d-flex align-items-center gap-1">
+                                            {% if item.school_slug == current_school_slug or item.school_slug == school.slug %}
+                                            <span class="badge bg-danger text-white rounded-pill px-2 py-1" title="Currently Active"><i class="bi bi-check-lg"></i></span>
+                                            {% endif %}
+                                            <a href="{% url 'logout_school' item.school_slug %}" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Sign out of {{ item.school_name }}"><i class="bi bi-x-circle"></i></a>
+                                        </div>
                                     </div>
                                 </li>
                                 {% endfor %}
@@ -690,10 +729,61 @@
                     sessionStorage.setItem('sms_sidebar_scroll_top', scrollEl.scrollTop);
                 }, { passive: true });
 
-                // 5. On clicking any sidebar link, record current scroll position and handle mobile offcanvas
+                // Helper to activate a Bootstrap tab by its target selector (#tabId)
+                function activateTabByTarget(tabTarget, pushToHistory) {
+                    if (!tabTarget || !tabTarget.startsWith('#')) return false;
+                    var targetEl = document.querySelector(tabTarget);
+                    if (!targetEl) return false;
+
+                    var tabTrigger = document.querySelector('#portalTab [data-bs-target="' + tabTarget + '"]') ||
+                                     document.querySelector('[data-bs-target="' + tabTarget + '"]') ||
+                                     document.querySelector('button[data-bs-target="' + tabTarget + '"][data-bs-toggle="tab"]') ||
+                                     document.querySelector('a[href="' + tabTarget + '"][data-bs-toggle="tab"]');
+                    if (tabTrigger && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+                        var tabInstance = bootstrap.Tab.getOrCreateInstance(tabTrigger);
+                        tabInstance.show();
+                        if (pushToHistory && window.location.hash !== tabTarget) {
+                            history.pushState(null, null, tabTarget);
+                        }
+                        if (typeof window.__smsResolveActiveLink === 'function') {
+                            window.__smsResolveActiveLink(tabTarget);
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+                window.activateTabByTarget = activateTabByTarget;
+
+                // 5. On clicking any sidebar link, record current scroll position, activate matching in-page tab, and handle mobile offcanvas
                 sidebar.querySelectorAll('.nav-link').forEach(function (link) {
-                    link.addEventListener('click', function () {
+                    link.addEventListener('click', function (e) {
                         sessionStorage.setItem('sms_sidebar_scroll_top', scrollEl.scrollTop);
+
+                        var tabTarget = link.getAttribute('data-tab-target');
+                        if (!tabTarget) {
+                            var rawHref = link.getAttribute('href') || '';
+                            var hashIdx = rawHref.indexOf('#');
+                            if (hashIdx !== -1) {
+                                tabTarget = rawHref.substring(hashIdx);
+                            }
+                        }
+
+                        if (tabTarget && tabTarget.startsWith('#')) {
+                            var targetEl = document.querySelector(tabTarget);
+                            if (targetEl) {
+                                e.preventDefault();
+                                activateTabByTarget(tabTarget, true);
+
+                                var portalContainer = document.getElementById('portalTab') || targetEl;
+                                if (portalContainer) {
+                                    var r = portalContainer.getBoundingClientRect();
+                                    if (r.top < 60 || r.top > window.innerHeight) {
+                                        portalContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }
+                                }
+                            }
+                        }
+
                         if (window.innerWidth < 768) {
                             var offcanvas = bootstrap.Offcanvas.getInstance(sidebar);
                             if (offcanvas) {
@@ -703,14 +793,107 @@
                     });
                 });
 
-                // 6. Support hashchange for student portal tabs
+                // 6. Activate in-page tab on load if hash is present
+                if (window.location.hash) {
+                    activateTabByTarget(window.location.hash, false);
+                }
+
+                // 7. Support hashchange & popstate for browser navigation
                 window.addEventListener('hashchange', function () {
+                    if (window.location.hash) {
+                        activateTabByTarget(window.location.hash, false);
+                    }
                     if (typeof window.__smsResolveActiveLink === 'function') {
                         window.__smsResolveActiveLink();
                     }
                 });
+                window.addEventListener('popstate', function () {
+                    if (window.location.hash) {
+                        activateTabByTarget(window.location.hash, false);
+                    }
+                    if (typeof window.__smsResolveActiveLink === 'function') {
+                        window.__smsResolveActiveLink();
+                    }
+                });
+
+                // 8. Synchronize sidebar highlight & URL hash when tabs on the page are clicked directly
+                document.querySelectorAll('[data-bs-toggle="tab"], [data-bs-toggle="pill"]').forEach(function (tabEl) {
+                    tabEl.addEventListener('shown.bs.tab', function (event) {
+                        var targetSelector = event.target.getAttribute('data-bs-target') || event.target.getAttribute('href');
+                        if (targetSelector && targetSelector.startsWith('#')) {
+                            if (window.location.hash !== targetSelector) {
+                                history.replaceState(null, null, targetSelector);
+                            }
+                            if (typeof window.__smsResolveActiveLink === 'function') {
+                                window.__smsResolveActiveLink(targetSelector);
+                            }
+                        }
+                    });
+                });
             }
         });
+
+        window.bindClassSectionCascade = function (classSelect, sectionSelect, classSectionsMap, opts) {
+            if (!classSelect || !sectionSelect || !classSectionsMap) return;
+            opts = opts || {};
+            var emptyLabel = opts.emptyLabel !== undefined ? opts.emptyLabel : 'Select Section';
+            var noClassLabel = opts.noClassLabel !== undefined ? opts.noClassLabel : emptyLabel;
+            var autoSelectFirst = Boolean(opts.autoSelectFirst);
+
+            function render(keepSelection) {
+                var classId = classSelect.value;
+                var prevVal = keepSelection ? (sectionSelect.value || opts.initialValue || '') : '';
+                sectionSelect.innerHTML = '';
+
+                if (!classId) {
+                    if (noClassLabel !== null) {
+                        var defOpt = document.createElement('option');
+                        defOpt.value = '';
+                        defOpt.textContent = noClassLabel;
+                        sectionSelect.appendChild(defOpt);
+                    }
+                    return;
+                }
+
+                var sections = classSectionsMap[String(classId)] || [];
+                if (emptyLabel !== null) {
+                    var optEmpty = document.createElement('option');
+                    optEmpty.value = '';
+                    optEmpty.textContent = sections.length > 0 ? emptyLabel : '-- No Sections --';
+                    sectionSelect.appendChild(optEmpty);
+                } else if (sections.length === 0) {
+                    var optNone = document.createElement('option');
+                    optNone.value = '';
+                    optNone.textContent = '-- No Sections --';
+                    sectionSelect.appendChild(optNone);
+                }
+
+                var matched = false;
+                sections.forEach(function (sec) {
+                    var opt = document.createElement('option');
+                    opt.value = sec.id;
+                    opt.textContent = sec.name;
+                    if (prevVal && String(sec.id) === String(prevVal)) {
+                        opt.selected = true;
+                        matched = true;
+                    }
+                    sectionSelect.appendChild(opt);
+                });
+
+                if (!matched && autoSelectFirst && sections.length > 0) {
+                    sectionSelect.value = sections[0].id;
+                }
+            }
+
+            classSelect.addEventListener('change', function () {
+                render(false);
+                if (typeof opts.onChange === 'function') {
+                    opts.onChange();
+                }
+            });
+            render(true);
+            return render;
+        };
     </script>
     {% block extra_js %}{% endblock %}
 </body>

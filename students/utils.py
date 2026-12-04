@@ -237,7 +237,7 @@ def get_student_navigation(student, current_enrollment=None, request=None):
     # Preserve any query parameters
     q_params = []
     if request:
-        for k in ['session', 'class_level', 'section', 'q', 'privilege']:
+        for k in ['session', 'class_level', 'section', 'q', 'privilege', 'tab', 'school']:
             v = request.GET.get(k)
             if v:
                 q_params.append(f"{k}={v}")

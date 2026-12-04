@@ -13,6 +13,7 @@ from .forms import StudentAttendanceFilterForm, StudentAttendanceReportFilterFor
 from students.models import Student, StudentEnrollment
 from staff.models import StaffProfile
 from academics.models import ClassLevel, Section
+from academics.utils import get_class_sections_map
 from accounts.decorators import teacher_required, admin_required
 
 @login_required
@@ -95,6 +96,7 @@ def student_attendance(request):
         'class_level': class_level,
         'section': section,
         'session': session,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
     }
     return render(request, 'attendance/student_attendance.html', context)
 
@@ -155,6 +157,7 @@ def student_attendance_report(request):
         'class_level': class_level,
         'section': section,
         'session': session,
+        'class_sections_json': json.dumps(get_class_sections_map(school)),
     }
     return render(request, 'attendance/student_attendance_report.html', context)
 

@@ -55,9 +55,10 @@ class ClassSubjectForm(forms.ModelForm):
             from django.contrib.auth import get_user_model
             User = get_user_model()
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
             self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
             self.fields['teacher'].queryset = User.objects.filter(get_tenant_school_filter(school), role='TEACHER').order_by('first_name', 'last_name')
+        from .utils import configure_section_field
+        configure_section_field(self, school=school)
 
 
 class PromotionFilterForm(forms.Form):
@@ -121,8 +122,9 @@ class PromotionFilterForm(forms.Form):
         self.fields['to_session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
         self.fields['from_class'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
         self.fields['to_class'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-        self.fields['from_section'].queryset = Section.objects.filter(class_level__in=self.fields['from_class'].queryset)
-        self.fields['to_section'].queryset = Section.objects.filter(class_level__in=self.fields['to_class'].queryset)
+        from .utils import configure_section_field
+        configure_section_field(self, class_field_name='from_class', section_field_name='from_section', school=school)
+        configure_section_field(self, class_field_name='to_class', section_field_name='to_section', school=school)
 
         # Set initial from_session to current session if available
         curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
@@ -168,7 +170,8 @@ class TimetableEntryForm(forms.ModelForm):
         User = get_user_model()
         self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
         self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-        self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        from .utils import configure_section_field
+        configure_section_field(self, school=school)
         self.fields['period'].queryset = ClassPeriod.objects.filter(get_tenant_school_filter(school)).order_by('period_number')
         self.fields['subject'].queryset = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
         self.fields['teacher'].queryset = User.objects.filter(get_tenant_school_filter(school), role='TEACHER').order_by('first_name', 'last_name')
@@ -205,7 +208,8 @@ class TimetableFilterForm(forms.Form):
         from core.models import AcademicSession, get_tenant_school_filter
         self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
         self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-        self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        from .utils import configure_section_field
+        configure_section_field(self, school=school)
         curr = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
         if curr and not self.is_bound:
             self.fields['session'].initial = curr

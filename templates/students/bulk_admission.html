@@ -527,7 +527,7 @@
             sections.forEach(s => {
                 const opt = document.createElement('option');
                 opt.value = s.id;
-                opt.textContent = `Section ${s.name} (${s.count || 0} enrolled)`;
+                opt.textContent = `${s.name} (${s.count || 0} enrolled)`;
                 sSelect.appendChild(opt);
             });
         }

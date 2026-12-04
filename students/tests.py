@@ -148,6 +148,14 @@ class StudentViewsTests(TestCase):
         self.assertNotContains(res, "Administrator Preview Mode")
         self.assertIn('notices', res.context)
         self.assertContains(res, "School Foundation Day Gala")
+        # Verify sidebar nav tab links and JS synchronization support
+        self.assertContains(res, 'data-tab-target="#tabResults"')
+        self.assertContains(res, 'data-tab-target="#tabAttendance"')
+        self.assertContains(res, 'data-tab-target="#tabFees"')
+        self.assertContains(res, 'data-tab-target="#tabRoutine"')
+        self.assertContains(res, 'data-tab-target="#tabProfile"')
+        self.assertContains(res, 'data-tab-target="#tabNotices"')
+        self.assertContains(res, 'activateTabByTarget')
 
     def test_student_portal_preview_mode_for_admin(self):
         self.client.force_login(self.admin)
@@ -155,6 +163,10 @@ class StudentViewsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "Administrator Preview Mode")
         self.assertContains(res, "Leo Tolstoy")
+        # Verify sidebar student portal preview navigation for staff
+        self.assertContains(res, "Student Portal (Preview)")
+        self.assertContains(res, "Exit Student Preview")
+        self.assertContains(res, f"?student_id={self.student.id}#tabAttendance")
 
     def test_export_students_csv(self):
         res = self.client.get(reverse('export_students_csv'))

@@ -58,7 +58,8 @@ class StudentAdmissionForm(forms.ModelForm):
         if self.school:
             self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(self.school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(self.school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=self.school)
 
         self.fields['admission_number'].required = False
         self.fields['admission_number'].help_text = "Leave blank to auto-generate (e.g. 20268001) or enter manually."
@@ -165,7 +166,6 @@ class StudentEditForm(forms.ModelForm):
             from core.models import get_tenant_school_filter
             self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(self.school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(self.school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset)
 
         self.fields['admission_number'].help_text = "Unique permanent admission identifier (e.g. 20268001)."
         self.fields['is_active'].label = "Active Student Status"
@@ -187,6 +187,9 @@ class StudentEditForm(forms.ModelForm):
             curr_session = AcademicSession.objects.filter(get_tenant_school_filter(self.school), is_current=True).first()
             if curr_session:
                 self.fields['session'].initial = curr_session
+
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=self.school)
 
     def clean_admission_number(self):
         adm_no = self.cleaned_data.get('admission_number', '').strip()

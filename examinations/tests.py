@@ -277,6 +277,8 @@ class ExaminationViewsTests(TestCase):
         self.assertIn('focusAndSelect', content)
         self.assertIn('attachSelectOnFocus', content)
         self.assertIn('cell-absent', content)
+        # Ensure HUD returns focus to roll number field after each mark entry
+        self.assertIn('focusAndSelect(hudRollInput)', content)
 
     def test_quick_mark_entry_max_marks_validation(self):
         self.exam_subject.has_cq = True
@@ -386,7 +388,7 @@ class ExaminationViewsTests(TestCase):
         self.assertTemplateUsed(res, 'examinations/report_card.html')
         self.assertContains(res, "Galileo Galilei")
         self.assertContains(res, "Mid-Term Exam")
-        self.assertContains(res, "95.00")
+        self.assertContains(res, "95")
         self.assertContains(res, "5.00") # GPA
         self.assertContains(res, "Back to Tabulation Sheet")
         self.assertNotContains(res, "Back to Student Profile")
@@ -940,6 +942,102 @@ class ExaminationViewsTests(TestCase):
         self.assertIn("Failed Combined Bangla", mark2_b1.failure_reasons[0])
         self.assertIn("Failed Combined Bangla", mark2_b2.failure_reasons[0])
 
+    def test_bangla_combined_total_cq_mcq_unhalved_and_halved_rounded_total(self):
+        """
+        Verify that for combined Bangla papers:
+        - Total CQ is the direct sum (CQ1 + CQ2), NOT divided by 2.
+        - Total MCQ is the direct sum (MCQ1 + MCQ2), NOT divided by 2.
+        - Only the total marks are divided by 2 and rounded up (math.ceil).
+        - Grade and GradePoint reflect the rounded-up total marks on 100-mark scale.
+        """
+        import math
+        grade9 = ClassLevel.objects.create(name="Class 9 Test Combined", numeric_order=9)
+
+        sub_b1 = Subject.objects.create(
+            name="BANGLA 1ST PAPER", code="101_TC",
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        sub_b2 = Subject.objects.create(
+            name="BANGLA 2ND PAPER", code="102_TC",
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+
+        es_b1 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade9, subject=sub_b1,
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+        es_b2 = ExamSubject.objects.create(
+            exam=self.exam, class_level=grade9, subject=sub_b2,
+            has_cq=True, cq_full_marks=70.00, cq_pass_marks=23.00,
+            has_mcq=True, mcq_full_marks=30.00, mcq_pass_marks=10.00,
+            full_marks=100.00, pass_marks=33.00
+        )
+
+        # Paper 1: CQ 63.00, MCQ 28.20 -> Total 91.20
+        # Paper 2: CQ 60.00, MCQ 27.00 -> Total 87.00
+        m1 = StudentMark.objects.create(
+            exam_subject=es_b1, student=self.student,
+            cq_marks=Decimal('63.00'), mcq_marks=Decimal('28.20')
+        )
+        m2 = StudentMark.objects.create(
+            exam_subject=es_b2, student=self.student,
+            cq_marks=Decimal('60.00'), mcq_marks=Decimal('27.00')
+        )
+
+        ctx = m1.get_combined_context()
+        self.assertIsNotNone(ctx)
+
+        # 1. Total CQ must NOT be divided by two: 63.00 + 60.00 = 123.00
+        self.assertEqual(ctx['combined_cq'], Decimal('123.00'))
+        self.assertEqual(m1.combined_cq, Decimal('123.00'))
+        self.assertEqual(m2.combined_cq, Decimal('123.00'))
+
+        # 2. Total MCQ must NOT be divided by two: 28.20 + 27.00 = 55.20
+        self.assertEqual(ctx['combined_mcq'], Decimal('55.20'))
+        self.assertEqual(m1.combined_mcq, Decimal('55.20'))
+        self.assertEqual(m2.combined_mcq, Decimal('55.20'))
+
+        # 3. Only total marks are divided by 2 and rounded up:
+        # Total score = 91.20 + 87.00 = 178.20
+        # Halved = 178.20 / 2 = 89.10 -> math.ceil = 90
+        expected_total_halved = Decimal(str(math.ceil(float(Decimal('178.20')) / 2.0)))
+        self.assertEqual(expected_total_halved, Decimal('90'))
+        self.assertEqual(ctx['combined_total_halved'], Decimal('90'))
+        self.assertEqual(m1.combined_total_halved, Decimal('90'))
+
+        # 4. Grade is resolved from the 100-mark normalized total (90 -> A+, GP 5.00)
+        self.assertEqual(ctx['grade'], 'A+')
+        self.assertEqual(ctx['grade_point'], Decimal('5.00'))
+        self.assertEqual(m1.get_grade(), 'A+')
+        self.assertEqual(m1.get_grade_point(), Decimal('5.00'))
+
+        # Test odd total rounding up: e.g. combined score = 159 -> 159 / 2 = 79.5 -> ceil = 80 (A+)
+        m1.cq_marks = Decimal('55.00')
+        m1.mcq_marks = Decimal('25.00') # 80.00
+        m1.save()
+        m2.cq_marks = Decimal('54.00')
+        m2.mcq_marks = Decimal('25.00') # 79.00
+        m2.save()
+        # Clear cached context
+        m1._combined_cache = None
+        m2._combined_cache = None
+
+        ctx_odd = m1.get_combined_context()
+        # Total CQ = 55 + 54 = 109.00 (NOT divided by 2)
+        self.assertEqual(ctx_odd['combined_cq'], Decimal('109.00'))
+        # Total MCQ = 25 + 25 = 50.00 (NOT divided by 2)
+        self.assertEqual(ctx_odd['combined_mcq'], Decimal('50.00'))
+        # Total = 80 + 79 = 159 -> 159 / 2 = 79.5 -> rounded up to 80
+        self.assertEqual(ctx_odd['combined_total_halved'], Decimal('80'))
+        self.assertEqual(ctx_odd['grade'], 'A+')
+        self.assertEqual(ctx_odd['grade_point'], Decimal('5.00'))
+
     def test_junior_english_combined_pass(self):
         grade8 = ClassLevel.objects.create(name="Class 8 Test", numeric_order=8)
 
@@ -1146,10 +1244,10 @@ class ExaminationViewsTests(TestCase):
         self.assertContains(res, "CQ / Written")
         self.assertContains(res, "MCQ")
         self.assertContains(res, "Practical")
-        self.assertContains(res, "42.0")  # CQ obtained
-        self.assertContains(res, "20.0")  # MCQ obtained
-        self.assertContains(res, "22.0")  # Practical obtained
-        self.assertContains(res, "84.00") # Total marks obtained
+        self.assertContains(res, "42")   # CQ obtained
+        self.assertContains(res, "20")   # MCQ obtained
+        self.assertContains(res, "22")   # Practical obtained
+        self.assertContains(res, "84")   # Total marks obtained
         self.assertContains(res, "Letter Grade")
         self.assertContains(res, "Grade Point")
         self.assertContains(res, "Total Grade")
@@ -3688,6 +3786,63 @@ class DualReportCardViewTests(TestCase):
         st_res = self.client.get(url)
         self.assertEqual(st_res.status_code, 302)
         self.assertRedirects(st_res, reverse('student_portal'))
+
+    def test_dual_report_card_combined_bangla_display(self):
+        """
+        Verify that Dual Report Card displays combined Bangla companion papers with:
+        - Total CQ (summed, not divided by 2)
+        - Total MCQ (summed, not divided by 2)
+        - Halved & rounded total marks
+        - Combined Grade & GP merged with rowspan=2
+        """
+        # Add Bangla 2nd paper to curriculum
+        sub_b2 = Subject.objects.create(
+            name="Bangla 2nd Paper", code="102J",
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=12.00,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=5.00,
+            full_marks=50.00, pass_marks=17.00
+        )
+        self.class_level.offered_subjects.add(sub_b2)
+        es1_b2 = ExamSubject.objects.create(
+            exam=self.exam1, class_level=self.class_level, subject=sub_b2,
+            has_cq=True, cq_full_marks=35.00, cq_pass_marks=12.00,
+            has_mcq=True, mcq_full_marks=15.00, mcq_pass_marks=5.00,
+            full_marks=50.00, pass_marks=17.00
+        )
+        # Update es1_bangla to have CQ and MCQ flags
+        self.es1_bangla.has_cq = True
+        self.es1_bangla.cq_full_marks = 70.00
+        self.es1_bangla.cq_pass_marks = 23.00
+        self.es1_bangla.has_mcq = True
+        self.es1_bangla.mcq_full_marks = 30.00
+        self.es1_bangla.mcq_pass_marks = 10.00
+        self.es1_bangla.save()
+
+        # Update student1 marks: Bangla 1st (CQ 60, MCQ 25 = 85)
+        m1 = StudentMark.objects.filter(exam_subject=self.es1_bangla, student=self.student1).first()
+        m1.cq_marks = Decimal('60.00')
+        m1.mcq_marks = Decimal('25.00')
+        m1.marks_obtained = Decimal('85.00')
+        m1.save()
+
+        # Add Bangla 2nd mark for student1: CQ 30, MCQ 13 = 43
+        StudentMark.objects.create(
+            exam_subject=es1_b2, student=self.student1,
+            cq_marks=Decimal('30.00'), mcq_marks=Decimal('13.00'),
+            marks_obtained=Decimal('43.00')
+        )
+
+        self.client.login(username='admin_dual', password='password123')
+        url = reverse('dual_report_card', args=[self.student1.id])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        # Expected:
+        # Total CQ: 60 + 30 = 90
+        # Total MCQ: 25 + 13 = 38
+        # Halved & Rounded Total: ceil((85 + 43) / 2) = ceil(128 / 2) = 64
+        self.assertContains(res, 'Comb: CQ 90 + MCQ 38 &rarr; Tot 64')
+        self.assertContains(res, 'rowspan="2"')
 
 
 class AnnualPromotionSheetTests(TestCase):

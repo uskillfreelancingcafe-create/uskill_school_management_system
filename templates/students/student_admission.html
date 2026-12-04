@@ -114,6 +114,7 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
         const sessionSelect = document.querySelector('select[name="session"]');
         const classSelect = document.querySelector('select[name="class_level"]');
         const sectionSelect = document.querySelector('select[name="section"]');
@@ -181,7 +182,15 @@
                 .catch(err => console.error(err));
         }
 
-        if (classSelect) {
+        if (classSelect && sectionSelect && typeof window.bindClassSectionCascade === 'function') {
+            window.bindClassSectionCascade(classSelect, sectionSelect, classSectionsMap, {
+                emptyLabel: 'Select Section',
+                noClassLabel: 'Select Section',
+                autoSelectFirst: true,
+                initialValue: "{{ form.section.value|default:'' }}",
+                onChange: fetchClassEnrollment
+            });
+        } else if (classSelect) {
             classSelect.addEventListener('change', fetchClassEnrollment);
         }
         if (sectionSelect) {

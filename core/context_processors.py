@@ -78,7 +78,7 @@ def school_context(request):
     )
 
     active_logins = session.get('active_school_logins', {}) if session else {}
-    active_school_logins_list = list(active_logins.values()) if is_master else []
+    active_school_logins_list = [v for k, v in active_logins.items() if k != 'platform'] if is_master else []
 
     if is_website_admin_mode or (is_public_mode and not has_explicit_school_scope):
         school = PlatformCompanyBrand()

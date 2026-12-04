@@ -169,4 +169,18 @@
     </div>
 </div>
 {% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
+    const classSelect = document.getElementById('id_class_level');
+    const sectionSelect = document.getElementById('id_section');
+    if (classSelect && sectionSelect && typeof window.bindClassSectionCascade === 'function') {
+        window.bindClassSectionCascade(classSelect, sectionSelect, classSectionsMap, {
+            emptyLabel: 'Select Section',
+            autoSelectFirst: true,
+            initialValue: "{{ form.section.value|default:'' }}"
+        });
+    }
+});
+</script>
 {% endblock %}

@@ -535,7 +535,7 @@
             sections.forEach(s => {
                 const opt = document.createElement('option');
                 opt.value = s.id;
-                opt.textContent = `Section ${s.name}`;
+                opt.textContent = s.name;
                 if (String(s.id) === String(initialSectionId)) {
                     opt.selected = true;
                 }

@@ -104,3 +104,22 @@
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
+    const modal = document.getElementById('assignTeacherModal');
+    if (modal && typeof window.bindClassSectionCascade === 'function') {
+        const classSelect = modal.querySelector('select[name="class_level"]');
+        const sectionSelect = modal.querySelector('select[name="section"]');
+        window.bindClassSectionCascade(classSelect, sectionSelect, classSectionsMap, {
+            emptyLabel: 'All Sections (Optional)',
+            noClassLabel: 'All Sections (Optional)',
+            autoSelectFirst: false,
+            initialValue: "{{ form.section.value|default:'' }}"
+        });
+    }
+});
+</script>
+{% endblock %}

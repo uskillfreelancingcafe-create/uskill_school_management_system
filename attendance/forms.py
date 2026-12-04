@@ -35,11 +35,11 @@ class StudentAttendanceFilterForm(forms.Form):
         if school:
             self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset).order_by('name')
         else:
             self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.all().order_by('name')
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=school)
 
 
 class StudentAttendanceReportFilterForm(forms.Form):
@@ -67,11 +67,11 @@ class StudentAttendanceReportFilterForm(forms.Form):
         if school:
             self.fields['session'].queryset = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.filter(class_level__in=self.fields['class_level'].queryset).order_by('name')
         else:
             self.fields['session'].queryset = AcademicSession.objects.all().order_by('-start_date')
             self.fields['class_level'].queryset = ClassLevel.objects.all().order_by('numeric_order')
-            self.fields['section'].queryset = Section.objects.all().order_by('name')
+        from academics.utils import configure_section_field
+        configure_section_field(self, school=school)
 
 
 class StaffAttendanceFilterForm(forms.Form):
