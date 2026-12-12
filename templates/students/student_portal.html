@@ -86,8 +86,11 @@
         <div class="card border-0 shadow-sm rounded-3 bg-white p-3 text-center cursor-pointer" role="button" onclick="if(window.activateTabByTarget) window.activateTabByTarget('#tabFees', true);" title="Click to view Due Invoices">
             <small class="text-muted text-uppercase fw-bold">Balance Due <i class="bi bi-box-arrow-in-down-right ms-1"></i></small>
             <h3 class="fw-bold {% if total_due > 0 %}text-danger{% else %}text-success{% endif %} m-0">
-                ${{ total_due }}
+                ৳{{ total_due|floatformat:2 }}
             </h3>
+            {% if unbilled_absence_fine > 0 %}
+            <small class="text-danger d-block" style="font-size: 0.72rem;">Includes ৳{{ unbilled_absence_fine|floatformat:2 }} absence fine</small>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -224,6 +227,19 @@
 
         <!-- Tab 2: Attendance Log -->
         <div class="tab-pane fade" id="tabAttendance">
+            {% if absence_fine_total > 0 %}
+            <div class="alert alert-warning border-0 rounded-3 d-flex justify-content-between align-items-center mb-3 small">
+                <div>
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    <strong>Absence Fines Applied:</strong> {{ absent_days }} absent day{{ absent_days|pluralize }} &times; ৳{{ absence_fine_per_day|floatformat:2 }}/day = <strong>৳{{ absence_fine_total|floatformat:2 }}</strong>
+                </div>
+                {% if unbilled_absence_fine > 0 %}
+                <span class="badge bg-danger">Unbilled Due: ৳{{ unbilled_absence_fine|floatformat:2 }}</span>
+                {% else %}
+                <span class="badge bg-secondary">Invoiced</span>
+                {% endif %}
+            </div>
+            {% endif %}
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -264,6 +280,18 @@
 
         <!-- Tab 3: Fee Invoices -->
         <div class="tab-pane fade" id="tabFees">
+            {% if absence_fine_total > 0 %}
+            <div class="alert alert-light border border-danger-subtle rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
+                <div>
+                    <i class="bi bi-calendar-x-fill text-danger me-1"></i>
+                    <strong>Absence Fines:</strong> {{ absent_days }} absent day{{ absent_days|pluralize }} &times; ৳{{ absence_fine_per_day|floatformat:2 }}/day = <strong class="text-danger">৳{{ absence_fine_total|floatformat:2 }}</strong>
+                </div>
+                <div class="text-muted">
+                    Invoiced: <strong>৳{{ absence_summary.invoiced_absence_fine|floatformat:2 }}</strong>
+                    &bull; Added to Dues (Unbilled): <strong class="text-danger">৳{{ unbilled_absence_fine|floatformat:2 }}</strong>
+                </div>
+            </div>
+            {% endif %}
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">

@@ -255,6 +255,113 @@ def seed_standard_fee_structures(session=None, school=None):
     return created_count
 
 
+def get_school_absence_fine_rate(school=None):
+    """
+    Returns the daily absence fine configured by the school admin.
+    Defaults to 30.00 Taka per absent day when not configured yet.
+    """
+    from core.models import SchoolSetting
+    if school is None:
+        from core.middleware import get_current_school
+        school = get_current_school()
+    setting = None
+    if school:
+        setting = SchoolSetting.objects.filter(school=school).first()
+        if not setting and getattr(school, 'slug', None) == 'default':
+            setting = SchoolSetting.objects.filter(school__isnull=True).first()
+    else:
+        setting = SchoolSetting.objects.first()
+
+    if setting is not None and setting.absence_fine_per_day is not None:
+        return max(Decimal('0.00'), Decimal(str(setting.absence_fine_per_day)))
+    return Decimal('30.00')
+
+
+def get_student_absence_fine_summary(student, session=None):
+    """
+    Calculates absent days, accrued absence fine, and already invoiced/paid
+    absence fines for a student (scoped to session when provided).
+    """
+    if not student:
+        return {
+            'absent_days': 0,
+            'fine_per_day': Decimal('30.00'),
+            'absence_fine_total': Decimal('0.00'),
+            'invoiced_absence_days': Decimal('0.00'),
+            'invoiced_absence_fine': Decimal('0.00'),
+            'paid_absence_days': Decimal('0.00'),
+            'paid_absence_fine': Decimal('0.00'),
+            'unbilled_absence_days': 0,
+            'unbilled_absence_fine': Decimal('0.00'),
+            'remaining_fine_to_pay': Decimal('0.00'),
+        }
+
+    from attendance.models import StudentAttendance
+    school = getattr(student, 'school', None)
+    fine_per_day = get_school_absence_fine_rate(school)
+
+    att_qs = StudentAttendance.objects.filter(student=student, status='ABSENT')
+    if session is not None:
+        att_qs = att_qs.filter(session=session)
+    absent_days = att_qs.count()
+    absence_fine_total = (Decimal(absent_days) * fine_per_day).quantize(Decimal('0.01'))
+
+    inv_qs = student.invoices.all()
+    if session is not None:
+        inv_qs = inv_qs.filter(session=session)
+    inv_qs = inv_qs.prefetch_related('items__category', 'payments')
+
+    invoiced_absence_fine = Decimal('0.00')
+    paid_absence_fine = Decimal('0.00')
+    invoiced_absence_days = Decimal('0.00')
+    paid_absence_days = Decimal('0.00')
+
+    for inv in inv_qs:
+        total_amt = Decimal(str(inv.total_amount))
+        total_pd = Decimal(str(inv.total_paid))
+        paid_ratio = (total_pd / total_amt) if total_amt > 0 else Decimal('1.00')
+        paid_ratio = min(Decimal('1.00'), max(Decimal('0.00'), paid_ratio))
+
+        items = list(inv.items.all())
+        if items:
+            for it in items:
+                cat_name = (it.category.name if it.category else '') or ''
+                desc = (it.description or '')
+                if 'absence' in cat_name.lower() or 'absence fine' in desc.lower():
+                    qty = Decimal(str(it.quantity))
+                    tot = Decimal(str(it.total_amount))
+                    invoiced_absence_days += qty
+                    invoiced_absence_fine += tot
+                    paid_absence_days += qty * paid_ratio
+                    paid_absence_fine += tot * paid_ratio
+        else:
+            title_lower = (inv.title or '').lower()
+            if 'absence' in title_lower:
+                invoiced_absence_fine += total_amt
+                paid_absence_fine += total_pd
+                if fine_per_day > 0:
+                    qty = (total_amt / fine_per_day).quantize(Decimal('0.01'))
+                    invoiced_absence_days += qty
+                    paid_absence_days += qty * paid_ratio
+
+    unbilled_absence_fine = max(Decimal('0.00'), absence_fine_total - invoiced_absence_fine)
+    unbilled_absence_days = max(0, int(Decimal(absent_days) - invoiced_absence_days))
+    remaining_fine_to_pay = max(Decimal('0.00'), absence_fine_total - paid_absence_fine)
+
+    return {
+        'absent_days': absent_days,
+        'fine_per_day': fine_per_day,
+        'absence_fine_total': absence_fine_total,
+        'invoiced_absence_days': invoiced_absence_days,
+        'invoiced_absence_fine': invoiced_absence_fine.quantize(Decimal('0.01')),
+        'paid_absence_days': paid_absence_days,
+        'paid_absence_fine': paid_absence_fine.quantize(Decimal('0.01')),
+        'unbilled_absence_days': unbilled_absence_days,
+        'unbilled_absence_fine': unbilled_absence_fine.quantize(Decimal('0.01')),
+        'remaining_fine_to_pay': remaining_fine_to_pay.quantize(Decimal('0.01')),
+    }
+
+
 def calculate_student_annual_fee(student, session=None):
     """
     Calculates the complete yearly fee breakdown for an individual student
@@ -350,12 +457,36 @@ def calculate_student_annual_fee(student, session=None):
 
     net_annual_total = standard_annual_total - total_discount
 
+    # Absence fines based on admin-configured daily rate and recorded absences
+    absence_summary = get_student_absence_fine_summary(student, session)
+    absent_days = absence_summary['absent_days']
+    absence_fine_per_day = absence_summary['fine_per_day']
+    absence_fine_total = absence_summary['absence_fine_total']
+
+    if absence_fine_total > Decimal('0.00'):
+        day_label = 'day' if absent_days == 1 else 'days'
+        items.append({
+            'category_name': f"Absence Fine ({absent_days} absent {day_label})",
+            'frequency': 'PER_DAY',
+            'frequency_display': f"{absent_days} {day_label} × ৳{absence_fine_per_day:,.2f}",
+            'base_amount': absence_fine_per_day,
+            'multiplier': absent_days,
+            'gross_annual': absence_fine_total,
+            'discount_percent': Decimal('0.00'),
+            'discount_amount': Decimal('0.00'),
+            'net_annual': absence_fine_total,
+            'is_tuition': False,
+            'is_absence_fine': True,
+        })
+
+    total_payable_with_fines = net_annual_total + absence_fine_total
+
     # Aggregations for invoices and payments in this session
     invoice_qs = student.invoices.filter(session=session) if session else student.invoices.none()
     total_invoiced = sum((inv.total_amount for inv in invoice_qs), Decimal('0.00'))
     total_paid = sum((Decimal(str(inv.total_paid)) for inv in invoice_qs), Decimal('0.00'))
     unpaid_invoice_balance = sum((Decimal(str(inv.balance_due)) for inv in invoice_qs), Decimal('0.00'))
-    remaining_annual_due = max(Decimal('0.00'), net_annual_total - total_paid)
+    remaining_annual_due = max(Decimal('0.00'), total_payable_with_fines - total_paid)
 
     return {
         'student': student,
@@ -369,6 +500,12 @@ def calculate_student_annual_fee(student, session=None):
         'standard_annual_total': standard_annual_total,
         'total_discount': total_discount,
         'net_annual_total': net_annual_total,
+        'absent_days': absent_days,
+        'absence_fine_per_day': absence_fine_per_day,
+        'absence_fine_total': absence_fine_total,
+        'invoiced_absence_fine': absence_summary['invoiced_absence_fine'],
+        'unbilled_absence_fine': absence_summary['unbilled_absence_fine'],
+        'total_payable_with_fines': total_payable_with_fines,
         'total_invoiced': total_invoiced,
         'total_paid': total_paid,
         'unpaid_invoice_balance': unpaid_invoice_balance,
@@ -471,19 +608,22 @@ def calculate_fee_for_title(student, session, title):
     if 'full year' in title_lower or 'composite' in title_lower or 'remaining' in title_lower or 'annual balance' in title_lower:
         ann = calculate_student_annual_fee(student, session)
         net_annual = float(ann['net_annual_total'])
+        absence_fine = float(ann['absence_fine_total'])
+        total_payable = float(ann['total_payable_with_fines'])
         total_paid = float(ann['total_paid'])
         remaining_due = float(ann['remaining_annual_due'])
 
-        if total_paid > 0:
+        if total_paid > 0 or absence_fine > 0:
             suggested_amount = remaining_due
+            fine_part = f" + Absence Fines: ৳{absence_fine:,.2f}" if absence_fine > 0 else ""
             explanation = (
                 f"Remaining Annual Fee Balance: ৳{remaining_due:,.2f} "
-                f"(Net Annual Total: ৳{net_annual:,.2f} − Already Paid: ৳{total_paid:,.2f})"
+                f"(Net Annual Total: ৳{net_annual:,.2f}{fine_part} − Already Paid: ৳{total_paid:,.2f})"
             )
             if remaining_due <= 0:
                 explanation = f"All annual fees for {session.name} have already been fully paid (৳{total_paid:,.2f} paid). Balance due: ৳0.00."
         else:
-            suggested_amount = net_annual
+            suggested_amount = total_payable
             explanation = f"Full Year Fee for {student.get_privilege_display()} ({ann['waiver_info']['description']})"
 
         return {
@@ -495,11 +635,36 @@ def calculate_fee_for_title(student, session, title):
             'privilege_display': student.get_privilege_display(),
             'standard_amount': float(ann['standard_annual_total']),
             'discount_amount': float(ann['total_discount']),
+            'absence_fine_amount': absence_fine,
             'net_amount': float(suggested_amount),
             'amount': float(suggested_amount),
             'total_paid': total_paid,
             'remaining_annual_due': remaining_due,
             'explanation': explanation,
+        }
+
+    if 'absence' in title_lower:
+        abs_summary = get_student_absence_fine_summary(student, session)
+        unbilled_amt = float(abs_summary['unbilled_absence_fine'])
+        return {
+            'success': True,
+            'status': 'success',
+            'student_name': student.full_name,
+            'class_name': class_level.name if class_level else '',
+            'privilege': privilege,
+            'privilege_display': student.get_privilege_display(),
+            'standard_amount': float(abs_summary['absence_fine_total']),
+            'discount_amount': 0.0,
+            'discount_percent': 0.0,
+            'net_amount': unbilled_amt,
+            'amount': unbilled_amt,
+            'is_tuition': False,
+            'explanation': (
+                f"{abs_summary['unbilled_absence_days']} unbilled absent day(s) × "
+                f"৳{float(abs_summary['fine_per_day']):,.2f}/day "
+                f"(Total Fines: ৳{float(abs_summary['absence_fine_total']):,.2f}, "
+                f"Already Invoiced: ৳{float(abs_summary['invoiced_absence_fine']):,.2f})"
+            ),
         }
 
     # Find matching fee structure

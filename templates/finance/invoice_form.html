@@ -588,7 +588,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
             let quickPresets = '';
             if (!isFullyPaid) {
-                if (isMonthly) {
+                if (item.is_absence_fine) {
+                    const buttons = [];
+                    if (item.remaining_qty > 0) {
+                        buttons.push(`<button type="button" class="btn btn-outline-danger py-0 px-1 btn-qty-preset fw-semibold" data-qty="${item.remaining_qty}">All Unbilled (${item.remaining_qty} day${item.remaining_qty > 1 ? 's' : ''})</button>`);
+                    }
+                    if (buttons.length > 0) {
+                        quickPresets = `<div class="btn-group btn-group-sm mt-1" role="group">${buttons.join('')}</div>`;
+                    }
+                } else if (isMonthly) {
                     const presetQtys = [1, 3, 6, 12];
                     const buttons = [];
                     presetQtys.forEach(pq => {
@@ -632,9 +640,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            const freqBadge = isMonthly ? '<span class="badge bg-info-subtle text-info border">Monthly</span>' :
+            const freqBadge = item.is_absence_fine ? '<span class="badge bg-danger-subtle text-danger border">Absence Fine</span>' :
+                              (isMonthly ? '<span class="badge bg-info-subtle text-info border">Monthly</span>' :
                               (isTerm ? '<span class="badge bg-primary-subtle text-primary border">Per Term</span>' :
-                              '<span class="badge bg-light text-dark border">Annual</span>');
+                              '<span class="badge bg-light text-dark border">Annual</span>'));
 
             html += `
                 <tr class="fee-item-row ${isFullyPaid ? 'table-light is-fully-paid-row' : ''}" style="${isFullyPaid ? 'opacity: 0.65;' : ''}" data-category-id="${item.category_id || ''}" data-is-tuition="${item.is_tuition}" data-discount-pct="${item.discount_percent}" data-is-fully-paid="${isFullyPaid}" data-remaining-qty="${item.remaining_qty}">

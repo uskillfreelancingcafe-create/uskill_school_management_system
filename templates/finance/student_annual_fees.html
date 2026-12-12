@@ -69,6 +69,39 @@
     </div>
 </div>
 
+<!-- Daily Absence Fine Policy Banner -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4 border-start border-4 border-danger">
+    <div class="card-body p-3 p-md-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1">
+                    <i class="bi bi-calendar-x-fill me-1"></i> Absence Fine Policy
+                </span>
+                <strong class="text-dark">৳{{ absence_fine_rate|floatformat:2 }} per absent day</strong>
+            </div>
+            <small class="text-muted d-block mt-1">
+                Student absence fines are automatically calculated from unexcused absences and added to each student's dues
+                {% if total_absence_fines > 0 %}
+                &bull; Selection total: <strong class="text-danger">৳{{ total_absence_fines|floatformat:2 }}</strong> ({{ total_absent_days }} absent day{{ total_absent_days|pluralize }})
+                {% endif %}
+            </small>
+        </div>
+        {% if is_admin_user %}
+        <form method="post" class="d-flex align-items-center gap-2 m-0 flex-wrap">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_absence_fine">
+            <label for="id_absence_fine_rate" class="small fw-semibold text-muted mb-0 text-nowrap">Fine / Day (৳):</label>
+            <input type="number" id="id_absence_fine_rate" name="absence_fine_per_day"
+                   value="{{ absence_fine_rate|stringformat:'.2f' }}" min="0" step="0.01"
+                   class="form-control form-control-sm bg-light" style="width: 110px;" required>
+            <button type="submit" class="btn btn-sm btn-danger fw-semibold px-3">
+                <i class="bi bi-check-lg me-1"></i> Update Rate
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Filter Selection Bar -->
 <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
     <div class="card-body p-3 p-md-4">
@@ -160,6 +193,7 @@
                         <th>Privilege</th>
                         <th class="text-end">Standard Fee</th>
                         <th class="text-end">Privilege Discount</th>
+                        <th class="text-end text-danger-emphasis">Absence Fine</th>
                         <th class="text-end text-primary">Net Total Fee / Yr</th>
                         <th class="text-end text-muted">Invoiced</th>
                         <th class="text-end text-success">Paid</th>
@@ -203,6 +237,14 @@
                             <small class="d-block text-muted" style="font-size: 0.72rem;">{{ row.waiver_info.description }}</small>
                             {% else %}
                             <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end fw-semibold">
+                            {% if row.absence_fine_total > 0 %}
+                            <span class="text-danger">+৳{{ row.absence_fine_total|floatformat:2 }}</span>
+                            <small class="d-block text-muted" style="font-size: 0.72rem;">{{ row.absent_days }} day{{ row.absent_days|pluralize }} &times; ৳{{ row.absence_fine_per_day|floatformat:0 }}</small>
+                            {% else %}
+                            <span class="text-muted">৳0.00</span>
                             {% endif %}
                         </td>
                         <td class="text-end fw-bold text-primary fs-6">
@@ -297,10 +339,10 @@
                                                     </tbody>
                                                     <tfoot class="table-light fw-bold">
                                                         <tr>
-                                                            <td colspan="3" class="text-end">Annual Totals:</td>
+                                                            <td colspan="3" class="text-end">Total Payable (Fees + Absence Fines):</td>
                                                             <td class="text-end text-muted">৳{{ row.standard_annual_total|floatformat:2 }}</td>
                                                             <td class="text-end text-warning-emphasis">-৳{{ row.total_discount|floatformat:2 }}</td>
-                                                            <td class="text-end text-primary fs-6">৳{{ row.net_annual_total|floatformat:2 }}</td>
+                                                            <td class="text-end text-primary fs-6">৳{{ row.total_payable_with_fines|floatformat:2 }}</td>
                                                         </tr>
                                                     </tfoot>
                                                 </table>
@@ -335,7 +377,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="11" class="text-center py-5 text-muted">
+                        <td colspan="12" class="text-center py-5 text-muted">
                             <i class="bi bi-people fs-1 d-block mb-2 text-muted"></i>
                             No enrolled students found matching the selected filters.
                         </td>

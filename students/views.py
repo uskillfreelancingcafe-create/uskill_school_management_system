@@ -430,10 +430,16 @@ def student_portal(request, slug=None):
     enrollments = student.enrollments.select_related('session', 'class_level', 'section')
     current_enrollment = enrollments.filter(session__is_current=True).first() or enrollments.first()
 
+    from decimal import Decimal
+    from finance.services import get_student_absence_fine_summary
+
     invoices = student.invoices.all().order_by('-due_date')
-    total_invoiced = sum(inv.total_amount for inv in invoices)
-    total_paid = sum(inv.total_paid for inv in invoices)
-    total_due = total_invoiced - total_paid
+    total_invoiced = sum((Decimal(str(inv.total_amount)) for inv in invoices), Decimal('0.00'))
+    total_paid = sum((Decimal(str(inv.total_paid)) for inv in invoices), Decimal('0.00'))
+    unpaid_invoice_due = max(Decimal('0.00'), total_invoiced - total_paid)
+    absence_summary = get_student_absence_fine_summary(student)
+    unbilled_absence_fine = absence_summary['unbilled_absence_fine']
+    total_due = unpaid_invoice_due + unbilled_absence_fine
 
     marks = StudentMark.objects.filter(student=student).select_related(
         'exam_subject__exam', 'exam_subject__subject'
@@ -513,6 +519,12 @@ def student_portal(request, slug=None):
         'total_invoiced': total_invoiced,
         'total_paid': total_paid,
         'total_due': total_due,
+        'unpaid_invoice_due': unpaid_invoice_due,
+        'absence_summary': absence_summary,
+        'absent_days': absence_summary['absent_days'],
+        'absence_fine_per_day': absence_summary['fine_per_day'],
+        'absence_fine_total': absence_summary['absence_fine_total'],
+        'unbilled_absence_fine': unbilled_absence_fine,
         'marks': marks,
         'exams_data': exams_data,
         'attendance_rate': attendance_rate,

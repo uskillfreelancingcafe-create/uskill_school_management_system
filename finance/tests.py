@@ -1432,6 +1432,246 @@ class MultiItemInvoiceAndPartialPaymentTests(TestCase):
         self.assertIn("Already Settled", after_data['explanation'])
 
 
+class AbsenceFineTests(TestCase):
+    def setUp(self):
+        from core.models import School, SchoolSetting
+        self.school = School.objects.create(name="Sample School", slug="sample", is_active=True)
+        self.setting = SchoolSetting.objects.create(
+            school=self.school,
+            school_name="Sample School",
+        )
+        self.admin_user = User.objects.create_user(
+            username='abs_admin',
+            password='password123',
+            role=User.Role.ADMIN,
+            school=self.school,
+        )
+        self.accountant_user = User.objects.create_user(
+            username='abs_accountant',
+            password='password123',
+            role=User.Role.ACCOUNTANT,
+            school=self.school,
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school,
+            name="2026-2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        self.cls = ClassLevel.objects.create(school=self.school, name="Class 6", numeric_order=6)
+        self.sec = Section.objects.create(class_level=self.cls, name="A")
+        self.student_user = User.objects.create_user(
+            username='abs_student',
+            password='password123',
+            role=User.Role.STUDENT,
+            school=self.school,
+        )
+        self.student = Student.objects.create(
+            school=self.school,
+            user=self.student_user,
+            admission_number="ADM-ABS-001",
+            first_name="Rafiq",
+            last_name="Islam",
+            gender="M",
+            parent_name="Karim Islam",
+            parent_phone="01711111111",
+            address="Dhaka",
+        )
+        StudentEnrollment.objects.create(
+            student=self.student,
+            session=self.session,
+            class_level=self.cls,
+            section=self.sec,
+            roll_number=1,
+        )
+
+    def _login_into_school(self, user, role):
+        self.client.force_login(user)
+        session = self.client.session
+        session['current_school_slug'] = self.school.slug
+        session['login_role'] = role
+        session.save()
+
+    def test_default_30_taka_absence_fine_added_to_student_dues(self):
+        from attendance.models import StudentAttendance
+        # Default rate is 30.00
+        self.assertEqual(self.setting.absence_fine_per_day, Decimal('30.00'))
+
+        # 3 ABSENT days + 1 EXCUSED + 1 PRESENT -> only 3 days should be fined (90.00)
+        for day in [1, 2, 3]:
+            StudentAttendance.objects.create(
+                school=self.school,
+                student=self.student,
+                session=self.session,
+                class_level=self.cls,
+                section=self.sec,
+                date=date(2026, 5, day),
+                status='ABSENT',
+            )
+        StudentAttendance.objects.create(
+            school=self.school,
+            student=self.student,
+            session=self.session,
+            class_level=self.cls,
+            section=self.sec,
+            date=date(2026, 5, 4),
+            status='EXCUSED',
+        )
+        StudentAttendance.objects.create(
+            school=self.school,
+            student=self.student,
+            session=self.session,
+            class_level=self.cls,
+            section=self.sec,
+            date=date(2026, 5, 5),
+            status='PRESENT',
+        )
+
+        ann = calculate_student_annual_fee(self.student, self.session)
+        self.assertEqual(ann['absent_days'], 3)
+        self.assertEqual(ann['absence_fine_per_day'], Decimal('30.00'))
+        self.assertEqual(ann['absence_fine_total'], Decimal('90.00'))
+        self.assertEqual(ann['remaining_annual_due'], ann['net_annual_total'] + Decimal('90.00'))
+
+        # Student portal reflects the 90.00 absence fine in total_due immediately
+        self._login_into_school(self.student_user, 'student')
+        res = self.client.get(reverse('student_portal'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['total_due'], Decimal('90.00'))
+        self.assertEqual(res.context['absence_fine_total'], Decimal('90.00'))
+        self.assertContains(res, "90.00")
+
+    def test_admin_can_configure_absence_fine_but_non_admin_cannot(self):
+        from attendance.models import StudentAttendance
+        StudentAttendance.objects.create(
+            school=self.school,
+            student=self.student,
+            session=self.session,
+            class_level=self.cls,
+            section=self.sec,
+            date=date(2026, 6, 1),
+            status='ABSENT',
+        )
+        StudentAttendance.objects.create(
+            school=self.school,
+            student=self.student,
+            session=self.session,
+            class_level=self.cls,
+            section=self.sec,
+            date=date(2026, 6, 2),
+            status='ABSENT',
+        )
+
+        # Accountant cannot change absence fine rate
+        self._login_into_school(self.accountant_user, 'school_admin')
+        res_acc = self.client.post(reverse('student_annual_fees'), {
+            'action': 'update_absence_fine',
+            'absence_fine_per_day': '50.00',
+        }, follow=True)
+        self.assertEqual(res_acc.status_code, 200)
+        self.setting.refresh_from_db()
+        self.assertEqual(self.setting.absence_fine_per_day, Decimal('30.00'))
+
+        # Admin updates rate via student_annual_fees to 50.00
+        self._login_into_school(self.admin_user, 'school_admin')
+        res_adm = self.client.post(reverse('student_annual_fees'), {
+            'action': 'update_absence_fine',
+            'absence_fine_per_day': '50.00',
+        }, follow=True)
+        self.assertEqual(res_adm.status_code, 200)
+        self.setting.refresh_from_db()
+        self.assertEqual(self.setting.absence_fine_per_day, Decimal('50.00'))
+
+        ann = calculate_student_annual_fee(self.student, self.session)
+        self.assertEqual(ann['absence_fine_total'], Decimal('100.00'))
+        self.assertEqual(ann['remaining_annual_due'], ann['net_annual_total'] + Decimal('100.00'))
+
+        # Admin updates rate via school_settings to 0.00 (disables fine)
+        res_set = self.client.post(reverse('school_settings'), {
+            'action': 'update_school',
+            'school_name': 'Sample School',
+            'absence_fine_per_day': '0.00',
+        }, follow=True)
+        self.assertEqual(res_set.status_code, 200)
+        self.setting.refresh_from_db()
+        self.assertEqual(self.setting.absence_fine_per_day, Decimal('0.00'))
+
+        ann_zero = calculate_student_annual_fee(self.student, self.session)
+        self.assertEqual(ann_zero['absence_fine_total'], Decimal('0.00'))
+        self.assertEqual(ann_zero['remaining_annual_due'], ann_zero['net_annual_total'])
+
+    def test_invoicing_and_paying_absence_fine_prevents_double_counting(self):
+        import json
+        from attendance.models import StudentAttendance
+        for day in [10, 11, 12]:
+            StudentAttendance.objects.create(
+                school=self.school,
+                student=self.student,
+                session=self.session,
+                class_level=self.cls,
+                section=self.sec,
+                date=date(2026, 7, day),
+                status='ABSENT',
+            )
+
+        self._login_into_school(self.admin_user, 'school_admin')
+
+        # 1. api_student_fee_items includes Absence Fine with 3 days * 30.00 = 90.00
+        res_items = self.client.get(reverse('api_student_fee_items'), {
+            'student': self.student.id,
+            'session': self.session.id,
+        })
+        self.assertEqual(res_items.status_code, 200)
+        items_data = res_items.json()
+        abs_item = next(i for i in items_data['fee_items'] if i.get('is_absence_fine'))
+        self.assertEqual(abs_item['base_unit_price'], 30.0)
+        self.assertEqual(abs_item['default_qty'], 3)
+        self.assertTrue(abs_item['default_checked'])
+
+        # 2. Invoice all 3 absent days (must NOT cap quantity to 1)
+        payload = [{
+            'category_id': abs_item['category_id'],
+            'description': 'Absence Fine',
+            'unit_price': 30.0,
+            'quantity': 3,
+            'discount_amount': 0.0,
+        }]
+        res_create = self.client.post(reverse('invoice_create'), {
+            'student': self.student.id,
+            'session': self.session.id,
+            'title': 'CUSTOM',
+            'custom_title': 'Absence Fine Settlement',
+            'total_amount': '90.00',
+            'due_date': '2026-07-31',
+            'invoice_items_json': json.dumps(payload),
+        }, follow=True)
+        self.assertEqual(res_create.status_code, 200)
+        inv = FeeInvoice.objects.get(student=self.student, session=self.session)
+        self.assertEqual(inv.total_amount, Decimal('90.00'))
+        self.assertEqual(inv.items.first().quantity, Decimal('3.00'))
+
+        # 3. Student portal must still show total_due == 90.00 (not 180.00) while unpaid
+        self._login_into_school(self.student_user, 'student')
+        portal_unpaid = self.client.get(reverse('student_portal'))
+        self.assertEqual(portal_unpaid.context['total_due'], Decimal('90.00'))
+        self.assertEqual(portal_unpaid.context['unbilled_absence_fine'], Decimal('0.00'))
+
+        # 4. Pay invoice -> student portal total_due becomes 0.00 and annual due returns to catalog fees
+        FeePayment.objects.create(
+            school=self.school,
+            invoice=inv,
+            amount_paid=Decimal('90.00'),
+            payment_method='CASH',
+            payment_date=date(2026, 7, 15),
+        )
+        portal_paid = self.client.get(reverse('student_portal'))
+        self.assertEqual(portal_paid.context['total_due'], Decimal('0.00'))
+
+        ann_paid = calculate_student_annual_fee(self.student, self.session)
+        self.assertEqual(ann_paid['remaining_annual_due'], ann_paid['net_annual_total'])
+
+
 
 
 

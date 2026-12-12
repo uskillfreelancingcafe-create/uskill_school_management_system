@@ -43,11 +43,14 @@ def student_attendance(request):
 
         # Handle POST: Save attendance in bulk
         if request.method == 'POST':
+            absent_marked = 0
             with transaction.atomic():
                 for enr in enrollments:
                     student_id = enr.student.id
                     status = request.POST.get(f'status_{student_id}', 'PRESENT')
                     note = request.POST.get(f'note_{student_id}', '').strip()
+                    if status == 'ABSENT':
+                        absent_marked += 1
 
                     rec, _ = StudentAttendance.objects.update_or_create(
                         student=enr.student,
@@ -66,7 +69,13 @@ def student_attendance(request):
                         rec.school = school
                         rec.save()
 
-            messages.success(request, f"Attendance saved successfully for {class_level.name} - Section {section.name} on {selected_date}!")
+            from finance.services import get_school_absence_fine_rate
+            fine_rate = get_school_absence_fine_rate(school)
+            fine_msg = ""
+            if absent_marked > 0 and fine_rate > 0:
+                fine_msg = f" Absence fine of ৳{fine_rate:,.2f}/day applied to {absent_marked} absent student(s)' dues."
+
+            messages.success(request, f"Attendance saved successfully for {class_level.name} - Section {section.name} on {selected_date}!{fine_msg}")
             return redirect(f"{request.path}?date={selected_date}&session={session.id}&class_level={class_level.id}&section={section.id}")
 
         # Existing attendance records for this date
