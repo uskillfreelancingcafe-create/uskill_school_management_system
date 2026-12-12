@@ -1821,8 +1821,10 @@ class SidebarAndTabsContrastTests(TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.content.decode('utf-8')
 
+        # Desktop .sidebar.offcanvas-md must keep dark background instead of Bootstrap transparent override
+        self.assertIn('background-color: #1e293b !important;', html)
         # Top-left school header and nav link stay bright white on dark sidebar
-        self.assertIn('class="sidebar-brand-motto d-block">Learn &amp; Lead</small>', html)
+        self.assertIn('class="sidebar-brand-motto d-block mt-1">Learn &amp; Lead</small>', html)
         self.assertIn(f'href="/s/{school.slug}/dashboard/" class="nav-link fw-semibold text-white"', html)
 
         # Dashboard tabs do not have !important Bootstrap text-* utilities colliding with .active pill bg
