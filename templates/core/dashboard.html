@@ -49,6 +49,19 @@
 
 {% if user.is_authenticated and not is_public_mode and not is_website_admin_mode and not is_public_view %}
 <!-- Section Switcher Tabs / Filter Pills -->
+<style>
+    #dashboardNavTabs .dashboard-tab-students:not(.active) { color: #1d4ed8; }
+    #dashboardNavTabs .dashboard-tab-staff:not(.active) { color: #15803d; }
+    #dashboardNavTabs .dashboard-tab-finance:not(.active) { color: #b45309; }
+    #dashboardNavTabs .nav-link.active {
+        color: #ffffff !important;
+        background-color: #2563eb !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+    #dashboardNavTabs .nav-link:focus {
+        box-shadow: none;
+    }
+</style>
 <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 bg-white">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <ul class="nav nav-pills gap-2" id="dashboardNavTabs" role="tablist">
@@ -58,17 +71,17 @@
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link fw-semibold px-3 py-2 text-primary" data-section="students" onclick="filterDashboardSection('students')">
+                <button class="nav-link fw-semibold px-3 py-2 dashboard-tab-students" data-section="students" onclick="filterDashboardSection('students')">
                     <i class="bi bi-people-fill me-1"></i> Students &amp; Academics
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link fw-semibold px-3 py-2 text-success" data-section="staff" onclick="filterDashboardSection('staff')">
+                <button class="nav-link fw-semibold px-3 py-2 dashboard-tab-staff" data-section="staff" onclick="filterDashboardSection('staff')">
                     <i class="bi bi-person-badge-fill me-1"></i> Staff &amp; Faculty
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link fw-semibold px-3 py-2 text-warning-emphasis" data-section="finance" onclick="filterDashboardSection('finance')">
+                <button class="nav-link fw-semibold px-3 py-2 dashboard-tab-finance" data-section="finance" onclick="filterDashboardSection('finance')">
                     <i class="bi bi-wallet2 me-1"></i> Finance &amp; Accounts
                 </button>
             </li>

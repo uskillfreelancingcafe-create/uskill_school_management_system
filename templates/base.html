@@ -72,7 +72,7 @@
         }
 
         .sidebar .nav-link {
-            color: #94a3b8;
+            color: #e2e8f0;
             font-size: 0.95rem;
             padding: 0.75rem 1.25rem;
             border-radius: 6px;
@@ -83,13 +83,15 @@
             transition: all 0.15s ease;
         }
 
-        .sidebar .nav-link:hover {
-            color: #fff;
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link:focus {
+            color: #ffffff;
             background: #334155;
+            outline: none;
         }
 
         .sidebar .nav-link.active {
-            color: #fff;
+            color: #ffffff;
             background: #334155;
             font-weight: 600;
             border-left: 3.5px solid #3b82f6;
@@ -104,8 +106,42 @@
             font-size: 0.75rem;
             text-transform: uppercase;
             letter-spacing: 1px;
-            color: #64748b;
+            color: #94a3b8;
             padding: 1rem 1.25rem 0.25rem;
+        }
+
+        .sidebar-brand-motto {
+            color: #cbd5e1;
+            font-size: 0.75rem;
+        }
+
+        .nav-pills .nav-link {
+            color: #334155;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .nav-pills .nav-link:hover {
+            color: #0f172a;
+            background-color: #f1f5f9;
+        }
+
+        .nav-pills .nav-link.active,
+        .nav-pills .nav-link.active:hover,
+        .nav-pills .nav-link.active:focus {
+            color: #ffffff !important;
+            background-color: #2563eb !important;
+        }
+
+        .nav-pills .nav-link:focus,
+        .nav-tabs .nav-link:focus {
+            box-shadow: none;
+        }
+
+        .nav-pills .nav-link:focus-visible,
+        .nav-tabs .nav-link:focus-visible,
+        .sidebar .nav-link:focus-visible {
+            outline: 2px solid #93c5fd;
+            outline-offset: 2px;
         }
 
         .main-content {
@@ -154,13 +190,13 @@
                     <i class="bi bi-shield-shaded text-danger fs-4"></i>
                     <div class="text-truncate">
                         <h6 class="m-0 fw-bold text-white text-truncate" id="sidebarNavLabel">uSkill</h6>
-                        <small class="text-secondary d-block text-truncate" style="font-size: 0.75rem;">School Management System</small>
+                        <small class="sidebar-brand-motto d-block text-truncate">School Management System</small>
                     </div>
                     {% else %}
-                    <i class="bi bi-mortarboard-fill text-primary fs-4"></i>
+                    <i class="bi bi-mortarboard-fill fs-4" style="color: #60a5fa;"></i>
                     <div class="text-truncate">
                         <h6 class="m-0 fw-bold text-white text-truncate" id="sidebarNavLabel">{{ school.school_name }}</h6>
-                        <small class="text-secondary d-block text-truncate" style="font-size: 0.75rem;">{{ school.school_motto|default:"School Management" }}</small>
+                        <small class="sidebar-brand-motto d-block text-truncate">{{ school.school_motto|default:"School Management" }}</small>
                     </div>
                     {% endif %}
                 </div>
@@ -173,12 +209,12 @@
                 <h5 class="m-0 fw-bold text-white text-truncate px-2">
                     <i class="bi bi-shield-shaded text-danger me-2"></i>uSkill
                 </h5>
-                <small class="text-secondary">School Management System</small>
+                <small class="sidebar-brand-motto d-block">School Management System</small>
                 {% else %}
                 <h5 class="m-0 fw-bold text-white text-truncate px-2">
-                    <i class="bi bi-mortarboard-fill text-primary me-2"></i>{{ school.school_name }}
+                    <i class="bi bi-mortarboard-fill me-2" style="color: #60a5fa;"></i>{{ school.school_name }}
                 </h5>
-                <small class="text-secondary">{{ school.school_motto|default:"School Management" }}</small>
+                <small class="sidebar-brand-motto d-block">{{ school.school_motto|default:"School Management" }}</small>
                 {% endif %}
             </div>
 
@@ -318,7 +354,7 @@
 
                 {% else %}
                 <!-- Staff / Admin Navigation -->
-                <a href="{% url 'dashboard' %}" class="nav-link">
+                <a href="{% if school.slug and school.slug != 'platform' and '/s/' in request.path %}{% url 'school_dashboard' slug=school.slug %}{% else %}{% url 'dashboard' %}{% endif %}" class="nav-link fw-semibold text-white">
                     <i class="bi bi-speedometer2"></i> {{ school.school_name|default:"Dashboard" }}
                 </a>
 
@@ -536,11 +572,11 @@
                             aria-label="Toggle navigation">
                             <i class="bi bi-list fs-4"></i>
                         </button>
-                        <span class="navbar-brand text-muted fs-6 m-0 text-truncate">
+                        <span class="navbar-brand text-dark fs-6 m-0 text-truncate">
                             {% if request.session.login_role == 'website_admin' or is_website_admin_mode %}
-                            <i class="bi bi-shield-shaded text-danger me-1"></i> <span class="d-none d-sm-inline">Platform: </span><strong>uSkill Control Center</strong>
+                            <i class="bi bi-shield-shaded text-danger me-1"></i> <span class="d-none d-sm-inline text-secondary">Platform: </span><strong class="text-dark">uSkill Control Center</strong>
                             {% else %}
-                            <i class="bi bi-calendar3 me-1"></i> <span class="d-none d-sm-inline">Academic Session: </span><strong>{{ active_session.name|default:"2026-2027" }}</strong>
+                            <i class="bi bi-calendar3 text-primary me-1"></i> <span class="d-none d-sm-inline text-secondary">Academic Session: </span><strong class="text-dark">{{ active_session.name|default:"2026-2027" }}</strong>
                             {% endif %}
                         </span>
                     </div>

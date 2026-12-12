@@ -1796,6 +1796,42 @@ class MultiTabSessionTests(TestCase):
         self.assertEqual(res2.context['student'].id, st2.id)
 
 
+class SidebarAndTabsContrastTests(TestCase):
+    def test_school_dashboard_top_bar_and_tabs_contrast(self):
+        school = School.objects.create(
+            name="Sunrise High",
+            slug="sunrise",
+            motto="Learn & Lead",
+            is_active=True,
+        )
+        User = get_user_model()
+        admin = User.objects.create_user(
+            username="sunrise_admin",
+            password="password123",
+            role=User.Role.ADMIN,
+            school=school,
+        )
+        self.client.force_login(admin)
+        session = self.client.session
+        session['current_school_slug'] = school.slug
+        session['login_role'] = 'school_admin'
+        session.save()
+
+        res = self.client.get(reverse('school_dashboard', kwargs={'slug': school.slug}))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+
+        # Top-left school header and nav link stay bright white on dark sidebar
+        self.assertIn('class="sidebar-brand-motto d-block">Learn &amp; Lead</small>', html)
+        self.assertIn(f'href="/s/{school.slug}/dashboard/" class="nav-link fw-semibold text-white"', html)
+
+        # Dashboard tabs do not have !important Bootstrap text-* utilities colliding with .active pill bg
+        self.assertIn('class="nav-link fw-semibold px-3 py-2 dashboard-tab-students"', html)
+        self.assertIn('class="nav-link fw-semibold px-3 py-2 dashboard-tab-staff"', html)
+        self.assertIn('class="nav-link fw-semibold px-3 py-2 dashboard-tab-finance"', html)
+        self.assertIn('color: #ffffff !important;', html)
+
+
 
 
 
