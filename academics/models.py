@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from django.conf import settings
 
@@ -6,6 +7,12 @@ class ClassLevel(models.Model):
     school = models.ForeignKey('core.School', on_delete=models.CASCADE, null=True, blank=True, related_name='classes')
     name = models.CharField(max_length=50, help_text="e.g. Grade 10")
     numeric_order = models.PositiveSmallIntegerField(help_text="For ordering (e.g. 10 for Grade 10)")
+    absence_fine_per_day = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal('30.00'),
+        help_text="Fine charged per absent day for students in this class/grade (e.g. 30.00 Taka). Set to 0.00 to disable."
+    )
 
     class Meta:
         ordering = ['numeric_order']

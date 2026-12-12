@@ -56,7 +56,7 @@
                 </div>
 
                 <!-- Assigned Subjects -->
-                <div>
+                <div class="mb-3">
                     <small class="text-muted text-uppercase fw-bold d-block mb-2">Assigned Subjects</small>
                     <div class="d-flex flex-wrap gap-1">
                         {% for cs in item.subjects %}
@@ -66,6 +66,23 @@
                         {% empty %}
                         <small class="text-muted fst-italic">No subjects mapped yet.</small>
                         {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Per-Class Daily Absence Fine -->
+                <div class="pt-2 border-top d-flex justify-content-between align-items-center">
+                    <small class="text-muted fw-semibold">Daily Absence Fine</small>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                            ৳{{ item.class_level.absence_fine_per_day|floatformat:2 }}/day
+                        </span>
+                        {% if is_admin_user %}
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                data-bs-toggle="modal" data-bs-target="#editClassFineModal{{ item.class_level.id }}"
+                                title="Set Absence Fine for {{ item.class_level.name }}">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -78,6 +95,36 @@
             </div>
         </div>
     </div>
+
+    {% if is_admin_user %}
+    <!-- Modal: Edit Absence Fine for {{ item.class_level.name }} -->
+    <div class="modal fade" id="editClassFineModal{{ item.class_level.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow rounded-4">
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title fw-bold">Absence Fine — {{ item.class_level.name }}</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_class_absence_fine">
+                    <input type="hidden" name="class_id" value="{{ item.class_level.id }}">
+                    <div class="modal-body py-3">
+                        <label class="form-label small fw-semibold text-muted">Daily Fine per Absent Day (৳)</label>
+                        <input type="number" name="absence_fine_per_day" min="0" step="0.01"
+                               value="{{ item.class_level.absence_fine_per_day|stringformat:'.2f' }}"
+                               class="form-control" required>
+                        <small class="text-muted d-block mt-1">Set to 0.00 to disable absence fines for {{ item.class_level.name }}.</small>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-danger fw-semibold">Save Rate</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     {% empty %}
     <div class="col-12 text-center py-5">
         <div class="text-muted">

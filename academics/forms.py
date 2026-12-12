@@ -1,14 +1,37 @@
+from decimal import Decimal
 from django import forms
+from django.core.exceptions import ValidationError
 from .models import ClassLevel, Section, Subject, ClassSubject, ClassPeriod, TimetableEntry
 
 class ClassLevelForm(forms.ModelForm):
+    absence_fine_per_day = forms.DecimalField(
+        required=False,
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0.00'),
+        initial=Decimal('30.00'),
+        label='Absence Fine Per Day (৳)',
+        help_text="Fine charged per absent day for students in this class (default ৳30.00). Set to 0.00 to disable.",
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01', 'placeholder': '30.00'}),
+    )
+
     class Meta:
         model = ClassLevel
-        fields = ['name', 'numeric_order']
+        fields = ['name', 'numeric_order', 'absence_fine_per_day']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'e.g. Grade 10 or Class 6'}),
             'numeric_order': forms.NumberInput(attrs={'placeholder': 'e.g. 10'}),
         }
+
+    def clean_absence_fine_per_day(self):
+        val = self.cleaned_data.get('absence_fine_per_day')
+        if val is None:
+            if self.instance and self.instance.pk and self.instance.absence_fine_per_day is not None:
+                return self.instance.absence_fine_per_day
+            return Decimal('30.00')
+        if val < 0:
+            raise ValidationError("Absence fine per day cannot be negative.")
+        return val
 
 
 class SectionForm(forms.ModelForm):

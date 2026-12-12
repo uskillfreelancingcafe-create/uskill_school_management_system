@@ -20,6 +20,7 @@ from accounts.decorators import admin_required, teacher_required
 @teacher_required
 def class_list(request):
     school = getattr(request, 'school', None)
+    is_admin_user = bool(request.user.is_superuser or getattr(request.user, 'is_school_admin', False))
     classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).prefetch_related('sections', 'class_subjects__subject').order_by('numeric_order')
     class_form = ClassLevelForm()
     section_form = SectionForm(school=school)
@@ -41,6 +42,24 @@ def class_list(request):
                 sec = section_form.save()
                 messages.success(request, f"Section '{sec.name}' added to {sec.class_level.name}!")
                 return redirect('class_list')
+        elif action == 'update_class_absence_fine':
+            if not is_admin_user:
+                messages.error(request, "Only School Administrators can update class absence fines.")
+                return redirect('class_list')
+            from decimal import Decimal
+            class_id = request.POST.get('class_id')
+            cl = get_object_or_404(ClassLevel.objects.filter(get_tenant_school_filter(school)), id=class_id)
+            raw_rate = (request.POST.get('absence_fine_per_day') or '').strip()
+            try:
+                new_rate = Decimal(raw_rate)
+                if new_rate < Decimal('0.00'):
+                    raise ValueError("Negative rate")
+                cl.absence_fine_per_day = new_rate.quantize(Decimal('0.01'))
+                cl.save(update_fields=['absence_fine_per_day'])
+                messages.success(request, f"Updated absence fine for {cl.name} to ৳{cl.absence_fine_per_day:,.2f} per absent day!")
+            except Exception:
+                messages.error(request, "Please enter a valid non-negative daily absence fine amount.")
+            return redirect('class_list')
 
     # Calculate student count per class for the current session
     class_data = []
@@ -57,6 +76,7 @@ def class_list(request):
         'class_data': class_data,
         'class_form': class_form,
         'section_form': section_form,
+        'is_admin_user': is_admin_user,
     }
     return render(request, 'academics/class_list.html', context)
 

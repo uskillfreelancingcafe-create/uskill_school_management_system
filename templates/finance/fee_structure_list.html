@@ -131,6 +131,34 @@
                             </td>
                         </tr>
                         {% endfor %}
+                        {% if classes %}
+                        <tr class="table-danger-subtle bg-light border-top">
+                            <td class="ps-4 fw-bold text-danger-emphasis">
+                                Absence Fine
+                                <small class="text-muted d-block fw-normal">Added per absent day to student dues</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                    Per Absent Day
+                                </span>
+                            </td>
+                            {% for cl in classes %}
+                            <td class="text-center p-2">
+                                {% if is_admin_user %}
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white text-danger px-2">৳</span>
+                                    <input type="number" step="0.01" min="0"
+                                           name="absence_fine_{{ cl.id }}"
+                                           value="{{ cl.absence_fine_per_day|stringformat:'.2f' }}"
+                                           class="form-control form-control-sm text-end fw-semibold border-danger-subtle">
+                                </div>
+                                {% else %}
+                                <span class="fw-semibold text-danger">৳{{ cl.absence_fine_per_day|floatformat:2 }}</span>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endif %}
                     </tbody>
                     <tfoot class="table-light border-top">
                         <tr>

@@ -109,12 +109,6 @@ class SchoolSetting(models.Model):
     phone = models.CharField(max_length=50, blank=True, null=True)
     email = models.EmailField(blank=True, null=True)
     logo = models.ImageField(upload_to='school_logo/', blank=True, null=True)
-    absence_fine_per_day = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        default=Decimal('30.00'),
-        help_text="Fine added to student dues for each absent day (e.g. 30.00 Taka). Set to 0.00 to disable."
-    )
 
     def __str__(self):
         return self.school_name

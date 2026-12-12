@@ -69,11 +69,11 @@ def student_attendance(request):
                         rec.school = school
                         rec.save()
 
-            from finance.services import get_school_absence_fine_rate
-            fine_rate = get_school_absence_fine_rate(school)
+            from finance.services import get_class_absence_fine_rate
+            fine_rate = get_class_absence_fine_rate(class_level)
             fine_msg = ""
             if absent_marked > 0 and fine_rate > 0:
-                fine_msg = f" Absence fine of ৳{fine_rate:,.2f}/day applied to {absent_marked} absent student(s)' dues."
+                fine_msg = f" Absence fine of ৳{fine_rate:,.2f}/day ({class_level.name}) applied to {absent_marked} absent student(s)' dues."
 
             messages.success(request, f"Attendance saved successfully for {class_level.name} - Section {section.name} on {selected_date}!{fine_msg}")
             return redirect(f"{request.path}?date={selected_date}&session={session.id}&class_level={class_level.id}&section={section.id}")

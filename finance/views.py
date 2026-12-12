@@ -18,13 +18,36 @@ from .services import (
     calculate_student_annual_fee,
     calculate_fee_for_title,
     get_student_category_breakdown,
-    get_school_absence_fine_rate,
     get_student_absence_fine_summary,
     seed_standard_fee_structures,
     seed_standard_fee_categories,
     get_default_fee_structure_templates_for_class,
     amount_to_taka_words,
 )
+
+
+def _apply_class_absence_fines_from_post(request, classes):
+    """Updates per-class daily absence fine rates from POST form fields `absence_fine_<class_id>`."""
+    updated = 0
+    for cl in classes:
+        raw_val = request.POST.get(f'absence_fine_{cl.id}')
+        if raw_val is None:
+            continue
+        raw_val = raw_val.strip()
+        if raw_val == '':
+            continue
+        try:
+            new_rate = Decimal(raw_val).quantize(Decimal('0.01'))
+            if new_rate < Decimal('0.00'):
+                raise ValueError("Negative absence fine")
+            if cl.absence_fine_per_day != new_rate:
+                cl.absence_fine_per_day = new_rate
+                cl.save(update_fields=['absence_fine_per_day'])
+                updated += 1
+        except Exception:
+            messages.error(request, f"Invalid absence fine value for {cl.name}. Please enter a non-negative amount.")
+            return None
+    return updated
 from accounts.decorators import accountant_required, admin_required
 
 @login_required
@@ -588,9 +611,13 @@ def api_student_fee_items(request):
     abs_summary = get_student_absence_fine_summary(student, session)
     absent_days = abs_summary['absent_days']
     fine_per_day = float(abs_summary['fine_per_day'])
-    if (absent_days > 0 and fine_per_day > 0) or abs_summary['invoiced_absence_fine'] > Decimal('0.00'):
+    if abs_summary['absence_fine_total'] > Decimal('0.00') or abs_summary['invoiced_absence_fine'] > Decimal('0.00'):
         abs_cat = FeeCategory.objects.filter(get_tenant_school_filter(school), name__iexact='Absence Fine').first()
         unbilled_days = abs_summary['unbilled_absence_days']
+        unbilled_unit_price = (
+            float((abs_summary['unbilled_absence_fine'] / Decimal(unbilled_days)).quantize(Decimal('0.01')))
+            if unbilled_days > 0 else fine_per_day
+        )
         invoiced_days = float(abs_summary['invoiced_absence_days'])
         paid_days = float(abs_summary['paid_absence_days'])
         paid_fine = float(abs_summary['paid_absence_fine'])
@@ -604,10 +631,10 @@ def api_student_fee_items(request):
             'frequency_display': f"Absence Fine ({absent_days} {day_unit})",
             'is_tuition': False,
             'is_absence_fine': True,
-            'base_unit_price': fine_per_day,
+            'base_unit_price': unbilled_unit_price,
             'discount_percent': 0.0,
             'unit_discount': 0.0,
-            'net_unit_price': fine_per_day,
+            'net_unit_price': unbilled_unit_price,
             'default_qty': 0 if is_fine_paid else unbilled_days,
             'default_checked': (not is_fine_paid) and unbilled_days > 0,
             'annual_max_qty': absent_days,
@@ -697,47 +724,15 @@ def student_annual_fees(request):
     """
     school = getattr(request, 'school', None)
     is_admin_user = bool(request.user.is_superuser or getattr(request.user, 'is_school_admin', False))
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
 
-    if request.method == 'POST' and request.POST.get('action') == 'update_absence_fine':
+    if request.method == 'POST' and request.POST.get('action') == 'update_class_absence_fines':
         if not is_admin_user:
-            messages.error(request, "Only School Administrators can change the daily absence fine.")
+            messages.error(request, "Only School Administrators can change class absence fines.")
             return redirect('student_annual_fees')
-        raw_rate = (request.POST.get('absence_fine_per_day') or '').strip()
-        try:
-            new_rate = Decimal(raw_rate)
-            if new_rate < Decimal('0.00'):
-                raise ValueError("Negative fine rate")
-        except Exception:
-            messages.error(request, "Please enter a valid non-negative amount for the daily absence fine.")
-            return redirect(request.get_full_path())
-
-        setting = None
-        if school:
-            setting = SchoolSetting.objects.filter(school=school).first()
-            if not setting and getattr(school, 'slug', None) == 'default':
-                setting = SchoolSetting.objects.filter(school__isnull=True).first()
-            if not setting:
-                setting = SchoolSetting.objects.create(
-                    school=school,
-                    school_name=school.name,
-                    school_motto=school.motto,
-                    phone=school.phone,
-                    email=school.email,
-                    address=school.address,
-                    absence_fine_per_day=new_rate.quantize(Decimal('0.01')),
-                )
-        else:
-            setting = SchoolSetting.objects.first() or SchoolSetting.objects.create(
-                absence_fine_per_day=new_rate.quantize(Decimal('0.01'))
-            )
-
-        if setting:
-            setting.absence_fine_per_day = new_rate.quantize(Decimal('0.01'))
-            setting.save()
-        messages.success(
-            request,
-            f"Daily absence fine updated to ৳{new_rate:,.2f} per absent day and applied to student dues."
-        )
+        updated = _apply_class_absence_fines_from_post(request, classes)
+        if updated is not None:
+            messages.success(request, "Class-wise daily absence fines saved and applied to student dues.")
         return redirect(request.get_full_path())
 
     sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
@@ -748,7 +743,6 @@ def student_annual_fees(request):
     if not selected_session:
         selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
 
-    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
     class_id = request.GET.get('class_level')
     section_id = request.GET.get('section')
     privilege_filter = request.GET.get('privilege', '').strip()
@@ -851,8 +845,6 @@ def student_annual_fees(request):
     if class_id:
         sections = sections.filter(class_level_id=class_id)
 
-    absence_fine_rate = get_school_absence_fine_rate(school)
-
     context = {
         'sessions': sessions,
         'selected_session': selected_session,
@@ -869,7 +861,6 @@ def student_annual_fees(request):
         'total_net': total_net,
         'total_absence_fines': total_absence_fines,
         'total_absent_days': total_absent_days,
-        'absence_fine_rate': absence_fine_rate,
         'is_admin_user': is_admin_user,
         'total_invoiced': total_invoiced,
         'total_paid': total_paid,
@@ -889,49 +880,7 @@ def fee_structure_list(request):
     """
     school = getattr(request, 'school', None)
     is_admin_user = bool(request.user.is_superuser or getattr(request.user, 'is_school_admin', False))
-
-    if request.method == 'POST' and request.POST.get('action') == 'update_absence_fine':
-        if not is_admin_user:
-            messages.error(request, "Only School Administrators can change the daily absence fine.")
-            return redirect('student_annual_fees')
-        raw_rate = (request.POST.get('absence_fine_per_day') or '').strip()
-        try:
-            new_rate = Decimal(raw_rate)
-            if new_rate < Decimal('0.00'):
-                raise ValueError("Negative fine rate")
-        except Exception:
-            messages.error(request, "Please enter a valid non-negative amount for the daily absence fine.")
-            return redirect(request.get_full_path())
-
-        setting = None
-        if school:
-            setting = SchoolSetting.objects.filter(school=school).first()
-            if not setting and getattr(school, 'slug', None) == 'default':
-                setting = SchoolSetting.objects.filter(school__isnull=True).first()
-            if not setting:
-                setting = SchoolSetting.objects.create(
-                    school=school,
-                    school_name=school.name,
-                    school_motto=school.motto,
-                    phone=school.phone,
-                    email=school.email,
-                    address=school.address,
-                    absence_fine_per_day=new_rate.quantize(Decimal('0.01')),
-                )
-        else:
-            setting = SchoolSetting.objects.first() or SchoolSetting.objects.create(
-                absence_fine_per_day=new_rate.quantize(Decimal('0.01'))
-            )
-
-        if setting:
-            setting.absence_fine_per_day = new_rate.quantize(Decimal('0.01'))
-            setting.save()
-        messages.success(
-            request,
-            f"Daily absence fine updated to ৳{new_rate:,.2f} per absent day and applied to student dues."
-        )
-        return redirect(request.get_full_path())
-
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
     sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
     selected_session_id = request.GET.get('session')
     selected_session = None
@@ -999,7 +948,19 @@ def fee_structure_list(request):
                             updated_count += 1
                         except Exception:
                             pass
+            if is_admin_user:
+                fine_updated = _apply_class_absence_fines_from_post(request, classes)
+                if fine_updated:
+                    updated_count += fine_updated
             messages.success(request, f"Successfully updated fee amounts across grades for {selected_session.name} ({updated_count} items updated)!")
+            return redirect(f"{request.path}?session={selected_session.id}")
+        elif action == 'update_class_absence_fines':
+            if not is_admin_user:
+                messages.error(request, "Only School Administrators can update class absence fines.")
+                return redirect(f"{request.path}?session={selected_session.id}")
+            updated = _apply_class_absence_fines_from_post(request, classes)
+            if updated is not None:
+                messages.success(request, "Class-wise daily absence fines saved and applied to student dues.")
             return redirect(f"{request.path}?session={selected_session.id}")
         elif action == 'update_structure':
             structure_id = request.POST.get('structure_id')
@@ -1073,6 +1034,7 @@ def fee_structure_list(request):
         'waiver_rules': waiver_rules,
         'form': form,
         'category_form': category_form,
+        'is_admin_user': is_admin_user,
     }
     return render(request, 'finance/fee_structure_list.html', context)
 

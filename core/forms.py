@@ -1,5 +1,4 @@
 import re
-from decimal import Decimal
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -7,19 +6,9 @@ from accounts.models import User
 from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
 
 class SchoolSettingForm(forms.ModelForm):
-    absence_fine_per_day = forms.DecimalField(
-        required=False,
-        max_digits=10,
-        decimal_places=2,
-        min_value=Decimal('0.00'),
-        label='Absence Fine Per Day (৳)',
-        help_text="Fine added to student dues for each absent day (default ৳30.00). Set to 0.00 to disable.",
-        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01', 'placeholder': '30.00'}),
-    )
-
     class Meta:
         model = SchoolSetting
-        fields = ['school_name', 'school_motto', 'address', 'phone', 'email', 'absence_fine_per_day', 'logo']
+        fields = ['school_name', 'school_motto', 'address', 'phone', 'email', 'logo']
         widgets = {
             'school_name': forms.TextInput(attrs={'placeholder': 'e.g. uSkill International Academy'}),
             'school_motto': forms.TextInput(attrs={'placeholder': 'e.g. Excellence & Integrity'}),
@@ -27,16 +16,6 @@ class SchoolSettingForm(forms.ModelForm):
             'phone': forms.TextInput(attrs={'placeholder': '+1 234 567 8900'}),
             'email': forms.EmailInput(attrs={'placeholder': 'info@school.edu'}),
         }
-
-    def clean_absence_fine_per_day(self):
-        val = self.cleaned_data.get('absence_fine_per_day')
-        if val is None:
-            if self.instance and self.instance.absence_fine_per_day is not None:
-                return self.instance.absence_fine_per_day
-            return Decimal('30.00')
-        if val < 0:
-            raise ValidationError("Absence fine per day cannot be negative.")
-        return val
 
 
 class AcademicSessionForm(forms.ModelForm):

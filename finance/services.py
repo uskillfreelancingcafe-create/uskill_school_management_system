@@ -255,37 +255,26 @@ def seed_standard_fee_structures(session=None, school=None):
     return created_count
 
 
-def get_school_absence_fine_rate(school=None):
+def get_class_absence_fine_rate(class_level=None):
     """
-    Returns the daily absence fine configured by the school admin.
-    Defaults to 30.00 Taka per absent day when not configured yet.
+    Returns the daily absence fine configured for a specific ClassLevel.
+    Defaults to 30.00 Taka when no class level is provided.
     """
-    from core.models import SchoolSetting
-    if school is None:
-        from core.middleware import get_current_school
-        school = get_current_school()
-    setting = None
-    if school:
-        setting = SchoolSetting.objects.filter(school=school).first()
-        if not setting and getattr(school, 'slug', None) == 'default':
-            setting = SchoolSetting.objects.filter(school__isnull=True).first()
-    else:
-        setting = SchoolSetting.objects.first()
-
-    if setting is not None and setting.absence_fine_per_day is not None:
-        return max(Decimal('0.00'), Decimal(str(setting.absence_fine_per_day)))
+    if class_level is not None and getattr(class_level, 'absence_fine_per_day', None) is not None:
+        return max(Decimal('0.00'), Decimal(str(class_level.absence_fine_per_day)))
     return Decimal('30.00')
 
 
 def get_student_absence_fine_summary(student, session=None):
     """
-    Calculates absent days, accrued absence fine, and already invoiced/paid
+    Calculates absent days, per-class accrued absence fine, and already invoiced/paid
     absence fines for a student (scoped to session when provided).
     """
     if not student:
         return {
             'absent_days': 0,
             'fine_per_day': Decimal('30.00'),
+            'class_level': None,
             'absence_fine_total': Decimal('0.00'),
             'invoiced_absence_days': Decimal('0.00'),
             'invoiced_absence_fine': Decimal('0.00'),
@@ -297,14 +286,27 @@ def get_student_absence_fine_summary(student, session=None):
         }
 
     from attendance.models import StudentAttendance
-    school = getattr(student, 'school', None)
-    fine_per_day = get_school_absence_fine_rate(school)
 
-    att_qs = StudentAttendance.objects.filter(student=student, status='ABSENT')
+    att_qs = StudentAttendance.objects.filter(student=student, status='ABSENT').select_related('class_level')
     if session is not None:
         att_qs = att_qs.filter(session=session)
-    absent_days = att_qs.count()
-    absence_fine_total = (Decimal(absent_days) * fine_per_day).quantize(Decimal('0.01'))
+    absent_records = list(att_qs)
+    absent_days = len(absent_records)
+    absence_fine_total = sum(
+        (get_class_absence_fine_rate(rec.class_level) for rec in absent_records),
+        Decimal('0.00')
+    ).quantize(Decimal('0.01'))
+
+    enrollment = None
+    if session is not None:
+        enrollment = StudentEnrollment.objects.filter(
+            student=student, session=session
+        ).select_related('class_level').first()
+    if not enrollment:
+        enrollment = student.enrollments.select_related('class_level').order_by('-session__start_date').first()
+
+    rate_class = enrollment.class_level if enrollment else (absent_records[-1].class_level if absent_records else None)
+    fine_per_day = get_class_absence_fine_rate(rate_class)
 
     inv_qs = student.invoices.all()
     if session is not None:
@@ -351,6 +353,7 @@ def get_student_absence_fine_summary(student, session=None):
     return {
         'absent_days': absent_days,
         'fine_per_day': fine_per_day,
+        'class_level': rate_class,
         'absence_fine_total': absence_fine_total,
         'invoiced_absence_days': invoiced_absence_days,
         'invoiced_absence_fine': invoiced_absence_fine.quantize(Decimal('0.01')),
@@ -465,11 +468,12 @@ def calculate_student_annual_fee(student, session=None):
 
     if absence_fine_total > Decimal('0.00'):
         day_label = 'day' if absent_days == 1 else 'days'
+        effective_rate = (absence_fine_total / Decimal(absent_days)).quantize(Decimal('0.01')) if absent_days > 0 else absence_fine_per_day
         items.append({
             'category_name': f"Absence Fine ({absent_days} absent {day_label})",
             'frequency': 'PER_DAY',
-            'frequency_display': f"{absent_days} {day_label} × ৳{absence_fine_per_day:,.2f}",
-            'base_amount': absence_fine_per_day,
+            'frequency_display': f"{absent_days} {day_label} × ৳{effective_rate:,.2f}",
+            'base_amount': effective_rate,
             'multiplier': absent_days,
             'gross_annual': absence_fine_total,
             'discount_percent': Decimal('0.00'),
