@@ -632,13 +632,6 @@
     // Single mark input validation helper
     function validateMarkInput(input) {
         if (!input || input.disabled) return { valid: true };
-        const valStr = input.value !== undefined ? String(input.value).trim() : '';
-        if (valStr === '') {
-            input.classList.remove('is-invalid');
-            input.removeAttribute('title');
-            return { valid: true, empty: true, value: 0 };
-        }
-        const val = parseFloat(valStr);
         const type = input.dataset.type;
         const compName = input.dataset.component || (type ? type.toUpperCase() : 'Mark');
 
@@ -649,6 +642,21 @@
             else if (type === 'practical') max = practicalFull;
             else max = totalFull;
         }
+
+        if (input.validity && input.validity.badInput) {
+            input.classList.add('is-invalid');
+            const reason = `${compName} must be a valid number`;
+            input.setAttribute('title', reason);
+            return { valid: false, reason: reason, component: compName, value: '', max: max };
+        }
+
+        const valStr = input.value !== undefined ? String(input.value).trim() : '';
+        if (valStr === '') {
+            input.classList.remove('is-invalid');
+            input.removeAttribute('title');
+            return { valid: true, empty: true, value: 0 };
+        }
+        const val = parseFloat(valStr);
 
         if (isNaN(val)) {
             input.classList.add('is-invalid');
@@ -754,6 +762,11 @@
                 try {
                     input.select();
                 } catch (e) {}
+                requestAnimationFrame(() => {
+                    try {
+                        input.select();
+                    } catch (e) {}
+                });
                 setTimeout(() => {
                     try {
                         input.select();
@@ -761,6 +774,32 @@
                 }, 0);
             }
         }
+
+        // Validate mark input before leaving; keep cursor in the field and select bad value if invalid
+        function guardInvalidMarkAndStay(input) {
+            const v = validateMarkInput(input);
+            if (!v.valid) {
+                playChime(false);
+                focusAndSelect(input);
+                return false;
+            }
+            return true;
+        }
+
+        // Prevent clicking another mark field while the active mark input holds an invalid value
+        document.querySelectorAll('.mark-input').forEach(targetInp => {
+            targetInp.addEventListener('mousedown', (e) => {
+                const activeEl = document.activeElement;
+                if (activeEl && activeEl !== targetInp && activeEl.classList.contains('mark-input') && !activeEl.disabled) {
+                    const v = validateMarkInput(activeEl);
+                    if (!v.valid) {
+                        e.preventDefault();
+                        playChime(false);
+                        focusAndSelect(activeEl);
+                    }
+                }
+            });
+        });
 
         // Helper to ensure text remains highlighted even after mouseup on click
         function attachSelectOnFocus(input) {
@@ -934,54 +973,45 @@
             });
         }
 
-        // Enter key flow inside HUD inputs
-        if (hudCqInput) {
-            hudCqInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
+        // Enter / Tab flow inside HUD inputs (stays on field and selects wrong number if invalid)
+        function handleHudKeydown(input, prevTarget, nextTarget) {
+            if (!input) return;
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === 'Tab') {
+                    if (!guardInvalidMarkAndStay(input)) {
+                        e.preventDefault();
+                        return;
+                    }
+                    if (e.key === 'Tab') return;
+
                     e.preventDefault();
                     if (e.shiftKey) {
-                        focusAndSelect(hudRollInput);
-                    } else if (hudMcqInput && !hudMcqInput.disabled) {
-                        focusAndSelect(hudMcqInput);
-                    } else if (hudPracticalInput && !hudPracticalInput.disabled) {
-                        focusAndSelect(hudPracticalInput);
+                        const prev = typeof prevTarget === 'function' ? prevTarget() : prevTarget;
+                        if (prev) focusAndSelect(prev);
                     } else {
-                        saveHudEntry();
+                        const next = typeof nextTarget === 'function' ? nextTarget() : nextTarget;
+                        if (next) focusAndSelect(next);
+                        else saveHudEntry();
                     }
                 }
             });
         }
 
-        if (hudMcqInput) {
-            hudMcqInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (e.shiftKey) {
-                        if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
-                        else focusAndSelect(hudRollInput);
-                    } else if (hudPracticalInput && !hudPracticalInput.disabled) {
-                        focusAndSelect(hudPracticalInput);
-                    } else {
-                        saveHudEntry();
-                    }
-                }
-            });
-        }
-
-        if (hudPracticalInput) {
-            hudPracticalInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (e.shiftKey) {
-                        if (hudMcqInput && !hudMcqInput.disabled) focusAndSelect(hudMcqInput);
-                        else if (hudCqInput && !hudCqInput.disabled) focusAndSelect(hudCqInput);
-                        else focusAndSelect(hudRollInput);
-                    } else {
-                        saveHudEntry();
-                    }
-                }
-            });
-        }
+        handleHudKeydown(
+            hudCqInput,
+            () => hudRollInput,
+            () => (hudMcqInput && !hudMcqInput.disabled) ? hudMcqInput : ((hudPracticalInput && !hudPracticalInput.disabled) ? hudPracticalInput : null)
+        );
+        handleHudKeydown(
+            hudMcqInput,
+            () => (hudCqInput && !hudCqInput.disabled) ? hudCqInput : hudRollInput,
+            () => (hudPracticalInput && !hudPracticalInput.disabled) ? hudPracticalInput : null
+        );
+        handleHudKeydown(
+            hudPracticalInput,
+            () => (hudMcqInput && !hudMcqInput.disabled) ? hudMcqInput : ((hudCqInput && !hudCqInput.disabled) ? hudCqInput : hudRollInput),
+            null
+        );
 
         if (btnSaveHud) {
             btnSaveHud.addEventListener('click', saveHudEntry);
@@ -1149,8 +1179,15 @@
                 });
             });
 
-            // Enter key navigation across grid
+            // Keyboard navigation across grid (stays on field and selects wrong number if invalid)
             input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    if (!guardInvalidMarkAndStay(input)) {
+                        e.preventDefault();
+                        return;
+                    }
+                }
+
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     if (e.shiftKey) {
