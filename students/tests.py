@@ -1943,6 +1943,62 @@ class BulkStudentEditTests(TestCase):
         res_denied = self.client.get(reverse('bulk_student_edit'))
         self.assertEqual(res_denied.status_code, 302)
 
+    def test_bulk_edit_accepts_large_class_over_1000_fields(self):
+        # Create 78+ students (over 1,000 form fields when all columns are posted) -> must not 400 TooManyFieldsSent
+        extra_enrs = [self.enr1, self.enr2]
+        for idx in range(3, 82):
+            st = Student.objects.create(
+                school=self.school,
+                admission_number=f'BE-{idx}',
+                first_name=f'First{idx}',
+                last_name=f'Last{idx}',
+                gender='M',
+                parent_name=f'Parent{idx}',
+                parent_phone=f'0170000{idx:04d}',
+                address='Dhaka'
+            )
+            enr = StudentEnrollment.objects.create(
+                student=st,
+                session=self.session,
+                class_level=self.class9,
+                section=self.sec9,
+                roll_number=idx,
+                group='Science',
+                fourth_subject=self.sub_hm
+            )
+            extra_enrs.append(enr)
+
+        post_data = {
+            'filter_session': self.session.id,
+            'visible_columns': ['roll_number', 'first_name', 'last_name', 'gender', 'religion',
+                                'parent_name', 'parent_phone', 'parent_relation', 'address',
+                                'blood_group', 'date_of_birth', 'privilege', 'parent_email', 'admission_number'],
+            'enrollment_id': [e.id for e in extra_enrs],
+        }
+        for e in extra_enrs:
+            st = e.student
+            post_data[f'roll_number_{e.id}'] = str(e.roll_number)
+            post_data[f'first_name_{e.id}'] = st.first_name
+            post_data[f'last_name_{e.id}'] = st.last_name
+            post_data[f'gender_{e.id}'] = st.gender
+            post_data[f'religion_{e.id}'] = st.religion or ''
+            post_data[f'parent_name_{e.id}'] = st.parent_name
+            post_data[f'parent_phone_{e.id}'] = '01911111111' if e.roll_number == 81 else st.parent_phone
+            post_data[f'parent_relation_{e.id}'] = st.parent_relation
+            post_data[f'address_{e.id}'] = st.address
+            post_data[f'blood_group_{e.id}'] = ''
+            post_data[f'date_of_birth_{e.id}'] = ''
+            post_data[f'privilege_{e.id}'] = st.privilege
+            post_data[f'parent_email_{e.id}'] = ''
+            post_data[f'admission_number_{e.id}'] = st.admission_number
+
+        self.assertGreater(len(post_data), 1000)
+        res = self.client.post(reverse('bulk_student_edit'), post_data, follow=True)
+        self.assertEqual(res.status_code, 200)
+        last_st = extra_enrs[-1].student
+        last_st.refresh_from_db()
+        self.assertEqual(last_st.parent_phone, '01911111111')
+
 
 
 
