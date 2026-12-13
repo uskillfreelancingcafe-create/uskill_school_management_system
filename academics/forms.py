@@ -53,14 +53,155 @@ class SectionForm(forms.ModelForm):
             self.fields['class_level'].queryset = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
 
 
+SUBJECT_GROUP_CHOICES = [
+    ('General', 'General (All Students)'),
+    ('Science only', 'Science only'),
+    ('Humanities only', 'Humanities only'),
+    ('Business Studies only', 'Business Studies only'),
+    ('Humanities and Business Studies only', 'Humanities and Business Studies only'),
+    ('Islam only', 'Islam only'),
+    ('Hindu only', 'Hindu only'),
+    ('Christian only', 'Christian only'),
+    ('Buddhist only', 'Buddhist only'),
+]
+
+
 class SubjectForm(forms.ModelForm):
+    classes = forms.ModelMultipleChoiceField(
+        queryset=ClassLevel.objects.none(),
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        label="Applicable Classes / Grades",
+    )
+    group = forms.ChoiceField(
+        choices=SUBJECT_GROUP_CHOICES,
+        required=False,
+        initial='General',
+        label="Group / Stream Rule",
+    )
+    has_cq = forms.BooleanField(required=False, initial=True, label="CQ / Written")
+    cq_full_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('70.00'), label="CQ Full Marks")
+    cq_pass_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('23.00'), label="CQ Pass Marks")
+
+    has_mcq = forms.BooleanField(required=False, initial=True, label="MCQ")
+    mcq_full_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('30.00'), label="MCQ Full Marks")
+    mcq_pass_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('10.00'), label="MCQ Pass Marks")
+
+    has_practical = forms.BooleanField(required=False, initial=False, label="Practical")
+    practical_full_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('0.00'), label="Practical Full Marks")
+    practical_pass_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('0.00'), label="Practical Pass Marks")
+
+    full_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('1.00'), initial=Decimal('100.00'), label="Total Full Marks")
+    pass_marks = forms.DecimalField(required=False, max_digits=5, decimal_places=2, min_value=Decimal('0.00'), initial=Decimal('33.00'), label="Total Pass Marks")
+
     class Meta:
         model = Subject
-        fields = ['name', 'code', 'is_optional']
-        widgets = {
-            'name': forms.TextInput(attrs={'placeholder': 'e.g. Mathematics'}),
-            'code': forms.TextInput(attrs={'placeholder': 'e.g. 101 or 109'}),
+        fields = [
+            'name', 'code', 'classes', 'group', 'is_optional',
+            'has_cq', 'cq_full_marks', 'cq_pass_marks',
+            'has_mcq', 'mcq_full_marks', 'mcq_pass_marks',
+            'has_practical', 'practical_full_marks', 'practical_pass_marks',
+            'full_marks', 'pass_marks',
+        ]
+        labels = {
+            'is_optional': '4th Subject / Optional',
         }
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. PHYSICS or BANGLA 1ST PAPER'}),
+            'code': forms.TextInput(attrs={'placeholder': 'e.g. 136 or 101'}),
+        }
+
+    def __init__(self, *args, school=None, **kwargs):
+        if school is None:
+            from core.middleware import get_current_school
+            school = get_current_school()
+        self.school = school
+        super().__init__(*args, **kwargs)
+        from core.models import get_tenant_school_filter
+        self.fields['classes'].queryset = ClassLevel.objects.filter(
+            get_tenant_school_filter(school)
+        ).order_by('numeric_order')
+
+        if self.instance and self.instance.pk and self.instance.group:
+            existing_vals = {c[0] for c in self.fields['group'].choices}
+            if self.instance.group not in existing_vals:
+                self.fields['group'].choices = list(self.fields['group'].choices) + [
+                    (self.instance.group, self.instance.group)
+                ]
+
+    def clean_code(self):
+        code = (self.cleaned_data.get('code') or '').strip()
+        if not code:
+            raise ValidationError("Subject code is required.")
+        from core.models import get_tenant_school_filter
+        qs = Subject.objects.filter(get_tenant_school_filter(self.school), code__iexact=code)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError(f"Subject code '{code}' already exists in this school.")
+        return code
+
+    def clean(self):
+        cleaned = super().clean()
+        is_full_submission = any(
+            k in self.data for k in ('full_subject_form', 'full_marks', 'cq_full_marks', 'mcq_full_marks', 'practical_full_marks')
+        )
+
+        if not is_full_submission:
+            if not self.instance or not self.instance.pk:
+                cleaned['has_cq'] = True
+                cleaned['cq_full_marks'] = Decimal('70.00')
+                cleaned['cq_pass_marks'] = Decimal('23.00')
+                cleaned['has_mcq'] = True
+                cleaned['mcq_full_marks'] = Decimal('30.00')
+                cleaned['mcq_pass_marks'] = Decimal('10.00')
+                cleaned['has_practical'] = False
+                cleaned['practical_full_marks'] = Decimal('0.00')
+                cleaned['practical_pass_marks'] = Decimal('0.00')
+                cleaned['full_marks'] = Decimal('100.00')
+                cleaned['pass_marks'] = Decimal('33.00')
+                cleaned['group'] = cleaned.get('group') or 'General'
+            return cleaned
+
+        has_cq = bool(cleaned.get('has_cq'))
+        has_mcq = bool(cleaned.get('has_mcq'))
+        has_prac = bool(cleaned.get('has_practical'))
+
+        if not (has_cq or has_mcq or has_prac):
+            raise ValidationError("Enable at least one mark component (CQ/Written, MCQ, or Practical).")
+
+        cq_full = (cleaned.get('cq_full_marks') or Decimal('0.00')) if has_cq else Decimal('0.00')
+        cq_pass = (cleaned.get('cq_pass_marks') or Decimal('0.00')) if has_cq else Decimal('0.00')
+        mcq_full = (cleaned.get('mcq_full_marks') or Decimal('0.00')) if has_mcq else Decimal('0.00')
+        mcq_pass = (cleaned.get('mcq_pass_marks') or Decimal('0.00')) if has_mcq else Decimal('0.00')
+        prac_full = (cleaned.get('practical_full_marks') or Decimal('0.00')) if has_prac else Decimal('0.00')
+        prac_pass = (cleaned.get('practical_pass_marks') or Decimal('0.00')) if has_prac else Decimal('0.00')
+
+        if cq_pass > cq_full:
+            self.add_error('cq_pass_marks', "CQ pass marks cannot exceed CQ full marks.")
+        if mcq_pass > mcq_full:
+            self.add_error('mcq_pass_marks', "MCQ pass marks cannot exceed MCQ full marks.")
+        if prac_pass > prac_full:
+            self.add_error('practical_pass_marks', "Practical pass marks cannot exceed Practical full marks.")
+
+        comp_total = cq_full + mcq_full + prac_full
+        if comp_total <= Decimal('0.00'):
+            raise ValidationError("Total full marks across enabled components must be greater than 0.")
+
+        cleaned['cq_full_marks'] = cq_full
+        cleaned['cq_pass_marks'] = cq_pass
+        cleaned['mcq_full_marks'] = mcq_full
+        cleaned['mcq_pass_marks'] = mcq_pass
+        cleaned['practical_full_marks'] = prac_full
+        cleaned['practical_pass_marks'] = prac_pass
+        cleaned['full_marks'] = comp_total
+
+        comp_pass_total = cq_pass + mcq_pass + prac_pass
+        submitted_pass = cleaned.get('pass_marks')
+        if submitted_pass is None or submitted_pass > comp_total:
+            cleaned['pass_marks'] = comp_pass_total
+        cleaned['group'] = cleaned.get('group') or 'General'
+        return cleaned
 
 
 class ClassSubjectForm(forms.ModelForm):

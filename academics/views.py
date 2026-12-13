@@ -10,7 +10,8 @@ from .utils import get_class_sections_map
 from core.models import get_tenant_school_filter
 from .forms import (
     ClassLevelForm, SectionForm, SubjectForm, ClassSubjectForm,
-    PromotionFilterForm, ClassPeriodForm, TimetableEntryForm, TimetableFilterForm
+    PromotionFilterForm, ClassPeriodForm, TimetableEntryForm, TimetableFilterForm,
+    SUBJECT_GROUP_CHOICES,
 )
 from students.models import Student, StudentEnrollment
 from examinations.models import Exam, StudentMark
@@ -85,24 +86,129 @@ def class_list(request):
 @teacher_required
 def subject_list(request):
     school = getattr(request, 'school', None)
-    subjects = Subject.objects.filter(get_tenant_school_filter(school)).order_by('name')
-    form = SubjectForm()
+    is_admin_user = bool(request.user.is_superuser or getattr(request.user, 'is_school_admin', False))
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
 
+    form = SubjectForm(school=school)
     if request.method == 'POST':
-        form = SubjectForm(request.POST)
+        if not is_admin_user:
+            messages.error(request, "Only School Administrators can add or seed curriculum subjects.")
+            return redirect('subject_list')
+
+        action = request.POST.get('action', 'create_subject')
+        if action == 'seed_nctb':
+            from .services import seed_nctb_subjects_for_school
+            count = seed_nctb_subjects_for_school(school=school)
+            messages.success(request, f"Successfully configured {count} standard NCTB subjects and mark schemes!")
+            return redirect('subject_list')
+
+        form = SubjectForm(request.POST, school=school)
         if form.is_valid():
             sub = form.save(commit=False)
             if school and not sub.school_id:
                 sub.school = school
             sub.save()
+            form.save_m2m()
             messages.success(request, f"Subject '{sub.name} ({sub.code})' added successfully!")
             return redirect('subject_list')
+        else:
+            err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in form.errors.items()])
+            messages.error(request, f"Could not save subject: {err_msg}")
+
+    class_filter = request.GET.get('class_level', '').strip()
+    group_filter = request.GET.get('group', '').strip()
+    search_query = request.GET.get('q', '').strip()
+
+    subjects_qs = Subject.objects.filter(get_tenant_school_filter(school)).prefetch_related('classes').order_by('name')
+    if class_filter.isdigit():
+        subjects_qs = subjects_qs.filter(classes__id=int(class_filter))
+    if group_filter:
+        subjects_qs = subjects_qs.filter(group=group_filter)
+    if search_query:
+        from django.db.models import Q
+        subjects_qs = subjects_qs.filter(Q(name__icontains=search_query) | Q(code__icontains=search_query))
+
+    subjects = list(subjects_qs.distinct())
+    from examinations.models import get_combined_subject_type
+
+    subject_rows = []
+    for sub in subjects:
+        sub_classes = sorted(sub.classes.all(), key=lambda c: (c.numeric_order, c.name))
+        combined_info = get_combined_subject_type(sub.code, sub.name)
+        combined_tag = None
+        if combined_info:
+            combined_tag = 'BAN' if combined_info[0] == 'BANGLA' else 'ENG'
+        subject_rows.append({
+            'subject': sub,
+            'classes': sub_classes,
+            'class_ids_json': json.dumps([c.id for c in sub_classes]),
+            'combined_tag': combined_tag,
+            'full_marks_display': int(sub.full_marks) if sub.full_marks % 1 == 0 else sub.full_marks,
+            'pass_marks_display': int(sub.pass_marks) if sub.pass_marks % 1 == 0 else sub.pass_marks,
+        })
 
     context = {
         'subjects': subjects,
+        'subject_rows': subject_rows,
+        'classes': classes,
+        'group_choices': SUBJECT_GROUP_CHOICES,
+        'class_filter': class_filter,
+        'group_filter': group_filter,
+        'search_query': search_query,
         'form': form,
+        'is_admin_user': is_admin_user,
     }
     return render(request, 'academics/subject_list.html', context)
+
+
+@login_required
+@admin_required
+def subject_edit(request, subject_id):
+    school = getattr(request, 'school', None)
+    sub = get_object_or_404(Subject.objects.filter(get_tenant_school_filter(school)), id=subject_id)
+
+    if request.method == 'POST':
+        form = SubjectForm(request.POST, instance=sub, school=school)
+        if form.is_valid():
+            updated_sub = form.save(commit=False)
+            if school and not updated_sub.school_id:
+                updated_sub.school = school
+            updated_sub.save()
+            form.save_m2m()
+
+            if request.POST.get('sync_exam_subjects') in ('1', 'on', 'true'):
+                from examinations.models import ExamSubject
+                ExamSubject.objects.filter(subject=updated_sub).update(
+                    has_cq=updated_sub.has_cq,
+                    cq_full_marks=updated_sub.cq_full_marks,
+                    cq_pass_marks=updated_sub.cq_pass_marks,
+                    has_mcq=updated_sub.has_mcq,
+                    mcq_full_marks=updated_sub.mcq_full_marks,
+                    mcq_pass_marks=updated_sub.mcq_pass_marks,
+                    has_practical=updated_sub.has_practical,
+                    practical_full_marks=updated_sub.practical_full_marks,
+                    practical_pass_marks=updated_sub.practical_pass_marks,
+                    full_marks=updated_sub.full_marks,
+                    pass_marks=updated_sub.pass_marks,
+                )
+
+            messages.success(request, f"Updated '{updated_sub.name} ({updated_sub.code})' successfully!")
+        else:
+            err_msg = '; '.join([f"{k}: {', '.join(v)}" for k, v in form.errors.items()])
+            messages.error(request, f"Could not update subject '{sub.name}': {err_msg}")
+    return redirect('subject_list')
+
+
+@login_required
+@admin_required
+def subject_delete(request, subject_id):
+    school = getattr(request, 'school', None)
+    sub = get_object_or_404(Subject.objects.filter(get_tenant_school_filter(school)), id=subject_id)
+    if request.method == 'POST':
+        name = f"{sub.name} ({sub.code})"
+        sub.delete()
+        messages.success(request, f"Deleted subject '{name}'.")
+    return redirect('subject_list')
 
 
 @login_required

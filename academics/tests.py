@@ -939,6 +939,115 @@ class SimpleSectionDropdownTests(TestCase):
                 self.assertIn("function syncSections()", html)
 
 
+class SubjectCatalogManagementTests(TestCase):
+    def setUp(self):
+        from core.models import School
+        self.school = School.objects.create(name="Catalog High", slug="catalog-high", is_active=True)
+        self.admin = User.objects.create_user(
+            username="cat_admin", password="password123", role=User.Role.ADMIN, school=self.school
+        )
+        self.teacher = User.objects.create_user(
+            username="cat_teacher", password="password123", role=User.Role.TEACHER, school=self.school
+        )
+        self.c6 = ClassLevel.objects.create(school=self.school, name="Class 6", numeric_order=6)
+        self.c9 = ClassLevel.objects.create(school=self.school, name="Class 9", numeric_order=9)
+        self.c10 = ClassLevel.objects.create(school=self.school, name="Class 10", numeric_order=10)
+
+    def _login(self, user, role):
+        self.client.force_login(user)
+        sess = self.client.session
+        sess['current_school_slug'] = self.school.slug
+        sess['login_role'] = role
+        sess.save()
+
+    def test_admin_can_create_edit_and_delete_subject_with_full_rules(self):
+        self._login(self.admin, 'school_admin')
+
+        # 1. Create subject with CQ/MCQ/Practical, specific classes, group, and 4th subject flag
+        res_create = self.client.post(reverse('subject_list'), {
+            'full_subject_form': '1',
+            'name': 'HIGHER MATHEMATICS',
+            'code': '126',
+            'classes': [self.c9.id, self.c10.id],
+            'group': 'Science only',
+            'is_optional': 'on',
+            'has_cq': 'on',
+            'cq_full_marks': '50',
+            'cq_pass_marks': '17',
+            'has_mcq': 'on',
+            'mcq_full_marks': '25',
+            'mcq_pass_marks': '8',
+            'has_practical': 'on',
+            'practical_full_marks': '25',
+            'practical_pass_marks': '8',
+            'full_marks': '100',
+            'pass_marks': '33',
+        }, follow=True)
+        self.assertEqual(res_create.status_code, 200)
+
+        sub = Subject.objects.get(school=self.school, code='126')
+        self.assertEqual(sub.name, 'HIGHER MATHEMATICS')
+        self.assertTrue(sub.is_optional)
+        self.assertEqual(sub.group, 'Science only')
+        self.assertEqual(sub.full_marks, Decimal('100.00'))
+        self.assertEqual(sub.pass_marks, Decimal('33.00'))
+        self.assertEqual(list(sub.classes.order_by('numeric_order').values_list('id', flat=True)), [self.c9.id, self.c10.id])
+
+        # 2. Edit subject to ICT 50 marks (CQ 25 + MCQ 25) across Class 6, 9, 10
+        res_edit = self.client.post(reverse('subject_edit', args=[sub.id]), {
+            'full_subject_form': '1',
+            'name': 'ICT',
+            'code': '154',
+            'classes': [self.c6.id, self.c9.id, self.c10.id],
+            'group': 'General',
+            'has_cq': 'on',
+            'cq_full_marks': '25',
+            'cq_pass_marks': '8',
+            'has_mcq': 'on',
+            'mcq_full_marks': '25',
+            'mcq_pass_marks': '8',
+            'full_marks': '50',
+            'pass_marks': '17',
+        }, follow=True)
+        self.assertEqual(res_edit.status_code, 200)
+
+        sub.refresh_from_db()
+        self.assertEqual(sub.name, 'ICT')
+        self.assertEqual(sub.code, '154')
+        self.assertFalse(sub.is_optional)
+        self.assertFalse(sub.has_practical)
+        self.assertEqual(sub.full_marks, Decimal('50.00'))
+        self.assertEqual(sub.pass_marks, Decimal('17.00'))
+        self.assertEqual(sub.group, 'General')
+        self.assertEqual(list(sub.classes.order_by('numeric_order').values_list('id', flat=True)), [self.c6.id, self.c9.id, self.c10.id])
+
+        # 3. Filters on subject_list work cleanly
+        res_filter = self.client.get(reverse('subject_list'), {'class_level': self.c6.id, 'q': 'ICT'})
+        self.assertContains(res_filter, 'ICT')
+
+        # 4. Delete subject
+        res_del = self.client.post(reverse('subject_delete', args=[sub.id]), follow=True)
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(Subject.objects.filter(id=sub.id).exists())
+
+    def test_seed_nctb_and_teacher_read_only_protection(self):
+        # Teacher can view subject_list, but cannot seed, create, edit, or delete
+        self._login(self.teacher, 'teacher')
+        self.assertEqual(self.client.get(reverse('subject_list')).status_code, 200)
+
+        self.client.post(reverse('subject_list'), {'action': 'seed_nctb'})
+        self.assertEqual(Subject.objects.filter(school=self.school).count(), 0)
+
+        # Admin seeds standard NCTB subjects scoped to this school
+        self._login(self.admin, 'school_admin')
+        res_seed = self.client.post(reverse('subject_list'), {'action': 'seed_nctb'}, follow=True)
+        self.assertEqual(res_seed.status_code, 200)
+        self.assertEqual(Subject.objects.filter(school=self.school).count(), 23)
+        self.assertContains(res_seed, 'with BAN')
+        self.assertContains(res_seed, 'with ENG')
+        self.assertNotIn('with ICT', res_seed.content.decode('utf-8'))
+
+
 
 
 
