@@ -277,11 +277,14 @@ class ExaminationViewsTests(TestCase):
         self.assertIn('focusAndSelect', content)
         self.assertIn('attachSelectOnFocus', content)
         self.assertIn('cell-absent', content)
-        # Ensure HUD returns focus to roll number field after each mark entry without blocking spinner
+        # Ensure HUD returns focus to roll number field after each mark entry without blocking spinner or Leave site prompt
         self.assertIn('focusAndSelect(hudRollInput)', content)
         self.assertIn('processSaveQueue', content)
         self.assertIn('findNextRoll', content)
         self.assertNotIn('spinner-border spinner-border-sm me-1"></span> Saving...', content)
+        self.assertNotIn("addEventListener('beforeunload'", content)
+        self.assertIn('clearQuickMarksQueue', content)
+        self.assertIn('flushQuickMarksQueue', content)
 
     def test_quick_mark_entry_max_marks_validation(self):
         self.exam_subject.has_cq = True

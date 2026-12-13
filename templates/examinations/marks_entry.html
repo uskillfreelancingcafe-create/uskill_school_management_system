@@ -541,6 +541,27 @@
             });
         }
 
+        function autoSelectSingleExamIfNeeded() {
+            if (!examSelect || examSelect.value) return;
+            const realOpts = Array.from(examSelect.options).filter(o => o.value && o.value.trim() !== '');
+            if (realOpts.length === 1) {
+                examSelect.value = realOpts[0].value;
+            }
+        }
+
+        function submitFilterFormWhenReady() {
+            if (!filterForm) return;
+            const submitNow = () => filterForm.submit();
+            if (typeof window.flushQuickMarksQueue === 'function') {
+                Promise.race([
+                    window.flushQuickMarksQueue(),
+                    new Promise(resolve => setTimeout(resolve, 600))
+                ]).finally(submitNow);
+            } else {
+                submitNow();
+            }
+        }
+
         classSelect.addEventListener('change', () => {
             updateGroupDropdown(false);
             updateSubjects(false);
@@ -550,22 +571,53 @@
 
         if (groupSelect) {
             groupSelect.addEventListener('change', () => {
-                updateSubjects(false);
+                updateSubjects(true);
                 updateLoadButtonState();
+                if (subjectSelect.value && subjectSelect.value.trim() !== '') {
+                    submitFilterFormWhenReady();
+                }
             });
         }
 
         if (sessionSelect) {
             sessionSelect.addEventListener('change', () => {
                 updateExams(false);
+                autoSelectSingleExamIfNeeded();
+                if (subjectSelect.value && subjectSelect.value.trim() !== '' && examSelect && examSelect.value) {
+                    submitFilterFormWhenReady();
+                }
+            });
+        }
+
+        if (examSelect) {
+            examSelect.addEventListener('change', () => {
+                if (subjectSelect.value && subjectSelect.value.trim() !== '' && examSelect.value) {
+                    submitFilterFormWhenReady();
+                }
+            });
+        }
+
+        if (sectionSelect) {
+            sectionSelect.addEventListener('change', () => {
+                if (subjectSelect.value && subjectSelect.value.trim() !== '') {
+                    submitFilterFormWhenReady();
+                }
             });
         }
 
         subjectSelect.addEventListener('change', () => {
             updateLoadButtonState();
             if (subjectSelect.value && subjectSelect.value.trim() !== '') {
+                autoSelectSingleExamIfNeeded();
                 if (filterForm) {
-                    filterForm.submit();
+                    if (typeof window.flushQuickMarksQueue === 'function') {
+                        Promise.race([
+                            window.flushQuickMarksQueue(),
+                            new Promise(resolve => setTimeout(resolve, 600))
+                        ]).finally(() => filterForm.submit());
+                    } else {
+                        filterForm.submit();
+                    }
                 }
             }
         });
@@ -1035,17 +1087,41 @@
             return nextNum !== undefined ? String(nextNum) : null;
         }
 
-        // Background sequential save queue (non-blocking UI)
+        // Background sequential save queue (non-blocking UI, never prompts "Leave site?")
         const saveQueue = [];
         let isProcessingQueue = false;
         let pendingSaves = 0;
         let saveAlertTimer = null;
+        let flushResolvers = [];
         const studentEditSeq = {};
 
-        window.addEventListener('beforeunload', (e) => {
-            if (pendingSaves > 0) {
-                e.preventDefault();
-                e.returnValue = '';
+        function resolveFlushWaitersIfDone() {
+            if (pendingSaves === 0 && saveQueue.length === 0 && !isProcessingQueue) {
+                const waiters = flushResolvers.splice(0, flushResolvers.length);
+                waiters.forEach(fn => fn());
+            }
+        }
+
+        window.clearQuickMarksQueue = function() {
+            saveQueue.length = 0;
+            pendingSaves = 0;
+            resolveFlushWaitersIfDone();
+        };
+
+        window.flushQuickMarksQueue = function() {
+            if (pendingSaves === 0 && saveQueue.length === 0 && !isProcessingQueue) {
+                return Promise.resolve();
+            }
+            return new Promise(resolve => flushResolvers.push(resolve));
+        };
+
+        window.addEventListener('pagehide', () => {
+            if (typeof navigator.sendBeacon === 'function' && saveQueue.length > 0) {
+                while (saveQueue.length > 0) {
+                    const job = saveQueue.shift();
+                    navigator.sendBeacon(window.location.href, job.formData);
+                }
+                pendingSaves = 0;
             }
         });
 
@@ -1092,6 +1168,7 @@
             }
 
             isProcessingQueue = false;
+            resolveFlushWaitersIfDone();
         }
 
         // Optimistic instant advance + non-blocking background save
@@ -1487,6 +1564,11 @@
                     firstInvalid.input.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     alert(`Cannot save marks!\n\nRoll #${roll}: ${firstInvalid.reason}.\n\nPlease correct all highlighted invalid marks before saving.`);
                     return false;
+                }
+
+                // Clear queued single-entry saves because bulkForm submits all grid values
+                if (typeof window.clearQuickMarksQueue === 'function') {
+                    window.clearQuickMarksQueue();
                 }
             });
         }
