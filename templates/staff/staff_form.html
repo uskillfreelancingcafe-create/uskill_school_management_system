@@ -13,7 +13,7 @@
     </div>
 </div>
 
-<form method="post">
+<form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     <div class="row g-4">
         <!-- Account Info -->
@@ -22,7 +22,40 @@
                 <h5 class="fw-bold text-dark mb-3">
                     <i class="bi bi-shield-lock text-primary me-2"></i>Account & Login Information
                 </h5>
-                <p class="text-muted small mb-4">Creates system login credentials for the employee.</p>
+                <p class="text-muted small mb-3">Creates system login credentials for the employee.</p>
+
+                <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-3 border mb-3">
+                    <div class="position-relative flex-shrink-0">
+                        {% if is_edit and staff.user.profile_picture %}
+                        <img src="{{ staff.user.profile_picture.url }}" id="staffPhotoPreview"
+                             class="rounded-circle border shadow-sm" width="68" height="68" style="object-fit: cover;"
+                             onerror="this.classList.add('d-none'); document.getElementById('staffPhotoPlaceholder').classList.remove('d-none');">
+                        <div id="staffPhotoPlaceholder"
+                             class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold border d-none"
+                             style="width: 68px; height: 68px; font-size: 1.5rem;">
+                            {{ staff.user.first_name|first|default:staff.user.username|first|upper }}
+                        </div>
+                        {% else %}
+                        <img id="staffPhotoPreview" class="rounded-circle border shadow-sm d-none" width="68" height="68" style="object-fit: cover;">
+                        <div id="staffPhotoPlaceholder"
+                             class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold border"
+                             style="width: 68px; height: 68px; font-size: 1.5rem;">
+                            <i class="bi bi-person-fill"></i>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="flex-grow-1 small">
+                        <div class="fw-semibold text-dark">Staff Profile Image</div>
+                        <div class="text-muted">Displayed in Staff Directory &amp; Staff Profile.</div>
+                        {% if is_edit and staff.user.profile_picture %}
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" name="clear_photo" value="1" id="clearStaffPhotoCheck">
+                            <label class="form-check-label text-danger small" for="clearStaffPhotoCheck">Remove current photo</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
                 {{ user_form|crispy }}
             </div>
         </div>
@@ -46,4 +79,28 @@
         </div>
     </div>
 </form>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const photoInput = document.getElementById('id_staff_photo_input');
+        const preview = document.getElementById('staffPhotoPreview');
+        const placeholder = document.getElementById('staffPhotoPlaceholder');
+        const clearCheck = document.getElementById('clearStaffPhotoCheck');
+
+        if (photoInput && preview) {
+            photoInput.addEventListener('change', function() {
+                if (this.files && this.files[0]) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        preview.src = e.target.result;
+                        preview.classList.remove('d-none');
+                        if (placeholder) placeholder.classList.add('d-none');
+                        if (clearCheck) clearCheck.checked = false;
+                    };
+                    reader.readAsDataURL(this.files[0]);
+                }
+            });
+        }
+    });
+</script>
 {% endblock %}

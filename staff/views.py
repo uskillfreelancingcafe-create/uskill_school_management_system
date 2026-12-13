@@ -83,12 +83,16 @@ def staff_edit(request, staff_id):
     user = staff.user
 
     if request.method == 'POST':
-        user_form = StaffUserForm(request.POST, instance=user)
+        user_form = StaffUserForm(request.POST, request.FILES, instance=user)
         profile_form = StaffProfileForm(request.POST, instance=staff, school=school)
 
         if user_form.is_valid() and profile_form.is_valid():
             with transaction.atomic():
                 u = user_form.save(commit=False)
+                if request.POST.get('clear_photo') == '1' and not request.FILES.get('profile_picture'):
+                    if user.profile_picture:
+                        user.profile_picture.delete(save=False)
+                    u.profile_picture = None
                 raw_pwd = user_form.cleaned_data.get('password')
                 if raw_pwd:
                     u.set_password(raw_pwd)
@@ -134,7 +138,7 @@ def staff_edit(request, staff_id):
 def staff_create(request):
     school = getattr(request, 'school', None)
     if request.method == 'POST':
-        user_form = StaffUserForm(request.POST)
+        user_form = StaffUserForm(request.POST, request.FILES)
         profile_form = StaffProfileForm(request.POST, school=school)
 
         if user_form.is_valid() and profile_form.is_valid():

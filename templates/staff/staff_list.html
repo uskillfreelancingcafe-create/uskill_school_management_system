@@ -104,10 +104,21 @@
                         </td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold"
+                                {% if s.user.profile_picture %}
+                                <img src="{{ s.user.profile_picture.url }}" alt="{{ s.user.get_full_name|default:s.user.username }}"
+                                    class="rounded-circle border shadow-sm flex-shrink-0"
+                                    style="width: 40px; height: 40px; object-fit: cover;"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold flex-shrink-0 d-none"
                                     style="width: 40px; height: 40px; font-size: 1rem;">
                                     {{ s.user.first_name|first|default:s.user.username|first|upper }}
                                 </div>
+                                {% else %}
+                                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                    style="width: 40px; height: 40px; font-size: 1rem;">
+                                    {{ s.user.first_name|first|default:s.user.username|first|upper }}
+                                </div>
+                                {% endif %}
                                 <div>
                                     <strong class="text-dark d-block">
                                         {{ s.user.get_full_name|default:s.user.username }}

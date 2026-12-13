@@ -202,3 +202,69 @@ class StaffViewsTests(TestCase):
         }, follow=True)
         self.assertEqual(res_desig.status_code, 200)
         self.assertTrue(Designation.objects.filter(title='Head of Mathematics').exists())
+
+    def test_staff_photo_upload_edit_clear_and_display(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from core.models import StoredMediaFile
+
+        buf = io.BytesIO()
+        Image.new('RGB', (80, 80), (20, 90, 160)).save(buf, format='PNG')
+        img_bytes = buf.getvalue()
+        uploaded = SimpleUploadedFile('staff_avatar.png', img_bytes, content_type='image/png')
+
+        # Create staff with photo
+        res_create = self.client.post(reverse('staff_create'), data={
+            'first_name': 'Nadia',
+            'last_name': 'Islam',
+            'username': 'nadia_staff',
+            'email': 'nadia@school.edu',
+            'role': User.Role.TEACHER,
+            'phone_number': '01700001111',
+            'profile_picture': uploaded,
+            'employee_id': 'EMP-PIC-1',
+            'department': self.dept.id,
+            'designation': self.desig.id,
+            'gender': 'F',
+            'date_of_joining': '2026-01-10',
+            'basic_salary': '25000.00',
+            'is_active': True,
+        }, follow=True)
+        self.assertEqual(res_create.status_code, 200)
+
+        staff_nadia = StaffProfile.objects.get(employee_id='EMP-PIC-1')
+        self.assertTrue(bool(staff_nadia.user.profile_picture))
+        self.assertTrue(StoredMediaFile.objects.filter(name=staff_nadia.user.profile_picture.name).exists())
+
+        # Photo renders on staff_list and staff_detail, and HTTP /media/... serves 200
+        res_list = self.client.get(reverse('staff_list'))
+        self.assertContains(res_list, staff_nadia.user.profile_picture.url)
+
+        res_detail = self.client.get(reverse('staff_detail', args=[staff_nadia.id]))
+        self.assertContains(res_detail, staff_nadia.user.profile_picture.url)
+
+        res_media = self.client.get(staff_nadia.user.profile_picture.url)
+        self.assertEqual(res_media.status_code, 200)
+        self.assertEqual(res_media.content, img_bytes)
+
+        # Clear photo via staff_edit
+        res_clear = self.client.post(reverse('staff_edit', args=[staff_nadia.id]), data={
+            'first_name': 'Nadia',
+            'last_name': 'Islam',
+            'username': 'nadia_staff',
+            'email': 'nadia@school.edu',
+            'role': User.Role.TEACHER,
+            'phone_number': '01700001111',
+            'clear_photo': '1',
+            'employee_id': 'EMP-PIC-1',
+            'department': self.dept.id,
+            'designation': self.desig.id,
+            'gender': 'F',
+            'date_of_joining': '2026-01-10',
+            'basic_salary': '25000.00',
+            'is_active': True,
+        }, follow=True)
+        self.assertEqual(res_clear.status_code, 200)
+        staff_nadia.user.refresh_from_db()
+        self.assertFalse(bool(staff_nadia.user.profile_picture))

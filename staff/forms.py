@@ -13,9 +13,16 @@ class StaffUserForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'username', 'email', 'role', 'phone_number']
+        fields = ['first_name', 'last_name', 'username', 'email', 'role', 'phone_number', 'profile_picture']
+        labels = {
+            'profile_picture': 'Staff Photo (Optional)',
+        }
+        widgets = {
+            'profile_picture': forms.FileInput(attrs={'accept': 'image/*', 'id': 'id_staff_photo_input'}),
+        }
         help_texts = {
             'role': 'Select Teacher (default), Accountant, or Admin / Principal',
+            'profile_picture': 'Upload a JPG, PNG, or WEBP headshot for the staff directory and profile.',
         }
 
     def __init__(self, *args, **kwargs):

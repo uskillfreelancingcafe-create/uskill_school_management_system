@@ -21,10 +21,21 @@
 <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
-            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+            {% if staff.user.profile_picture %}
+            <img src="{{ staff.user.profile_picture.url }}" alt="{{ staff.user.get_full_name|default:staff.user.username }}"
+                class="rounded-4 border shadow-sm flex-shrink-0"
+                style="width: 70px; height: 70px; object-fit: cover;"
+                onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0 d-none"
                 style="width: 70px; height: 70px; font-size: 1.75rem;">
                 {{ staff.user.first_name|first|default:staff.user.username|first|upper }}
             </div>
+            {% else %}
+            <div class="rounded-4 bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
+                style="width: 70px; height: 70px; font-size: 1.75rem;">
+                {{ staff.user.first_name|first|default:staff.user.username|first|upper }}
+            </div>
+            {% endif %}
             <div>
                 <h3 class="fw-bold text-dark m-0">{{ staff.user.get_full_name|default:staff.user.username }}</h3>
                 <p class="text-muted m-0">
