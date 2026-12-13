@@ -190,3 +190,22 @@ class Notice(TenantModelMixin, models.Model):
 
     def __str__(self):
         return self.title
+
+
+class StoredMediaFile(models.Model):
+    """
+    Persistent database-backed storage for user-uploaded media files (student photos,
+    school logos, attachments) so uploads survive ephemeral container restarts/redeploys.
+    """
+    name = models.CharField(max_length=255, unique=True, db_index=True)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=120, default='application/octet-stream')
+    size = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"{self.name} ({self.size} bytes)"

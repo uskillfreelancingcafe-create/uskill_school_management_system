@@ -1245,4 +1245,30 @@ def platform_delete_school(request, school_id):
     return redirect('platform_dashboard')
 
 
+def serve_media_file(request, path):
+    """
+    Serves uploaded media files from the PostgreSQL `StoredMediaFile` table,
+    falling back to local `MEDIA_ROOT` disk if present.
+    """
+    from django.conf import settings
+    from django.http import HttpResponse
+    from django.views.static import serve
+    from .models import StoredMediaFile
+
+    norm_path = '/'.join(
+        p for p in str(path or '').replace('\\', '/').lstrip('/').split('/')
+        if p and p not in ('.', '..')
+    )
+    if norm_path:
+        media_obj = StoredMediaFile.objects.filter(name=norm_path).first()
+        if media_obj is not None:
+            resp = HttpResponse(bytes(media_obj.content), content_type=media_obj.content_type)
+            resp['Content-Length'] = str(len(media_obj.content))
+            resp['Cache-Control'] = 'public, max-age=86400'
+            return resp
+
+    return serve(request, path=path, document_root=settings.MEDIA_ROOT)
+
+
+
 

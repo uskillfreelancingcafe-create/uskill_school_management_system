@@ -16,7 +16,7 @@ from core.views import (
     platform_dashboard, platform_toggle_school, platform_delete_school,
     platform_login_as_school_admin, platform_return_to_master,
     platform_approve_school, platform_reject_school,
-    platform_reset_school_admin_password
+    platform_reset_school_admin_password, serve_media_file
 )
 from students.views import student_portal
 
@@ -90,10 +90,7 @@ urlpatterns = [
     path('attendance/', include('attendance.urls')),
 ]
 
-# Media file handling (development + fallback for containerized environments)
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-else:
-    urlpatterns += [
-        re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
-    ]
+# Media file handling (serves persisted DB media with local MEDIA_ROOT fallback)
+urlpatterns += [
+    re_path(r'^media/(?P<path>.*)$', serve_media_file, name='serve_media'),
+]

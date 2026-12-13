@@ -11,6 +11,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from core.models import SchoolSetting
+from core.storage import open_image_for_reportlab
 from students.models import StudentEnrollment
 from examinations.models import (
     StudentMark, GradeScale, link_combined_marks, prepare_marksheet_marks, get_curriculum_subject_grade_points,
@@ -265,9 +266,10 @@ def generate_report_card_pdf(student, exam, school=None):
 
     # 1. School Logo & Header
     logo_flowable = None
-    if school.logo and hasattr(school.logo, 'path') and os.path.exists(school.logo.path):
+    logo_buf = open_image_for_reportlab(getattr(school, 'logo', None))
+    if logo_buf:
         try:
-            logo_flowable = Image(school.logo.path, width=0.85*inch, height=0.85*inch)
+            logo_flowable = Image(logo_buf, width=0.85*inch, height=0.85*inch)
         except Exception:
             logo_flowable = None
 

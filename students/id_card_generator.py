@@ -8,8 +8,10 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.graphics.barcode import code128
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics import renderPDF, renderSVG
+from reportlab.lib.utils import ImageReader
 
 from core.models import SchoolSetting, AcademicSession
+from core.storage import open_image_for_reportlab
 from students.models import StudentEnrollment
 
 CARD_WIDTH = 3.375 * inch
@@ -66,10 +68,11 @@ def draw_id_card(c, x, y, student, enrollment=None, school=None):
 
     # School Logo or Crest on Header
     logo_drawn = False
-    if school.logo and hasattr(school.logo, 'path') and os.path.exists(school.logo.path):
+    logo_buf = open_image_for_reportlab(getattr(school, 'logo', None))
+    if logo_buf:
         try:
             c.drawImage(
-                school.logo.path,
+                ImageReader(logo_buf),
                 x + 0.08 * inch,
                 y + h - banner_height + 0.05 * inch,
                 width=0.34 * inch,
@@ -114,15 +117,17 @@ def draw_id_card(c, x, y, student, enrollment=None, school=None):
     c.roundRect(photo_x, photo_y, photo_w, photo_h, 3, fill=1, stroke=1)
 
     photo_drawn = False
-    if student.photo and hasattr(student.photo, 'path') and os.path.exists(student.photo.path):
+    photo_buf = open_image_for_reportlab(getattr(student, 'photo', None))
+    if photo_buf:
         try:
             c.drawImage(
-                student.photo.path,
+                ImageReader(photo_buf),
                 photo_x + 1,
                 photo_y + 1,
                 width=photo_w - 2,
                 height=photo_h - 2,
-                preserveAspectRatio=True
+                preserveAspectRatio=True,
+                mask='auto'
             )
             photo_drawn = True
         except Exception:

@@ -10,6 +10,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 from core.models import SchoolSetting
+from core.storage import open_image_for_reportlab
 from students.models import StudentEnrollment
 from .services import amount_to_taka_words
 
@@ -143,9 +144,10 @@ def generate_invoice_pdf(invoice, school=None):
 
     # 1. School Logo & Header
     logo_flowable = None
-    if school.logo and hasattr(school.logo, 'path') and os.path.exists(school.logo.path):
+    logo_buf = open_image_for_reportlab(getattr(school, 'logo', None))
+    if logo_buf:
         try:
-            logo_flowable = Image(school.logo.path, width=1.1*inch, height=1.1*inch)
+            logo_flowable = Image(logo_buf, width=1.1*inch, height=1.1*inch)
         except Exception:
             logo_flowable = None
 

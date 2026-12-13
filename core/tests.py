@@ -1834,6 +1834,118 @@ class SidebarAndTabsContrastTests(TestCase):
         self.assertIn('color: #ffffff !important;', html)
 
 
+class DatabaseMediaStorageTests(TestCase):
+    def setUp(self):
+        self.school = School.objects.create(name="Media Test School", slug="media-test")
+        self.setting = SchoolSetting.objects.create(school=self.school, school_name="Media Test School")
+        self.admin = User.objects.create_user(
+            username='media_admin', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school,
+            name="2026",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True,
+        )
+        self.class_level = ClassLevel.objects.create(school=self.school, name="Class 9", numeric_order=9)
+        self.section = Section.objects.create(class_level=self.class_level, name="A")
+        self.client.force_login(self.admin)
+
+    def _sample_png_bytes(self):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (120, 160), (30, 120, 210)).save(buf, format='PNG')
+        return buf.getvalue()
+
+    def test_student_photo_persists_in_db_and_serves_under_production_debug_false(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from core.models import StoredMediaFile
+
+        img_bytes = self._sample_png_bytes()
+        photo = SimpleUploadedFile('portrait.png', img_bytes, content_type='image/png')
+
+        res = self.client.post(reverse('student_admission'), {
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+            'section': self.section.id,
+            'roll_number': 1,
+            'group': 'Humanities',
+            'admission_number': 'MED-001',
+            'first_name': 'Nabil',
+            'last_name': 'Hasan',
+            'gender': 'M',
+            'parent_name': 'Father',
+            'parent_phone': '01700000000',
+            'parent_relation': 'Father',
+            'address': 'Dhaka',
+            'photo': photo,
+        })
+        self.assertEqual(res.status_code, 302)
+        st = Student.objects.get(admission_number='MED-001')
+        self.assertTrue(bool(st.photo))
+
+        # Stored in database StoredMediaFile table
+        stored = StoredMediaFile.objects.filter(name=st.photo.name).first()
+        self.assertIsNotNone(stored)
+        self.assertEqual(bytes(stored.content), img_bytes)
+
+        # Served via HTTP /media/... even with DEBUG=False
+        with override_settings(DEBUG=False):
+            media_res = self.client.get(st.photo.url)
+            self.assertEqual(media_res.status_code, 200)
+            self.assertEqual(media_res.content, img_bytes)
+
+    def test_id_card_pdf_embeds_student_photo_and_logo_from_db_storage(self):
+        from django.core.files.base import ContentFile
+
+        img_bytes = self._sample_png_bytes()
+        self.setting.logo.save('school_logo_test.png', ContentFile(img_bytes), save=True)
+
+        st_with_photo = Student.objects.create(
+            school=self.school,
+            admission_number='IDC-PHOTO-1',
+            first_name='Tariq',
+            last_name='Zaman',
+            gender='M',
+            parent_name='Parent',
+            parent_phone='01711111111',
+            address='Dhaka',
+        )
+        st_with_photo.photo.save('tariq_id.png', ContentFile(img_bytes), save=True)
+        StudentEnrollment.objects.create(
+            student=st_with_photo,
+            session=self.session,
+            class_level=self.class_level,
+            section=self.section,
+            roll_number=1,
+        )
+
+        # Single ID card PDF renders with embedded Image stream (not placeholder)
+        res_pdf = self.client.get(reverse('student_id_card_pdf', args=[st_with_photo.id]))
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertIn(b'/Subtype /Image', res_pdf.content)
+        self.assertNotIn(b'(PHOTO) Tj', res_pdf.content)
+
+        # Bulk ID card HTML preview and PDF also render cleanly
+        res_html = self.client.get(reverse('bulk_id_cards_view'), {
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+        })
+        self.assertEqual(res_html.status_code, 200)
+        self.assertContains(res_html, st_with_photo.photo.url)
+
+        res_bulk_pdf = self.client.get(reverse('bulk_id_cards_pdf'), {
+            'session': self.session.id,
+            'class_level': self.class_level.id,
+        })
+        self.assertEqual(res_bulk_pdf.status_code, 200)
+        self.assertIn(b'/Subtype /Image', res_bulk_pdf.content)
+
+
 
 
 
