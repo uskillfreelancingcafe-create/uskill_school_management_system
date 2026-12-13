@@ -4,9 +4,15 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
-from core.models import get_tenant_school_filter
+from django.http import HttpResponse
+from core.models import SchoolSetting, get_tenant_school_filter
 from .models import StaffProfile, Department, Designation
 from .forms import StaffUserForm, StaffProfileForm, DepartmentForm, DesignationForm
+from .id_card_generator import (
+    generate_single_staff_id_card_pdf,
+    generate_bulk_staff_id_cards_pdf,
+    get_staff_qr_svg,
+)
 from academics.models import ClassSubject
 from finance.models import SalaryPayment
 from accounts.decorators import admin_required
@@ -251,3 +257,115 @@ def department_list(request):
         'desig_form': desig_form,
     }
     return render(request, 'staff/department_list.html', context)
+
+
+def _get_school_setting_for_staff_card(school):
+    setting = SchoolSetting.objects.filter(school=school).first() if school else None
+    if not setting and school and hasattr(school, 'setting'):
+        setting = school.setting
+    if not setting:
+        setting = SchoolSetting.objects.first() or SchoolSetting(
+            school_name="EduManage International School",
+            school_motto="Excellence in Education",
+            phone="+1 (555) 019-2834"
+        )
+    return setting
+
+
+def _get_filtered_staff_for_id_cards(request, school):
+    dept_id = request.GET.get('department', '').strip()
+    role_filter = request.GET.get('role', '').strip()
+    search_query = request.GET.get('q', '').strip()
+
+    qs = StaffProfile.objects.filter(
+        get_tenant_school_filter(school),
+        is_active=True
+    ).select_related('user', 'department', 'designation').order_by('employee_id')
+
+    selected_dept = int(dept_id) if dept_id.isdigit() else None
+    if selected_dept:
+        qs = qs.filter(department_id=selected_dept)
+
+    if role_filter:
+        qs = qs.filter(user__role=role_filter)
+
+    if search_query:
+        qs = qs.filter(
+            Q(employee_id__icontains=search_query) |
+            Q(user__first_name__icontains=search_query) |
+            Q(user__last_name__icontains=search_query) |
+            Q(user__username__icontains=search_query) |
+            Q(designation__title__icontains=search_query)
+        )
+
+    return qs, selected_dept, role_filter, search_query
+
+
+@login_required
+def staff_id_card_pdf(request, staff_id):
+    school = getattr(request, 'school', None)
+    staff = get_object_or_404(
+        StaffProfile.objects.filter(get_tenant_school_filter(school)).select_related('user', 'department', 'designation'),
+        id=staff_id
+    )
+
+    is_authorized = (
+        request.user.is_superuser
+        or request.user.is_school_admin
+        or (hasattr(request.user, 'staff_profile') and request.user.staff_profile == staff)
+    )
+    if not is_authorized:
+        messages.error(request, "You do not have permission to download this staff ID card.")
+        return redirect('dashboard')
+
+    setting = _get_school_setting_for_staff_card(school)
+    pdf_bytes = generate_single_staff_id_card_pdf(staff, school=setting)
+    resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+    resp['Content-Disposition'] = f'inline; filename="staff_id_{staff.employee_id}.pdf"'
+    return resp
+
+
+@login_required
+@admin_required
+def bulk_staff_id_cards_view(request):
+    school = getattr(request, 'school', None)
+    qs, selected_dept, role_filter, search_query = _get_filtered_staff_for_id_cards(request, school)
+    staff_members = list(qs)
+    for st in staff_members:
+        st.qr_svg = get_staff_qr_svg(st.employee_id, size=52)
+
+    departments = Department.objects.filter(get_tenant_school_filter(school)).order_by('name')
+    role_choices = [
+        (User.Role.TEACHER, 'Teacher'),
+        (User.Role.ACCOUNTANT, 'Accountant'),
+        (User.Role.ADMIN, 'Admin / Principal'),
+    ]
+
+    return render(request, 'staff/bulk_id_cards.html', {
+        'staff_members': staff_members,
+        'total_cards': len(staff_members),
+        'departments': departments,
+        'selected_dept': selected_dept,
+        'role_choices': role_choices,
+        'role_filter': role_filter,
+        'search_query': search_query,
+        'school': _get_school_setting_for_staff_card(school),
+    })
+
+
+@login_required
+@admin_required
+def bulk_staff_id_cards_pdf(request):
+    school = getattr(request, 'school', None)
+    qs, _, _, _ = _get_filtered_staff_for_id_cards(request, school)
+    staff_members = list(qs)
+
+    if not staff_members:
+        messages.warning(request, "No active staff members found matching the selected criteria to generate ID cards.")
+        return redirect('bulk_staff_id_cards_view')
+
+    setting = _get_school_setting_for_staff_card(school)
+    pdf_bytes = generate_bulk_staff_id_cards_pdf(staff_members, school=setting)
+    resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+    resp['Content-Disposition'] = 'inline; filename="staff_id_cards_sheet.pdf"'
+    return resp

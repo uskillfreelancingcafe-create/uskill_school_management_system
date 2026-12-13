@@ -598,10 +598,17 @@
 
     document.addEventListener('DOMContentLoaded', initCascadingFilters);
 
-    // Audio synthesizer chimes via Web Audio API
+    // Audio synthesizer chimes via shared Web Audio API context
+    let sharedAudioCtx = null;
     function playChime(success = true) {
         try {
-            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (!sharedAudioCtx) {
+                sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (sharedAudioCtx.state === 'suspended') {
+                sharedAudioCtx.resume();
+            }
+            const ctx = sharedAudioCtx;
             const now = ctx.currentTime;
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -1017,8 +1024,78 @@
             btnSaveHud.addEventListener('click', saveHudEntry);
         }
 
-        // Save single entry from HUD via AJAX
-        async function saveHudEntry() {
+        const sortedRolls = Object.keys(studentsData)
+            .map(r => Number(r))
+            .filter(r => !isNaN(r))
+            .sort((a, b) => a - b);
+
+        function findNextRoll(currentRoll) {
+            const curNum = Number(currentRoll);
+            const nextNum = sortedRolls.find(r => r > curNum);
+            return nextNum !== undefined ? String(nextNum) : null;
+        }
+
+        // Background sequential save queue (non-blocking UI)
+        const saveQueue = [];
+        let isProcessingQueue = false;
+        let pendingSaves = 0;
+        let saveAlertTimer = null;
+        const studentEditSeq = {};
+
+        window.addEventListener('beforeunload', (e) => {
+            if (pendingSaves > 0) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        async function processSaveQueue() {
+            if (isProcessingQueue) return;
+            isProcessingQueue = true;
+
+            while (saveQueue.length > 0) {
+                const job = saveQueue.shift();
+                try {
+                    const res = await fetch(window.location.href, {
+                        method: 'POST',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        body: job.formData
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        // Only apply server response to grid if this roll wasn't edited again locally
+                        if (studentEditSeq[job.studentId] === job.seq) {
+                            updateGridRowFromData(data, { flash: false });
+                            if (studentsData[job.roll]) {
+                                studentsData[job.roll].cq = data.is_absent ? null : data.cq_marks;
+                                studentsData[job.roll].mcq = data.is_absent ? null : data.mcq_marks;
+                                studentsData[job.roll].practical = data.is_absent ? null : data.practical_marks;
+                                studentsData[job.roll].is_absent = data.is_absent;
+                            }
+                        }
+                        if (hudSuccessAlert) {
+                            hudSuccessAlert.textContent = `Saved Roll #${data.roll_number} (${data.grade})`;
+                            hudSuccessAlert.style.display = 'inline-block';
+                            clearTimeout(saveAlertTimer);
+                            saveAlertTimer = setTimeout(() => { hudSuccessAlert.style.display = 'none'; }, 2500);
+                        }
+                    } else {
+                        playChime(false);
+                        alert(`Failed to save Roll #${job.roll}: ${data.error || 'Failed to save marks'}`);
+                    }
+                } catch (err) {
+                    playChime(false);
+                    alert(`Error saving Roll #${job.roll}: ${err.message}`);
+                } finally {
+                    pendingSaves = Math.max(0, pendingSaves - 1);
+                }
+            }
+
+            isProcessingQueue = false;
+        }
+
+        // Optimistic instant advance + non-blocking background save
+        function saveHudEntry() {
             const roll = hudRollInput.value.trim();
             const student = studentsData[roll];
             if (!student) {
@@ -1052,9 +1129,47 @@
                 }
             }
 
-            btnSaveHud.disabled = true;
-            btnSaveHud.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+            // 1. Optimistically update local data & grid row right away
+            const nextSeq = (studentEditSeq[student.id] || 0) + 1;
+            studentEditSeq[student.id] = nextSeq;
 
+            const cqNum = !isAbs && cq !== '' ? parseFloat(cq) : null;
+            const mcqNum = !isAbs && mcq !== '' ? parseFloat(mcq) : null;
+            const pracNum = !isAbs && prac !== '' ? parseFloat(prac) : null;
+            const localRes = calculateResult(cqNum || 0, mcqNum || 0, pracNum || 0, isAbs);
+
+            studentsData[roll].cq = cqNum;
+            studentsData[roll].mcq = mcqNum;
+            studentsData[roll].practical = pracNum;
+            studentsData[roll].is_absent = isAbs;
+
+            updateGridRowFromData({
+                student_id: student.id,
+                roll_number: roll,
+                cq_marks: cqNum,
+                mcq_marks: mcqNum,
+                practical_marks: pracNum,
+                marks_obtained: localRes.total,
+                is_passed: localRes.isPassed,
+                failure_reasons: localRes.reasons || [],
+                grade: localRes.grade,
+                is_absent: isAbs,
+            }, { flash: true });
+
+            playChime(true);
+
+            // 2. Advance immediately to next roll with zero buffering wait
+            const nextRoll = findNextRoll(roll);
+            if (nextRoll) {
+                hudRollInput.value = nextRoll;
+                updateHudStudent();
+            } else {
+                hudRollInput.value = '';
+                hudStudentName.value = 'End of roll list';
+            }
+            focusAndSelect(hudRollInput);
+
+            // 3. Queue background HTTP save cleanly in order
             const formData = new FormData();
             formData.append('action', 'save_single');
             formData.append('ajax', '1');
@@ -1064,58 +1179,28 @@
             formData.append('mcq_marks', mcq);
             formData.append('practical_marks', prac);
             formData.append('is_absent', isAbs ? 'true' : 'false');
-
             const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
             formData.append('csrfmiddlewaretoken', csrfToken);
 
-            try {
-                const res = await fetch(window.location.href, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: formData
-                });
-                const data = await res.json();
-                if (data.success) {
-                    playChime(true);
-
-                    // Update corresponding row in grid
-                    updateGridRowFromData(data);
-
-                    // Show success indicator
-                    hudSuccessAlert.textContent = `Saved Roll #${data.roll_number} (${data.grade})`;
-                    hudSuccessAlert.style.display = 'inline-block';
-                    setTimeout(() => { hudSuccessAlert.style.display = 'none'; }, 3000);
-
-                    // Advance to next roll and return cursor to the Roll Number field
-                    if (data.next_roll) {
-                        hudRollInput.value = data.next_roll;
-                        updateHudStudent();
-                    } else {
-                        hudRollInput.value = '';
-                        hudStudentName.value = 'End of roll list';
-                    }
-                    focusAndSelect(hudRollInput);
-                } else {
-                    playChime(false);
-                    alert(data.error || 'Failed to save marks');
-                }
-            } catch (err) {
-                playChime(false);
-                alert(`Error saving: ${err.message}`);
-            } finally {
-                btnSaveHud.disabled = false;
-                btnSaveHud.innerHTML = '<i class="bi bi-check-circle me-1"></i> Save & Next (Enter)';
-            }
+            pendingSaves += 1;
+            saveQueue.push({
+                studentId: student.id,
+                roll: roll,
+                seq: nextSeq,
+                formData: formData
+            });
+            processSaveQueue();
         }
 
         // Helper to update grid row after HUD save
-        function updateGridRowFromData(data) {
+        function updateGridRowFromData(data, options = { flash: true }) {
             const row = document.getElementById(`row-student-${data.student_id}`);
             if (!row) return;
 
-            // Flash row yellow
-            row.classList.add('table-warning');
-            setTimeout(() => row.classList.remove('table-warning'), 1500);
+            if (options && options.flash) {
+                row.classList.add('table-warning');
+                setTimeout(() => row.classList.remove('table-warning'), 1500);
+            }
 
             const cqInp = row.querySelector('.cell-cq');
             const mcqInp = row.querySelector('.cell-mcq');

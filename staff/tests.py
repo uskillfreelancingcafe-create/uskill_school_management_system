@@ -268,3 +268,45 @@ class StaffViewsTests(TestCase):
         self.assertEqual(res_clear.status_code, 200)
         staff_nadia.user.refresh_from_db()
         self.assertFalse(bool(staff_nadia.user.profile_picture))
+
+    def test_staff_id_cards_single_and_bulk_views_and_pdfs(self):
+        import io
+        from PIL import Image
+        from django.core.files.base import ContentFile
+
+        buf = io.BytesIO()
+        Image.new('RGB', (100, 120), (40, 140, 90)).save(buf, format='PNG')
+        self.staff.user.profile_picture.save('einstein.png', ContentFile(buf.getvalue()), save=True)
+
+        # Single Staff ID Card PDF embeds photo from storage
+        res_single = self.client.get(reverse('staff_id_card_pdf', args=[self.staff.id]))
+        self.assertEqual(res_single.status_code, 200)
+        self.assertEqual(res_single['Content-Type'], 'application/pdf')
+        self.assertIn(f"staff_id_{self.staff.employee_id}.pdf", res_single['Content-Disposition'])
+        self.assertIn(b'/Subtype /Image', res_single.content)
+
+        # Bulk Staff ID Cards HTML preview
+        res_bulk_html = self.client.get(reverse('bulk_staff_id_cards_view'))
+        self.assertEqual(res_bulk_html.status_code, 200)
+        self.assertContains(res_bulk_html, self.staff.employee_id)
+        self.assertContains(res_bulk_html, self.staff.user.profile_picture.url)
+
+        # Bulk Staff ID Cards A4 PDF Sheet
+        res_bulk_pdf = self.client.get(reverse('bulk_staff_id_cards_pdf'))
+        self.assertEqual(res_bulk_pdf.status_code, 200)
+        self.assertEqual(res_bulk_pdf['Content-Type'], 'application/pdf')
+        self.assertIn(b'/Subtype /Image', res_bulk_pdf.content)
+
+        # Filtered bulk view (non-existent search shows empty state without crashing)
+        res_empty = self.client.get(reverse('bulk_staff_id_cards_view'), {'q': 'NONEXISTENT_999'})
+        self.assertEqual(res_empty.status_code, 200)
+        self.assertContains(res_empty, "No Active Staff Found")
+
+        # Permission check: staff member can download own ID card, blocked from bulk admin sheet
+        self.client.force_login(self.staff.user)
+        res_own = self.client.get(reverse('staff_id_card_pdf', args=[self.staff.id]))
+        self.assertEqual(res_own.status_code, 200)
+        self.assertEqual(res_own['Content-Type'], 'application/pdf')
+
+        res_bulk_denied = self.client.get(reverse('bulk_staff_id_cards_view'))
+        self.assertNotEqual(res_bulk_denied.status_code, 200)

@@ -9,6 +9,9 @@
         <p class="text-muted small m-0">Teachers, administrative personnel, and support staff</p>
     </div>
     <div class="d-flex gap-2">
+        <a href="{% url 'bulk_staff_id_cards_view' %}" class="btn btn-outline-primary fw-semibold">
+            <i class="bi bi-person-vcard me-1"></i> Staff ID Cards
+        </a>
         <a href="{% url 'department_list' %}" class="btn btn-outline-secondary fw-semibold">
             <i class="bi bi-building me-1"></i> Departments & Designations
         </a>
@@ -152,6 +155,9 @@
                         <td class="text-end pe-4">
                             <a href="{% url 'staff_detail' s.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
                                 View Profile
+                            </a>
+                            <a href="{% url 'staff_id_card_pdf' s.id %}" target="_blank" class="btn btn-sm btn-outline-success fw-semibold ms-1" title="Download ID Card PDF">
+                                <i class="bi bi-person-vcard"></i>
                             </a>
                             <a href="{% url 'staff_edit' s.id %}" class="btn btn-sm btn-outline-secondary fw-semibold ms-1" title="Edit Profile">
                                 <i class="bi bi-pencil"></i>
