@@ -1,0 +1,529 @@
+{% extends 'base.html' %}
+
+{% block title %}Bulk Edit Students - EduManage{% endblock %}
+
+{% block extra_css %}
+<style>
+    .bulk-edit-table-wrap {
+        max-height: 62vh;
+        overflow: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.5rem;
+    }
+    .bulk-edit-table thead th {
+        position: sticky;
+        top: 0;
+        background: #f8fafc;
+        z-index: 10;
+        white-space: nowrap;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        color: #475569;
+        border-bottom: 2px solid #cbd5e1;
+    }
+    .bulk-edit-table td {
+        vertical-align: middle;
+        padding: 0.35rem 0.45rem;
+    }
+    .bulk-edit-table .form-control-sm,
+    .bulk-edit-table .form-select-sm {
+        font-size: 0.8rem;
+        min-width: 110px;
+    }
+    .col-toggle-pill {
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.12s ease;
+    }
+    .col-hidden {
+        display: none !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+    <div>
+        <a href="{% url 'student_list' %}" class="text-muted text-decoration-none small">
+            <i class="bi bi-arrow-left me-1"></i> Back to Student Directory
+        </a>
+        <h3 class="fw-bold m-0 mt-1 text-dark">Bulk Edit Students</h3>
+        <p class="text-muted small m-0">Filter students and select only the columns you want to edit at once.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'bulk_student_admission' %}" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-people-fill me-1"></i> Bulk Admission
+        </a>
+        <a href="{% url 'student_list' %}" class="btn btn-outline-secondary btn-sm fw-semibold">
+            <i class="bi bi-list-ul me-1"></i> Directory
+        </a>
+    </div>
+</div>
+
+<!-- 1. Student Row Filters -->
+<div class="card border-0 shadow-sm rounded-4 mb-3">
+    <div class="card-body p-3">
+        <form method="get" id="rowFilterForm" class="row g-2 align-items-end">
+            <input type="hidden" name="cols" id="filterColsParam" value="{{ active_columns|join:',' }}">
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Session</label>
+                <select name="session" id="filterSession" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {% for sess in sessions %}
+                    <option value="{{ sess.id }}" {% if selected_session and selected_session.id == sess.id %}selected{% endif %}>
+                        {{ sess.name }} {% if sess.is_current %}(Current){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Class / Grade</label>
+                <select name="class_level" id="filterClass" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Classes</option>
+                    {% for cl in classes %}
+                    <option value="{{ cl.id }}" {% if selected_class and selected_class.id == cl.id %}selected{% endif %}>
+                        {{ cl.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Section</label>
+                <select name="section" id="filterSection" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Sections</option>
+                    {% for sec in sections %}
+                    <option value="{{ sec.id }}" {% if selected_section and selected_section.id == sec.id %}selected{% endif %}>
+                        {{ sec.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Group</label>
+                <select name="group" id="filterGroup" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Groups</option>
+                    {% for g_val, g_label in group_choices %}
+                    <option value="{{ g_val }}" {% if group_filter == g_val %}selected{% endif %}>{{ g_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Search</label>
+                <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Name, Adm No, Phone...">
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm w-100 fw-semibold">
+                    <i class="bi bi-funnel-fill me-1"></i> Filter
+                </button>
+                <a href="{% url 'bulk_student_edit' %}" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Column Filter Toolbar -->
+<div class="card border-0 shadow-sm rounded-4 mb-3">
+    <div class="card-body p-3">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-2">
+            <div>
+                <h6 class="fw-bold text-dark m-0">
+                    <i class="bi bi-layout-three-columns text-primary me-1"></i> Filter Columns to Edit
+                </h6>
+                <small class="text-muted">Only checked columns are displayed and updated when you click Save Changes.</small>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-outline-primary btn-xs btn-sm py-0 px-2 preset-btn" data-preset="basic">Roll &amp; Name</button>
+                <button type="button" class="btn btn-outline-primary btn-xs btn-sm py-0 px-2 preset-btn" data-preset="group4th">Group &amp; 4th Subject</button>
+                <button type="button" class="btn btn-outline-primary btn-xs btn-sm py-0 px-2 preset-btn" data-preset="contact">Guardian &amp; Contact</button>
+                <button type="button" class="btn btn-outline-primary btn-xs btn-sm py-0 px-2 preset-btn" data-preset="photos">Photos &amp; Status</button>
+                <button type="button" class="btn btn-outline-secondary btn-xs btn-sm py-0 px-2 preset-btn" data-preset="all">Show All</button>
+                <button type="button" class="btn btn-outline-danger btn-xs btn-sm py-0 px-2 preset-btn" data-preset="minimal">Minimal</button>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2" id="columnToggleBar">
+            {% for col in columns_config %}
+            <label class="badge rounded-pill border px-2 py-2 d-inline-flex align-items-center gap-1 col-toggle-pill {% if col.key in active_columns_set %}bg-primary text-white border-primary{% else %}bg-light text-dark{% endif %}"
+                   data-col-key="{{ col.key }}">
+                <input type="checkbox" class="form-check-input m-0 col-filter-checkbox" value="{{ col.key }}"
+                       {% if col.key in active_columns_set %}checked{% endif %}>
+                <span>{{ col.label }}</span>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- 3. Editable Spreadsheet Form -->
+<form method="post" enctype="multipart/form-data" id="bulkEditForm">
+    {% csrf_token %}
+    <input type="hidden" name="filter_session" value="{{ selected_session.id|default:'' }}">
+    <input type="hidden" name="filter_class_level" value="{{ selected_class.id|default:'' }}">
+    <input type="hidden" name="filter_section" value="{{ selected_section.id|default:'' }}">
+    <input type="hidden" name="filter_group" value="{{ group_filter }}">
+    <input type="hidden" name="filter_q" value="{{ search_query }}">
+    <div id="visibleColumnsHiddenContainer"></div>
+
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <span class="fw-bold text-dark">Showing {{ enrollments|length }} Student{{ enrollments|length|pluralize }}</span>
+                <span class="badge bg-info-subtle text-dark border ms-2" id="activeColsCountBadge">{{ active_columns|length }} columns active</span>
+                <small class="text-muted ms-2">Tip: Press <strong>Enter</strong> to jump down to the next student in the same column.</small>
+            </div>
+            {% if enrollments %}
+            <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                <i class="bi bi-check2-circle me-1"></i> Save Changes
+            </button>
+            {% endif %}
+        </div>
+
+        {% if enrollments %}
+        <div class="card-body p-2 p-md-3">
+            <div class="bulk-edit-table-wrap">
+                <table class="table table-bordered table-hover bulk-edit-table align-middle mb-0" id="bulkEditTable">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 44px;">#</th>
+                            <th style="min-width: 170px;">Student (Class / ID)</th>
+                            <th data-col="roll_number" class="col-cell {% if 'roll_number' not in active_columns_set %}col-hidden{% endif %}" style="width: 85px;">Roll No *</th>
+                            <th data-col="section" class="col-cell {% if 'section' not in active_columns_set %}col-hidden{% endif %}">Section</th>
+                            <th data-col="group" class="col-cell {% if 'group' not in active_columns_set %}col-hidden{% endif %}">Group (9-10)</th>
+                            <th data-col="fourth_subject" class="col-cell {% if 'fourth_subject' not in active_columns_set %}col-hidden{% endif %}" style="min-width: 175px;">4th Subject (9-10)</th>
+                            <th data-col="admission_number" class="col-cell {% if 'admission_number' not in active_columns_set %}col-hidden{% endif %}">Admission No *</th>
+                            <th data-col="first_name" class="col-cell {% if 'first_name' not in active_columns_set %}col-hidden{% endif %}">First Name *</th>
+                            <th data-col="last_name" class="col-cell {% if 'last_name' not in active_columns_set %}col-hidden{% endif %}">Last Name *</th>
+                            <th data-col="gender" class="col-cell {% if 'gender' not in active_columns_set %}col-hidden{% endif %}">Gender</th>
+                            <th data-col="date_of_birth" class="col-cell {% if 'date_of_birth' not in active_columns_set %}col-hidden{% endif %}">Date of Birth</th>
+                            <th data-col="blood_group" class="col-cell {% if 'blood_group' not in active_columns_set %}col-hidden{% endif %}">Blood Group</th>
+                            <th data-col="religion" class="col-cell {% if 'religion' not in active_columns_set %}col-hidden{% endif %}">Religion</th>
+                            <th data-col="privilege" class="col-cell {% if 'privilege' not in active_columns_set %}col-hidden{% endif %}">Privilege</th>
+                            <th data-col="parent_name" class="col-cell {% if 'parent_name' not in active_columns_set %}col-hidden{% endif %}">Parent Name *</th>
+                            <th data-col="parent_phone" class="col-cell {% if 'parent_phone' not in active_columns_set %}col-hidden{% endif %}">Parent Phone *</th>
+                            <th data-col="parent_email" class="col-cell {% if 'parent_email' not in active_columns_set %}col-hidden{% endif %}">Parent Email</th>
+                            <th data-col="parent_relation" class="col-cell {% if 'parent_relation' not in active_columns_set %}col-hidden{% endif %}">Relation</th>
+                            <th data-col="address" class="col-cell {% if 'address' not in active_columns_set %}col-hidden{% endif %}" style="min-width: 180px;">Address *</th>
+                            <th data-col="is_active" class="col-cell {% if 'is_active' not in active_columns_set %}col-hidden{% endif %} text-center">Active</th>
+                            <th data-col="photo" class="col-cell {% if 'photo' not in active_columns_set %}col-hidden{% endif %}" style="min-width: 185px;">Photo Upload</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for enr in enrollments %}
+                        <tr data-enr-id="{{ enr.id }}" data-class-id="{{ enr.class_level_id }}" data-has-groups="{% if enr.class_level.has_groups %}1{% else %}0{% endif %}">
+                            <td class="text-center text-muted small fw-bold">
+                                {{ forloop.counter }}
+                                <input type="hidden" name="enrollment_id" value="{{ enr.id }}">
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark text-truncate" style="max-width: 190px;">{{ enr.student.full_name }}</div>
+                                <small class="text-muted font-monospace">{{ enr.class_level.name }} &bull; {{ enr.student.admission_number }}</small>
+                            </td>
+
+                            <td data-col="roll_number" class="col-cell {% if 'roll_number' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="number" name="roll_number_{{ enr.id }}" value="{{ enr.roll_number }}" min="1"
+                                       class="form-control form-control-sm text-center fw-bold edit-cell" data-col-input="roll_number" style="min-width: 70px;">
+                            </td>
+
+                            <td data-col="section" class="col-cell {% if 'section' not in active_columns_set %}col-hidden{% endif %}">
+                                <select name="section_{{ enr.id }}" class="form-select form-select-sm edit-cell" data-col-input="section" style="min-width: 95px;">
+                                    {% for sec in enr.class_level.sections.all %}
+                                    <option value="{{ sec.id }}" {% if enr.section_id == sec.id %}selected{% endif %}>{{ sec.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td data-col="group" class="col-cell {% if 'group' not in active_columns_set %}col-hidden{% endif %}">
+                                {% if enr.class_level.has_groups %}
+                                <select name="group_{{ enr.id }}" class="form-select form-select-sm row-group-select edit-cell" data-col-input="group" style="min-width: 135px;">
+                                    <option value="">-- Group --</option>
+                                    {% for g_val, g_label in group_choices %}
+                                    <option value="{{ g_val }}" {% if enr.group == g_val %}selected{% endif %}>{{ g_label }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% else %}
+                                <span class="text-muted small">N/A (6-8)</span>
+                                {% endif %}
+                            </td>
+
+                            <td data-col="fourth_subject" class="col-cell {% if 'fourth_subject' not in active_columns_set %}col-hidden{% endif %}">
+                                {% if enr.class_level.has_groups %}
+                                <select name="fourth_subject_{{ enr.id }}" class="form-select form-select-sm row-fourth-select edit-cell"
+                                        data-col-input="fourth_subject" data-initial-val="{{ enr.fourth_subject_id|default:'' }}" style="min-width: 165px;">
+                                    <option value="">-- Group First --</option>
+                                </select>
+                                {% else %}
+                                <span class="text-muted small">N/A (6-8)</span>
+                                {% endif %}
+                            </td>
+
+                            <td data-col="admission_number" class="col-cell {% if 'admission_number' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="admission_number_{{ enr.id }}" value="{{ enr.student.admission_number }}"
+                                       class="form-control form-control-sm font-monospace edit-cell" data-col-input="admission_number">
+                            </td>
+
+                            <td data-col="first_name" class="col-cell {% if 'first_name' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="first_name_{{ enr.id }}" value="{{ enr.student.first_name }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="first_name">
+                            </td>
+
+                            <td data-col="last_name" class="col-cell {% if 'last_name' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="last_name_{{ enr.id }}" value="{{ enr.student.last_name }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="last_name">
+                            </td>
+
+                            <td data-col="gender" class="col-cell {% if 'gender' not in active_columns_set %}col-hidden{% endif %}">
+                                <select name="gender_{{ enr.id }}" class="form-select form-select-sm edit-cell" data-col-input="gender" style="min-width: 90px;">
+                                    <option value="M" {% if enr.student.gender == 'M' %}selected{% endif %}>Male</option>
+                                    <option value="F" {% if enr.student.gender == 'F' %}selected{% endif %}>Female</option>
+                                    <option value="O" {% if enr.student.gender == 'O' %}selected{% endif %}>Other</option>
+                                </select>
+                            </td>
+
+                            <td data-col="date_of_birth" class="col-cell {% if 'date_of_birth' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="date" name="date_of_birth_{{ enr.id }}"
+                                       value="{% if enr.student.date_of_birth %}{{ enr.student.date_of_birth|date:'Y-m-d' }}{% endif %}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="date_of_birth">
+                            </td>
+
+                            <td data-col="blood_group" class="col-cell {% if 'blood_group' not in active_columns_set %}col-hidden{% endif %}">
+                                <select name="blood_group_{{ enr.id }}" class="form-select form-select-sm edit-cell" data-col-input="blood_group" style="min-width: 80px;">
+                                    <option value="">--</option>
+                                    {% for bg_val, bg_label in blood_groups %}
+                                    <option value="{{ bg_val }}" {% if enr.student.blood_group == bg_val %}selected{% endif %}>{{ bg_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td data-col="religion" class="col-cell {% if 'religion' not in active_columns_set %}col-hidden{% endif %}">
+                                <select name="religion_{{ enr.id }}" class="form-select form-select-sm edit-cell" data-col-input="religion" style="min-width: 110px;">
+                                    <option value="">--</option>
+                                    {% for r_val, r_label in religions %}
+                                    <option value="{{ r_val }}" {% if enr.student.religion == r_val %}selected{% endif %}>{{ r_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td data-col="privilege" class="col-cell {% if 'privilege' not in active_columns_set %}col-hidden{% endif %}">
+                                <select name="privilege_{{ enr.id }}" class="form-select form-select-sm edit-cell" data-col-input="privilege" style="min-width: 135px;">
+                                    {% for p_val, p_label in privileges %}
+                                    <option value="{{ p_val }}" {% if enr.student.privilege == p_val %}selected{% endif %}>{{ p_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+
+                            <td data-col="parent_name" class="col-cell {% if 'parent_name' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="parent_name_{{ enr.id }}" value="{{ enr.student.parent_name }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="parent_name">
+                            </td>
+
+                            <td data-col="parent_phone" class="col-cell {% if 'parent_phone' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="parent_phone_{{ enr.id }}" value="{{ enr.student.parent_phone }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="parent_phone">
+                            </td>
+
+                            <td data-col="parent_email" class="col-cell {% if 'parent_email' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="email" name="parent_email_{{ enr.id }}" value="{{ enr.student.parent_email|default:'' }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="parent_email">
+                            </td>
+
+                            <td data-col="parent_relation" class="col-cell {% if 'parent_relation' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="parent_relation_{{ enr.id }}" value="{{ enr.student.parent_relation|default:'Father' }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="parent_relation" style="min-width: 90px;">
+                            </td>
+
+                            <td data-col="address" class="col-cell {% if 'address' not in active_columns_set %}col-hidden{% endif %}">
+                                <input type="text" name="address_{{ enr.id }}" value="{{ enr.student.address }}"
+                                       class="form-control form-control-sm edit-cell" data-col-input="address">
+                            </td>
+
+                            <td data-col="is_active" class="col-cell {% if 'is_active' not in active_columns_set %}col-hidden{% endif %} text-center">
+                                <input type="checkbox" name="is_active_{{ enr.id }}" value="1" class="form-check-input"
+                                       {% if enr.student.is_active %}checked{% endif %}>
+                            </td>
+
+                            <td data-col="photo" class="col-cell {% if 'photo' not in active_columns_set %}col-hidden{% endif %}">
+                                <div class="d-flex align-items-center gap-2">
+                                    {% if enr.student.photo %}
+                                    <img src="{{ enr.student.photo.url }}" width="30" height="30" class="rounded-circle border flex-shrink-0" style="object-fit: cover;"
+                                         onerror="this.classList.add('d-none');">
+                                    {% endif %}
+                                    <input type="file" name="photo_{{ enr.id }}" accept="image/*" class="form-control form-control-sm" style="min-width: 145px;">
+                                </div>
+                                {% if enr.student.photo %}
+                                <label class="small text-danger mt-1 d-inline-flex align-items-center gap-1">
+                                    <input type="checkbox" name="clear_photo_{{ enr.id }}" value="1" class="form-check-input m-0"> Clear
+                                </label>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <small class="text-muted">Only checked columns above are saved. Unchecked columns remain untouched.</small>
+            <button type="submit" class="btn btn-success fw-bold px-5 shadow-sm">
+                <i class="bi bi-check2-circle me-1"></i> Save Changes
+            </button>
+        </div>
+        {% else %}
+        <div class="card-body text-center py-5 text-muted">
+            <i class="bi bi-people fs-1 d-block mb-2"></i>
+            <p class="m-0">No enrolled students match the selected filters.</p>
+        </div>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const fourthSubjectsMap = {{ fourth_subjects_json|default:"{}"|safe }};
+    const checkboxes = Array.from(document.querySelectorAll('.col-filter-checkbox'));
+    const hiddenContainer = document.getElementById('visibleColumnsHiddenContainer');
+    const filterColsParam = document.getElementById('filterColsParam');
+    const activeCountBadge = document.getElementById('activeColsCountBadge');
+
+    const PRESETS = {
+        basic: ['roll_number', 'section', 'first_name', 'last_name', 'gender'],
+        group4th: ['roll_number', 'section', 'group', 'fourth_subject'],
+        contact: ['roll_number', 'parent_name', 'parent_phone', 'parent_email', 'parent_relation', 'address'],
+        photos: ['roll_number', 'section', 'is_active', 'photo'],
+        all: checkboxes.map(c => c.value),
+        minimal: ['roll_number', 'parent_phone'],
+    };
+
+    function syncColumns() {
+        const active = [];
+        checkboxes.forEach(cb => {
+            const key = cb.value;
+            const pill = cb.closest('.col-toggle-pill');
+            if (cb.checked) {
+                active.push(key);
+                if (pill) {
+                    pill.classList.add('bg-primary', 'text-white', 'border-primary');
+                    pill.classList.remove('bg-light', 'text-dark');
+                }
+            } else {
+                if (pill) {
+                    pill.classList.remove('bg-primary', 'text-white', 'border-primary');
+                    pill.classList.add('bg-light', 'text-dark');
+                }
+            }
+
+            document.querySelectorAll(`[data-col="${key}"]`).forEach(cell => {
+                cell.classList.toggle('col-hidden', !cb.checked);
+            });
+        });
+
+        if (hiddenContainer) {
+            hiddenContainer.innerHTML = '';
+            active.forEach(colKey => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'visible_columns';
+                inp.value = colKey;
+                hiddenContainer.appendChild(inp);
+            });
+        }
+        if (filterColsParam) {
+            filterColsParam.value = active.join(',');
+        }
+        if (activeCountBadge) {
+            activeCountBadge.textContent = `${active.length} column${active.length === 1 ? '' : 's'} active`;
+        }
+    }
+
+    checkboxes.forEach(cb => {
+        cb.addEventListener('change', () => {
+            // Ensure at least one column stays checked
+            if (!checkboxes.some(c => c.checked)) {
+                cb.checked = true;
+                return;
+            }
+            syncColumns();
+        });
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const presetCols = PRESETS[btn.dataset.preset] || [];
+            checkboxes.forEach(cb => {
+                cb.checked = presetCols.includes(cb.value);
+            });
+            syncColumns();
+        });
+    });
+
+    // Dynamic Group -> 4th Subject cascade per senior row
+    function updateRowFourthSubject(tr, useInitial = false) {
+        const classId = tr.dataset.classId;
+        const cfg = fourthSubjectsMap[String(classId)] || { has_groups: false, by_group: {} };
+        const grpSel = tr.querySelector('.row-group-select');
+        const fourthSel = tr.querySelector('.row-fourth-select');
+        if (!grpSel || !fourthSel || !cfg.has_groups) return;
+
+        const selectedGroup = grpSel.value;
+        const initVal = useInitial ? (fourthSel.dataset.initialVal || '') : fourthSel.value;
+        const opts = (selectedGroup && cfg.by_group && cfg.by_group[selectedGroup]) ? cfg.by_group[selectedGroup] : [];
+
+        fourthSel.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = selectedGroup ? '-- Select 4th Subject --' : '-- Group First --';
+        fourthSel.appendChild(emptyOpt);
+
+        let matched = false;
+        let defaultVal = '';
+        opts.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.name} (${item.code})`;
+            if (String(item.id) === String(initVal)) {
+                opt.selected = true;
+                matched = true;
+            }
+            if (item.is_default) defaultVal = String(item.id);
+            fourthSel.appendChild(opt);
+        });
+
+        if (!matched && defaultVal) {
+            fourthSel.value = defaultVal;
+        }
+    }
+
+    document.querySelectorAll('#bulkEditTable tbody tr').forEach(tr => {
+        const grpSel = tr.querySelector('.row-group-select');
+        if (grpSel) {
+            updateRowFourthSubject(tr, true);
+            grpSel.addEventListener('change', () => updateRowFourthSubject(tr, false));
+        }
+    });
+
+    // Enter key jumps down to the same column in the next row (spreadsheet flow)
+    document.querySelectorAll('#bulkEditTable .edit-cell').forEach(cell => {
+        cell.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && cell.tagName !== 'SELECT') {
+                e.preventDefault();
+                const colKey = cell.dataset.colInput;
+                const tr = cell.closest('tr');
+                const nextTr = e.shiftKey ? tr.previousElementSibling : tr.nextElementSibling;
+                if (nextTr) {
+                    const target = nextTr.querySelector(`[data-col-input="${colKey}"]`);
+                    if (target) {
+                        target.focus();
+                        if (typeof target.select === 'function') target.select();
+                    }
+                }
+            }
+        });
+    });
+
+    syncColumns();
+});
+</script>
+{% endblock %}

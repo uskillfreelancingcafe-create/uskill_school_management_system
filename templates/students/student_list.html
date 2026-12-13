@@ -35,6 +35,11 @@
             class="btn btn-outline-dark fw-semibold">
             <i class="bi bi-download me-1"></i> Export CSV
         </a>
+        {% if user.is_school_admin or user.is_teacher %}
+        <a href="{% url 'bulk_student_edit' %}{% if selected_session %}?session={{ selected_session.id }}{% if class_filter %}&class_level={{ class_filter }}{% endif %}{% endif %}" class="btn btn-outline-secondary fw-semibold">
+            <i class="bi bi-pencil-square me-1"></i> Bulk Edit
+        </a>
+        {% endif %}
         {% if user.is_school_admin %}
         <a href="{% url 'bulk_student_admission' %}" class="btn btn-outline-primary fw-semibold">
             <i class="bi bi-people-fill me-1"></i> Bulk Admission

@@ -1818,6 +1818,132 @@ class FourthSubjectSelectionTests(TestCase):
         self.assertEqual(enr.fourth_subject, self.sub_agr)
 
 
+class BulkStudentEditTests(TestCase):
+    def setUp(self):
+        from core.models import School
+        from academics.models import Subject
+
+        self.school = School.objects.create(name="Bulk Edit School", slug="bulk-edit-school")
+        self.admin = User.objects.create_user(
+            username='admin_be', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school,
+            name="2026",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.class9 = ClassLevel.objects.create(school=self.school, name="Class 9", numeric_order=9)
+        self.sec9 = Section.objects.create(class_level=self.class9, name="A")
+
+        self.sub_hm = Subject.objects.create(
+            school=self.school, name="HIGHER MATHEMATICS", code="126", group="Science only", is_optional=True
+        )
+        self.sub_agr = Subject.objects.create(
+            school=self.school, name="AGRICULTURE", code="134", group="Humanities and Business Studies only", is_optional=True
+        )
+
+        self.st1 = Student.objects.create(
+            school=self.school, admission_number='BE-1', first_name='Hasan', last_name='Ali',
+            gender='M', parent_name='Karim', parent_phone='01711111111', address='Dhaka'
+        )
+        self.st2 = Student.objects.create(
+            school=self.school, admission_number='BE-2', first_name='Nila', last_name='Begum',
+            gender='F', parent_name='Rahim', parent_phone='01722222222', address='Gazipur'
+        )
+        self.enr1 = StudentEnrollment.objects.create(
+            student=self.st1, session=self.session, class_level=self.class9, section=self.sec9,
+            roll_number=1, group='Science', fourth_subject=self.sub_hm
+        )
+        self.enr2 = StudentEnrollment.objects.create(
+            student=self.st2, session=self.session, class_level=self.class9, section=self.sec9,
+            roll_number=2, group='Science', fourth_subject=self.sub_hm
+        )
+        self.client.force_login(self.admin)
+
+    def test_column_filter_updates_only_selected_columns(self):
+        # GET with filtered columns
+        res_get = self.client.get(reverse('bulk_student_edit'), {'cols': 'parent_phone,first_name'})
+        self.assertEqual(res_get.status_code, 200)
+        self.assertEqual(res_get.context['active_columns'], ['parent_phone', 'first_name'])
+        self.assertContains(res_get, "Filter Columns to Edit")
+
+        # POST editing ONLY parent_phone: other fields (first_name, group, roll_number) are preserved untouched
+        res_post = self.client.post(reverse('bulk_student_edit'), {
+            'filter_session': self.session.id,
+            'filter_class_level': self.class9.id,
+            'visible_columns': ['parent_phone'],
+            'enrollment_id': [self.enr1.id, self.enr2.id],
+            f'parent_phone_{self.enr1.id}': '01899999991',
+            f'parent_phone_{self.enr2.id}': '01899999992',
+        }, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.st1.refresh_from_db()
+        self.st2.refresh_from_db()
+        self.enr1.refresh_from_db()
+        self.assertEqual(self.st1.parent_phone, '01899999991')
+        self.assertEqual(self.st2.parent_phone, '01899999992')
+        self.assertEqual(self.st1.first_name, 'Hasan')
+        self.assertEqual(self.enr1.group, 'Science')
+        self.assertEqual(self.enr1.fourth_subject, self.sub_hm)
+
+    def test_bulk_edit_roll_swap_and_fourth_subject_and_photo(self):
+        import io
+        from PIL import Image
+        from core.models import StoredMediaFile
+
+        buf = io.BytesIO()
+        Image.new('RGB', (60, 80), (10, 80, 150)).save(buf, format='PNG')
+        photo = SimpleUploadedFile('bulk_p.png', buf.getvalue(), content_type='image/png')
+
+        res = self.client.post(reverse('bulk_student_edit'), {
+            'filter_session': self.session.id,
+            'visible_columns': ['roll_number', 'group', 'fourth_subject', 'photo'],
+            'enrollment_id': [self.enr1.id, self.enr2.id],
+            f'roll_number_{self.enr1.id}': '2',
+            f'roll_number_{self.enr2.id}': '1',
+            f'group_{self.enr1.id}': 'Science',
+            f'fourth_subject_{self.enr1.id}': str(self.sub_agr.id),
+            f'group_{self.enr2.id}': 'Humanities',
+            f'fourth_subject_{self.enr2.id}': '',
+            f'photo_{self.enr1.id}': photo,
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        self.enr1.refresh_from_db()
+        self.enr2.refresh_from_db()
+        self.st1.refresh_from_db()
+        self.assertEqual(self.enr1.roll_number, 2)
+        self.assertEqual(self.enr2.roll_number, 1)
+        self.assertEqual(self.enr1.fourth_subject, self.sub_agr)
+        self.assertEqual(self.enr2.group, 'Humanities')
+        self.assertEqual(self.enr2.fourth_subject, self.sub_agr)
+        self.assertTrue(bool(self.st1.photo))
+        self.assertTrue(StoredMediaFile.objects.filter(name=self.st1.photo.name).exists())
+
+    def test_bulk_edit_rejects_invalid_fourth_subject_and_unauthorized_student(self):
+        # Humanities + Higher Maths must fail validation cleanly
+        res_bad = self.client.post(reverse('bulk_student_edit'), {
+            'filter_session': self.session.id,
+            'visible_columns': ['group', 'fourth_subject'],
+            'enrollment_id': [self.enr2.id],
+            f'group_{self.enr2.id}': 'Humanities',
+            f'fourth_subject_{self.enr2.id}': str(self.sub_hm.id),
+        }, follow=True)
+        self.assertEqual(res_bad.status_code, 200)
+        self.enr2.refresh_from_db()
+        self.assertEqual(self.enr2.group, 'Science')
+
+        # Student user cannot access bulk_student_edit
+        st_user = User.objects.create_user(
+            username='stu_be', password='password123', role=User.Role.STUDENT, school=self.school
+        )
+        self.client.force_login(st_user)
+        res_denied = self.client.get(reverse('bulk_student_edit'))
+        self.assertEqual(res_denied.status_code, 302)
+
+
 
 
 

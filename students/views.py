@@ -1637,6 +1637,414 @@ def bulk_student_admission(request):
     return render(request, 'students/bulk_admission.html', context)
 
 
+BULK_EDIT_COLUMNS = [
+    {'key': 'roll_number', 'label': 'Roll No', 'default': True},
+    {'key': 'section', 'label': 'Section', 'default': True},
+    {'key': 'group', 'label': 'Group (9-10)', 'default': True},
+    {'key': 'fourth_subject', 'label': '4th Subject (9-10)', 'default': True},
+    {'key': 'admission_number', 'label': 'Admission No', 'default': False},
+    {'key': 'first_name', 'label': 'First Name', 'default': True},
+    {'key': 'last_name', 'label': 'Last Name', 'default': True},
+    {'key': 'gender', 'label': 'Gender', 'default': True},
+    {'key': 'date_of_birth', 'label': 'Date of Birth', 'default': False},
+    {'key': 'blood_group', 'label': 'Blood Group', 'default': False},
+    {'key': 'religion', 'label': 'Religion', 'default': True},
+    {'key': 'privilege', 'label': 'Privilege', 'default': False},
+    {'key': 'parent_name', 'label': 'Parent Name', 'default': True},
+    {'key': 'parent_phone', 'label': 'Parent Phone', 'default': True},
+    {'key': 'parent_email', 'label': 'Parent Email', 'default': False},
+    {'key': 'parent_relation', 'label': 'Relation', 'default': False},
+    {'key': 'address', 'label': 'Address', 'default': False},
+    {'key': 'is_active', 'label': 'Status', 'default': False},
+    {'key': 'photo', 'label': 'Photo', 'default': False},
+]
+
+
+@login_required
+def bulk_student_edit(request):
+    """
+    Spreadsheet-style bulk editor for existing students and their session enrollments.
+    Supports filtering both target student rows (session, class, section, group, search)
+    and which columns are displayed and updated.
+    """
+    if not (request.user.is_school_admin or request.user.is_teacher):
+        messages.error(request, "Access restricted to school staff and administrators.")
+        return redirect('student_list')
+
+    school = getattr(request, 'school', None)
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first() or sessions.first()
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).prefetch_related('sections').order_by('numeric_order')
+
+    session_id = request.GET.get('session') or request.POST.get('filter_session')
+    if session_id and str(session_id).isdigit():
+        selected_session = AcademicSession.objects.filter(get_tenant_school_filter(school), id=int(session_id)).first() or current_session
+    else:
+        selected_session = current_session
+
+    class_id = request.GET.get('class_level') or request.POST.get('filter_class_level')
+    selected_class = ClassLevel.objects.filter(get_tenant_school_filter(school), id=int(class_id)).first() if class_id and str(class_id).isdigit() else None
+
+    section_id = request.GET.get('section') or request.POST.get('filter_section')
+    selected_section = Section.objects.filter(id=int(section_id), class_level=selected_class).first() if (section_id and str(section_id).isdigit() and selected_class) else None
+
+    group_filter = (request.GET.get('group') or request.POST.get('filter_group') or '').strip()
+    search_query = (request.GET.get('q') or request.POST.get('filter_q') or '').strip()
+
+    valid_col_keys = {c['key'] for c in BULK_EDIT_COLUMNS}
+    raw_cols = request.GET.get('cols', '').strip()
+    if raw_cols:
+        active_columns = [c.strip() for c in raw_cols.split(',') if c.strip() in valid_col_keys]
+    else:
+        active_columns = [c['key'] for c in BULK_EDIT_COLUMNS if c['default']]
+    if not active_columns:
+        active_columns = [c['key'] for c in BULK_EDIT_COLUMNS if c['default']]
+
+    class_sections_map = {}
+    for cl in classes:
+        class_sections_map[cl.id] = [
+            {'id': s.id, 'name': s.name}
+            for s in cl.sections.all().order_by('name')
+        ]
+
+    if request.method == 'POST':
+        posted_cols_raw = request.POST.getlist('visible_columns')
+        if len(posted_cols_raw) == 1 and ',' in posted_cols_raw[0]:
+            posted_cols_raw = [c.strip() for c in posted_cols_raw[0].split(',') if c.strip()]
+        edit_cols = [c for c in posted_cols_raw if c in valid_col_keys]
+        if not edit_cols:
+            edit_cols = active_columns
+
+        enrollment_ids = [int(eid) for eid in request.POST.getlist('enrollment_id') if str(eid).isdigit()]
+        if not enrollment_ids:
+            messages.error(request, "No student rows were submitted for editing.")
+            return redirect('bulk_student_edit')
+
+        enr_map = {
+            e.id: e
+            for e in StudentEnrollment.objects.filter(
+                get_tenant_school_filter(school, prefix='student__'),
+                id__in=enrollment_ids
+            ).select_related('student', 'session', 'class_level', 'section', 'fourth_subject')
+        }
+
+        edit_set = set(edit_cols)
+        errors = []
+        updates = []
+        seen_adm_nos = {}
+        seen_rolls_by_sec = {}
+
+        # First pass: determine target sections & rolls so swapped rolls inside same batch validate cleanly
+        for eid in enrollment_ids:
+            enr = enr_map.get(eid)
+            if not enr:
+                errors.append(f"Enrollment ID {eid} not found or outside school access.")
+                continue
+
+            st = enr.student
+            row_label = f"{st.full_name} (Roll #{enr.roll_number})"
+            row_errors = []
+
+            new_adm = st.admission_number
+            if 'admission_number' in edit_set:
+                val = request.POST.get(f'admission_number_{eid}', '').strip()
+                if not val:
+                    row_errors.append("Admission number cannot be blank")
+                elif val in seen_adm_nos and seen_adm_nos[val] != st.id:
+                    row_errors.append(f"Duplicate admission number '{val}' in submission")
+                elif Student.objects.filter(get_tenant_school_filter(school), admission_number=val).exclude(id=st.id).exists():
+                    row_errors.append(f"Admission number '{val}' already belongs to another student")
+                else:
+                    seen_adm_nos[val] = st.id
+                    new_adm = val
+
+            new_fname = st.first_name
+            if 'first_name' in edit_set:
+                val = request.POST.get(f'first_name_{eid}', '').strip()
+                if not val:
+                    row_errors.append("First name is required")
+                else:
+                    new_fname = val
+
+            new_lname = st.last_name
+            if 'last_name' in edit_set:
+                val = request.POST.get(f'last_name_{eid}', '').strip()
+                if not val:
+                    row_errors.append("Last name is required")
+                else:
+                    new_lname = val
+
+            new_gender = st.gender
+            if 'gender' in edit_set:
+                val = request.POST.get(f'gender_{eid}', '').strip()
+                new_gender = _normalize_gender(val) if val else st.gender
+
+            new_dob = st.date_of_birth
+            if 'date_of_birth' in edit_set:
+                dob_str = request.POST.get(f'date_of_birth_{eid}', '').strip()
+                if dob_str:
+                    parsed = _parse_dob(dob_str)
+                    if not parsed:
+                        row_errors.append(f"Invalid Date of Birth '{dob_str}'")
+                    else:
+                        new_dob = parsed
+                else:
+                    new_dob = None
+
+            new_bg = st.blood_group
+            if 'blood_group' in edit_set:
+                new_bg = _normalize_blood_group(request.POST.get(f'blood_group_{eid}', '').strip())
+
+            new_rel = st.religion
+            if 'religion' in edit_set:
+                new_rel = request.POST.get(f'religion_{eid}', '').strip() or None
+
+            new_priv = st.privilege
+            if 'privilege' in edit_set:
+                new_priv = _normalize_privilege(request.POST.get(f'privilege_{eid}', '').strip())
+
+            new_pname = st.parent_name
+            if 'parent_name' in edit_set:
+                val = request.POST.get(f'parent_name_{eid}', '').strip()
+                if not val:
+                    row_errors.append("Parent name is required")
+                else:
+                    new_pname = val
+
+            new_pphone = st.parent_phone
+            if 'parent_phone' in edit_set:
+                val = request.POST.get(f'parent_phone_{eid}', '').strip()
+                if not val:
+                    row_errors.append("Parent phone is required")
+                else:
+                    new_pphone = val
+
+            new_pemail = st.parent_email
+            if 'parent_email' in edit_set:
+                new_pemail = request.POST.get(f'parent_email_{eid}', '').strip() or None
+
+            new_prel = st.parent_relation
+            if 'parent_relation' in edit_set:
+                new_prel = request.POST.get(f'parent_relation_{eid}', '').strip() or 'Father'
+
+            new_addr = st.address
+            if 'address' in edit_set:
+                val = request.POST.get(f'address_{eid}', '').strip()
+                if not val:
+                    row_errors.append("Address is required")
+                else:
+                    new_addr = val
+
+            new_active = st.is_active
+            if 'is_active' in edit_set:
+                new_active = request.POST.get(f'is_active_{eid}') in ('1', 'true', 'True', 'on')
+
+            new_sec = enr.section
+            if 'section' in edit_set:
+                sec_val = request.POST.get(f'section_{eid}', '').strip()
+                if sec_val and sec_val.isdigit():
+                    sec_obj = Section.objects.filter(id=int(sec_val), class_level=enr.class_level).first()
+                    if not sec_obj:
+                        row_errors.append("Selected section does not belong to student's class")
+                    else:
+                        new_sec = sec_obj
+
+            new_roll = enr.roll_number
+            if 'roll_number' in edit_set:
+                roll_str = request.POST.get(f'roll_number_{eid}', '').strip()
+                try:
+                    r_val = int(roll_str)
+                    if r_val <= 0:
+                        row_errors.append("Roll number must be greater than zero")
+                    else:
+                        new_roll = r_val
+                except (TypeError, ValueError):
+                    row_errors.append(f"Invalid roll number '{roll_str}'")
+
+            if ('roll_number' in edit_set or 'section' in edit_set) and new_sec:
+                sec_key = (enr.session_id, new_sec.id)
+                seen_rolls_by_sec.setdefault(sec_key, {})
+                if new_roll in seen_rolls_by_sec[sec_key] and seen_rolls_by_sec[sec_key][new_roll] != eid:
+                    row_errors.append(f"Duplicate Roll #{new_roll} in Section {new_sec.name}")
+                else:
+                    conflict = StudentEnrollment.objects.filter(
+                        session=enr.session, section=new_sec, roll_number=new_roll
+                    ).exclude(id__in=enrollment_ids).first()
+                    if conflict:
+                        row_errors.append(
+                            f"Roll #{new_roll} in Section {new_sec.name} already belongs to {conflict.student.full_name}"
+                        )
+                    else:
+                        seen_rolls_by_sec[sec_key][new_roll] = eid
+
+            new_group = enr.group
+            new_fourth = enr.fourth_subject
+            if not is_senior_group_class(enr.class_level):
+                new_group = None
+                new_fourth = None
+            else:
+                if 'group' in edit_set:
+                    new_group = (request.POST.get(f'group_{eid}', '') or '').strip() or None
+                if 'fourth_subject' in edit_set:
+                    raw_4th = (request.POST.get(f'fourth_subject_{eid}', '') or '').strip()
+                    if raw_4th or new_group:
+                        res_4th, err_4th = resolve_fourth_subject(
+                            school=school, class_level=enr.class_level, group=new_group, raw_value=raw_4th
+                        )
+                        if err_4th:
+                            row_errors.append(err_4th)
+                        else:
+                            new_fourth = res_4th
+                    else:
+                        new_fourth = None
+                elif 'group' in edit_set:
+                    # Group changed while 4th-subject column was hidden: ensure existing 4th subject remains valid or auto-default
+                    res_4th, err_4th = resolve_fourth_subject(
+                        school=school, class_level=enr.class_level, group=new_group, raw_value=new_fourth
+                    )
+                    if err_4th:
+                        res_4th, _ = resolve_fourth_subject(
+                            school=school, class_level=enr.class_level, group=new_group, raw_value=None
+                        )
+                    new_fourth = res_4th
+
+            photo_file = request.FILES.get(f'photo_{eid}') if 'photo' in edit_set else None
+            clear_photo = (request.POST.get(f'clear_photo_{eid}') == '1') if 'photo' in edit_set else False
+
+            if row_errors:
+                errors.append(f"{row_label}: " + "; ".join(row_errors))
+            else:
+                updates.append({
+                    'enr': enr,
+                    'student_fields': {
+                        'admission_number': new_adm,
+                        'first_name': new_fname,
+                        'last_name': new_lname,
+                        'gender': new_gender,
+                        'date_of_birth': new_dob,
+                        'blood_group': new_bg,
+                        'religion': new_rel,
+                        'privilege': new_priv,
+                        'parent_name': new_pname,
+                        'parent_phone': new_pphone,
+                        'parent_email': new_pemail,
+                        'parent_relation': new_prel,
+                        'address': new_addr,
+                        'is_active': new_active,
+                    },
+                    'enrollment_fields': {
+                        'section': new_sec,
+                        'roll_number': new_roll,
+                        'group': new_group,
+                        'fourth_subject': new_fourth,
+                    },
+                    'photo_file': photo_file,
+                    'clear_photo': clear_photo,
+                })
+
+        from urllib.parse import urlencode
+        query_params = {}
+        if selected_session:
+            query_params['session'] = selected_session.id
+        if selected_class:
+            query_params['class_level'] = selected_class.id
+        if selected_section:
+            query_params['section'] = selected_section.id
+        if group_filter:
+            query_params['group'] = group_filter
+        if search_query:
+            query_params['q'] = search_query
+        if edit_cols:
+            query_params['cols'] = ','.join(edit_cols)
+        redirect_url = reverse('bulk_student_edit') + (f"?{urlencode(query_params)}" if query_params else "")
+
+        if errors:
+            for err in errors[:8]:
+                messages.error(request, err)
+            if len(errors) > 8:
+                messages.error(request, f"...and {len(errors) - 8} more errors.")
+            return redirect(redirect_url)
+
+        with transaction.atomic():
+            # Two-step roll saving avoids transient unique collisions if two rows swapped rolls
+            if 'roll_number' in edit_set or 'section' in edit_set:
+                for idx, item in enumerate(updates):
+                    enr = item['enr']
+                    StudentEnrollment.objects.filter(id=enr.id).update(roll_number=1000000 + enr.id + idx)
+
+            updated_count = 0
+            for item in updates:
+                enr = item['enr']
+                st = enr.student
+                for field, val in item['student_fields'].items():
+                    setattr(st, field, val)
+                if item['clear_photo'] and not item['photo_file']:
+                    if st.photo:
+                        st.photo.delete(save=False)
+                    st.photo = None
+                elif item['photo_file']:
+                    st.photo = item['photo_file']
+                st.save()
+
+                for field, val in item['enrollment_fields'].items():
+                    setattr(enr, field, val)
+                enr.save()
+                updated_count += 1
+
+        messages.success(request, f"Successfully updated {updated_count} student record(s)!")
+        return redirect(redirect_url)
+
+    enrollments_qs = StudentEnrollment.objects.filter(
+        get_tenant_school_filter(school, prefix='student__')
+    ).select_related('student', 'session', 'class_level', 'section', 'fourth_subject')
+
+    if selected_session:
+        enrollments_qs = enrollments_qs.filter(session=selected_session)
+    if selected_class:
+        enrollments_qs = enrollments_qs.filter(class_level=selected_class)
+    if selected_section:
+        enrollments_qs = enrollments_qs.filter(section=selected_section)
+    if group_filter:
+        enrollments_qs = enrollments_qs.filter(group=group_filter)
+    if search_query:
+        from django.db.models import Q
+        enrollments_qs = enrollments_qs.filter(
+            Q(student__first_name__icontains=search_query)
+            | Q(student__last_name__icontains=search_query)
+            | Q(student__admission_number__icontains=search_query)
+            | Q(student__parent_phone__icontains=search_query)
+        )
+
+    enrollments = list(
+        enrollments_qs.order_by('class_level__numeric_order', 'section__name', 'roll_number')[:200]
+    )
+
+    sections_for_selected_class = (
+        list(selected_class.sections.all().order_by('name')) if selected_class else []
+    )
+
+    return render(request, 'students/bulk_edit.html', {
+        'sessions': sessions,
+        'selected_session': selected_session,
+        'classes': classes,
+        'selected_class': selected_class,
+        'sections': sections_for_selected_class,
+        'selected_section': selected_section,
+        'group_filter': group_filter,
+        'search_query': search_query,
+        'enrollments': enrollments,
+        'columns_config': BULK_EDIT_COLUMNS,
+        'active_columns': active_columns,
+        'active_columns_set': set(active_columns),
+        'class_sections_json': json.dumps(class_sections_map),
+        'fourth_subjects_json': json.dumps(get_fourth_subjects_payload(school)),
+        'blood_groups': Student.BLOOD_GROUPS,
+        'religions': Student.RELIGION_CHOICES,
+        'privileges': Student.PRIVILEGE_CHOICES,
+        'group_choices': StudentEnrollment.GROUP_CHOICES,
+    })
+
+
 @login_required
 @admin_required
 def generate_student_accounts(request):
