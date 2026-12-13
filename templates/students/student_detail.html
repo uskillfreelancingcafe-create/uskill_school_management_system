@@ -38,6 +38,11 @@
                         <span class="badge bg-primary fs-6 px-3 py-1">
                             {{ latest_enrollment.class_level.name }} - Sec {{ latest_enrollment.section.name }} &bull; Roll: #{{ latest_enrollment.roll_number }}{% if latest_enrollment.group %} ({{ latest_enrollment.group }}){% endif %}
                         </span>
+                        {% if latest_enrollment.fourth_subject %}
+                        <span class="badge bg-info-subtle text-dark border border-info-subtle">
+                            4th Subject: {{ latest_enrollment.fourth_subject.name }}
+                        </span>
+                        {% endif %}
                         <span class="badge bg-light text-dark border">
                             Session: {{ latest_enrollment.session.name }}
                         </span>

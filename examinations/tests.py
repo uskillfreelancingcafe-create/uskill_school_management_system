@@ -4077,6 +4077,160 @@ class MeritRankingTieBreakerTests(TestCase):
         self.assertEqual(rows[3]['rank'], '-')
 
 
+class FourthSubjectApplicabilityAndGPATests(TestCase):
+    def setUp(self):
+        from core.models import School
+        self.school = School.objects.create(name="Exam 4th School", slug="exam-4th")
+        self.admin = User.objects.create_user(
+            username='exam4_admin', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class10 = ClassLevel.objects.create(school=self.school, name="Class 10", numeric_order=10)
+        self.sec10 = Section.objects.create(class_level=self.class10, name="A")
+
+        self.sub_math = Subject.objects.create(
+            school=self.school, name="MATHEMATICS", code="109", group="General", is_optional=False,
+            has_cq=True, cq_full_marks=70, cq_pass_marks=23,
+            has_mcq=True, mcq_full_marks=30, mcq_pass_marks=10,
+            has_practical=False, full_marks=100, pass_marks=33
+        )
+        self.sub_math.classes.add(self.class10)
+
+        self.sub_hm = Subject.objects.create(
+            school=self.school, name="HIGHER MATHEMATICS", code="126", group="Science only", is_optional=True,
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+        self.sub_hm.classes.add(self.class10)
+
+        self.sub_agr = Subject.objects.create(
+            school=self.school, name="AGRICULTURE", code="134", group="Humanities and Business Studies only", is_optional=True,
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+        self.sub_agr.classes.add(self.class10)
+
+        self.exam = Exam.objects.create(
+            school=self.school, name="Test Exam", session=self.session,
+            start_date=date(2026, 5, 1), end_date=date(2026, 5, 15)
+        )
+        self.es_math = ExamSubject.objects.create(
+            exam=self.exam, subject=self.sub_math, class_level=self.class10,
+            has_cq=True, cq_full_marks=70, cq_pass_marks=23,
+            has_mcq=True, mcq_full_marks=30, mcq_pass_marks=10,
+            has_practical=False, full_marks=100, pass_marks=33
+        )
+        self.es_hm = ExamSubject.objects.create(
+            exam=self.exam, subject=self.sub_hm, class_level=self.class10,
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+        self.es_agr = ExamSubject.objects.create(
+            exam=self.exam, subject=self.sub_agr, class_level=self.class10,
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+
+        self.std_sci_agr = Student.objects.create(
+            school=self.school, admission_number="S-AGR", first_name="Sci", last_name="Agr", gender="M"
+        )
+        self.enr_sci_agr = StudentEnrollment.objects.create(
+            student=self.std_sci_agr, session=self.session, class_level=self.class10,
+            section=self.sec10, roll_number=1, group="Science", fourth_subject=self.sub_agr
+        )
+
+        self.std_sci_hm = Student.objects.create(
+            school=self.school, admission_number="S-HM", first_name="Sci", last_name="Hm", gender="F"
+        )
+        self.enr_sci_hm = StudentEnrollment.objects.create(
+            student=self.std_sci_hm, session=self.session, class_level=self.class10,
+            section=self.sec10, roll_number=2, group="Science", fourth_subject=self.sub_hm
+        )
+
+        self.client.force_login(self.admin)
+
+    def test_applicability_and_marks_entry_respect_selected_fourth_subject(self):
+        from examinations.models import is_student_applicable_for_subject
+
+        self.assertTrue(is_student_applicable_for_subject(self.enr_sci_agr, self.sub_agr, class_level=self.class10))
+        self.assertFalse(is_student_applicable_for_subject(self.enr_sci_agr, self.sub_hm, class_level=self.class10))
+
+        self.assertTrue(is_student_applicable_for_subject(self.enr_sci_hm, self.sub_hm, class_level=self.class10))
+        self.assertFalse(is_student_applicable_for_subject(self.enr_sci_hm, self.sub_agr, class_level=self.class10))
+
+        # Quick marks entry rejects Higher Maths for Science student who chose Agriculture
+        url = (
+            reverse('marks_entry')
+            + f"?session={self.session.id}&exam={self.exam.id}&class_level={self.class10.id}&section={self.sec10.id}&subject={self.sub_hm.id}"
+        )
+        res_bad = self.client.post(url, {
+            'action': 'save_single',
+            'student_id': self.std_sci_agr.id,
+            'cq_marks': '40',
+            'mcq_marks': '20',
+            'practical_marks': '22',
+        })
+        self.assertEqual(res_bad.status_code, 400)
+        self.assertIn("AGRICULTURE", res_bad.json()['error'])
+
+        # Allows Agriculture for that Science student
+        url_agr = (
+            reverse('marks_entry')
+            + f"?session={self.session.id}&exam={self.exam.id}&class_level={self.class10.id}&section={self.sec10.id}&subject={self.sub_agr.id}"
+        )
+        res_ok = self.client.post(url_agr, {
+            'action': 'save_single',
+            'student_id': self.std_sci_agr.id,
+            'cq_marks': '45',
+            'mcq_marks': '22',
+            'practical_marks': '23',
+        })
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertTrue(res_ok.json()['success'])
+
+    def test_gpa_bonus_and_tabulation_use_selected_fourth_subject(self):
+        from examinations.models import calculate_student_exam_result
+
+        # Science+Agriculture student gets Grade A (4.00) in Math and A+ (5.00) in Agriculture -> GPA = (4.00 + (5.00 - 2.00)) / 1 = 5.00 (capped)
+        m_math = StudentMark.objects.create(
+            exam_subject=self.es_math, student=self.std_sci_agr,
+            cq_marks=Decimal('50'), mcq_marks=Decimal('22')
+        )
+        m_agr = StudentMark.objects.create(
+            exam_subject=self.es_agr, student=self.std_sci_agr,
+            cq_marks=Decimal('45'), mcq_marks=Decimal('22'), practical_marks=Decimal('23')
+        )
+        # Even if an accidental stray Higher Maths mark existed, applicability ignores it
+        m_stray_hm = StudentMark.objects.create(
+            exam_subject=self.es_hm, student=self.std_sci_agr,
+            cq_marks=Decimal('20'), mcq_marks=Decimal('10'), practical_marks=Decimal('10')
+        )
+
+        res = calculate_student_exam_result(self.std_sci_agr, [m_math, m_agr, m_stray_hm], self.class10)
+        self.assertEqual(res['optional_bonus'], Decimal('3.00'))
+        self.assertEqual(res['gpa'], 5.00)
+        self.assertEqual(len(res['units']), 2)
+
+        # Tabulation sheet renders cleanly with Agriculture for Roll 1
+        res_tab = self.client.get(reverse('tabulation_sheet'), {
+            'exam': self.exam.id,
+            'class_level': self.class10.id,
+            'section': self.sec10.id,
+        })
+        self.assertEqual(res_tab.status_code, 200)
+        self.assertContains(res_tab, "Sci Agr")
+
+
 
 
 

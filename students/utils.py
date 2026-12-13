@@ -251,3 +251,212 @@ def get_student_navigation(student, current_enrollment=None, request=None):
         'context_label': context_label,
         'query_params': query_string,
     }
+
+
+def is_senior_group_class(class_level):
+    """Returns True if the ClassLevel supports academic groups / 4th subjects (Grades 9 & 10)."""
+    if not class_level:
+        return False
+    if getattr(class_level, 'has_groups', False):
+        return True
+    return getattr(class_level, 'numeric_order', None) in [9, 10]
+
+
+def is_agriculture_subject(subject):
+    """Returns True if subject represents Agriculture (code 134 or 'agri' in name)."""
+    if not subject:
+        return False
+    code = (getattr(subject, 'code', '') or '').strip().upper()
+    name = (getattr(subject, 'name', '') or '').strip().lower()
+    return code == '134' or 'agri' in name
+
+
+def is_fourth_subject_allowed_for_group(subject, group):
+    """
+    Determines whether an optional 4th subject is valid for a senior student's academic group:
+    - Science students can choose either Higher Mathematics (Science only) or Agriculture (plus General optional).
+    - Humanities / Business Studies students choose Agriculture (or non-Science-only optional subjects).
+    """
+    if not subject or not getattr(subject, 'is_optional', False):
+        return False
+
+    if not group:
+        return True
+
+    g_lower = str(group).strip().lower()
+    sub_grp = (getattr(subject, 'group', '') or '').strip().lower()
+
+    is_science_group = 'science' in g_lower
+    is_hum_or_bus_group = ('humanities' in g_lower or 'arts' in g_lower or 'business' in g_lower or 'commerce' in g_lower)
+
+    if is_science_group:
+        if 'science' in sub_grp or sub_grp in ('', 'general') or is_agriculture_subject(subject):
+            return True
+        if ('humanities' in sub_grp or 'business' in sub_grp) and not (
+            sub_grp in ('humanities only', 'business studies only', 'business only')
+        ):
+            return True
+        return False
+
+    if is_hum_or_bus_group:
+        # Exclude subjects strictly marked for Science only
+        is_science_only = ('science' in sub_grp and 'humanities' not in sub_grp and 'business' not in sub_grp)
+        if is_science_only:
+            return False
+        if 'humanities' in g_lower and 'business' in sub_grp and 'humanities' not in sub_grp:
+            return False
+        if ('business' in g_lower or 'commerce' in g_lower) and 'humanities' in sub_grp and 'business' not in sub_grp:
+            return False
+        return True
+
+    return True
+
+
+def get_optional_fourth_subjects(school=None, class_level=None, group=None):
+    """
+    Returns ordered list of optional 4th-subject Subject objects applicable for the school,
+    optionally narrowed to class_level (when M2M classes are configured) and group.
+    """
+    from academics.models import Subject
+    from core.models import get_tenant_school_filter
+
+    if school is None and class_level is not None:
+        school = getattr(class_level, 'school', None)
+
+    qs = Subject.objects.filter(
+        get_tenant_school_filter(school),
+        is_optional=True,
+    ).prefetch_related('classes').order_by('code', 'name')
+
+    candidates = list(qs)
+    if class_level is not None:
+        any_mapped = any(s.classes.exists() for s in candidates)
+        if any_mapped:
+            candidates = [
+                s for s in candidates
+                if not s.classes.exists() or any(c.id == class_level.id for c in s.classes.all())
+            ]
+
+    if group:
+        candidates = [s for s in candidates if is_fourth_subject_allowed_for_group(s, group)]
+
+    return candidates
+
+
+def get_default_fourth_subject(school=None, class_level=None, group=None):
+    """
+    Returns the default optional 4th subject for a group in Grades 9 & 10:
+    - For Humanities / Business Studies: Agriculture (if configured).
+    - For Science: None if multiple options exist (prompt explicit choice), or single option.
+    """
+    if class_level is not None and not is_senior_group_class(class_level):
+        return None
+    if not group:
+        return None
+
+    options = get_optional_fourth_subjects(school=school, class_level=class_level, group=group)
+    if not options:
+        return None
+
+    g_lower = str(group).strip().lower()
+    if 'humanities' in g_lower or 'arts' in g_lower or 'business' in g_lower or 'commerce' in g_lower:
+        for s in options:
+            if is_agriculture_subject(s):
+                return s
+        return options[0]
+
+    if len(options) == 1:
+        return options[0]
+    return None
+
+
+def resolve_fourth_subject(school=None, class_level=None, group=None, raw_value=None):
+    """
+    Resolves a raw form/CSV/API value (Subject instance, PK, code, or name) into a valid
+    optional 4th Subject for (school, class_level, group).
+    Returns (subject_or_none, error_message_or_none).
+    """
+    from academics.models import Subject
+
+    if class_level is not None and not is_senior_group_class(class_level):
+        return None, None
+
+    if school is None and class_level is not None:
+        school = getattr(class_level, 'school', None)
+
+    if isinstance(raw_value, Subject):
+        sub = raw_value
+    elif raw_value is None or str(raw_value).strip() == '':
+        return get_default_fourth_subject(school=school, class_level=class_level, group=group), None
+    else:
+        val_str = str(raw_value).strip()
+        all_opts = get_optional_fourth_subjects(school=school, class_level=class_level, group=None)
+        sub = None
+        if val_str.isdigit():
+            val_int = int(val_str)
+            sub = next((s for s in all_opts if s.id == val_int), None)
+        if not sub:
+            val_upper = val_str.upper()
+            sub = next((s for s in all_opts if (s.code or '').strip().upper() == val_upper), None)
+        if not sub:
+            val_lower = val_str.lower()
+            sub = next((s for s in all_opts if (s.name or '').strip().lower() == val_lower), None)
+        if not sub:
+            val_lower = val_str.lower()
+            if val_lower in ('hm', 'higher math', 'higher maths', 'higher mathematics', 'h. math', 'h.math'):
+                sub = next((s for s in all_opts if 'higher math' in (s.name or '').lower() or (s.code or '') == '126'), None)
+            elif val_lower in ('agr', 'agri', 'agriculture', 'agriculture studies'):
+                sub = next((s for s in all_opts if is_agriculture_subject(s)), None)
+            else:
+                sub = next((s for s in all_opts if val_lower in (s.name or '').lower()), None)
+        if not sub:
+            return None, f"Optional 4th subject '{val_str}' was not found."
+
+    if not getattr(sub, 'is_optional', False):
+        return None, f"'{sub.name}' is not configured as an optional 4th subject."
+
+    if group and not is_fourth_subject_allowed_for_group(sub, group):
+        return None, f"'{sub.name}' is not valid as a 4th subject for the {group} group."
+
+    return sub, None
+
+
+def get_fourth_subjects_payload(school=None):
+    """
+    Returns a JSON-serializable dict keyed by str(class_level.id) mapping:
+      {
+        "has_groups": bool,
+        "by_group": {
+          "Science": [{"id": int, "name": str, "code": str, "is_default": bool}, ...],
+          "Humanities": [...],
+          "Business Studies": [...],
+        }
+      }
+    """
+    from academics.models import ClassLevel
+    from core.models import get_tenant_school_filter
+
+    groups = ['Science', 'Humanities', 'Business Studies']
+    payload = {}
+    for cl in ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order'):
+        has_grp = is_senior_group_class(cl)
+        by_group = {}
+        if has_grp:
+            for g in groups:
+                opts = get_optional_fourth_subjects(school=school, class_level=cl, group=g)
+                default_sub = get_default_fourth_subject(school=school, class_level=cl, group=g)
+                default_id = default_sub.id if default_sub else None
+                by_group[g] = [
+                    {
+                        'id': s.id,
+                        'name': s.name,
+                        'code': s.code,
+                        'is_default': (s.id == default_id),
+                    }
+                    for s in opts
+                ]
+        payload[str(cl.id)] = {
+            'has_groups': has_grp,
+            'by_group': by_group,
+        }
+    return payload

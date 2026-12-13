@@ -255,13 +255,45 @@ def is_student_applicable_for_subject_group(student_or_enrollment, subject, clas
     return False
 
 
-def is_student_applicable_for_subject(student_or_enrollment, subject, class_level=None):
+def _resolve_student_enrollment(student_or_enrollment, class_level=None, session=None):
+    """
+    Resolves (student, enrollment_or_none, class_level_or_none) from either a Student
+    or StudentEnrollment instance.
+    """
+    if hasattr(student_or_enrollment, 'student_id') and hasattr(student_or_enrollment, 'class_level_id'):
+        enr = student_or_enrollment
+        std = getattr(enr, 'student', None)
+        cl = class_level or getattr(enr, 'class_level', None)
+        return std, enr, cl
+
+    std = student_or_enrollment
+    enr = None
+    cl = class_level
+    if std and hasattr(std, 'enrollments'):
+        qs = std.enrollments.select_related('fourth_subject', 'class_level')
+        if session is not None:
+            s_qs = qs.filter(session=session)
+            if cl is not None:
+                s_qs = s_qs.filter(class_level=cl)
+            enr = s_qs.order_by('-id').first()
+        if enr is None and cl is not None:
+            enr = qs.filter(class_level=cl).order_by('-session__start_date', '-id').first()
+        if enr is None and cl is None:
+            enr = qs.order_by('-session__start_date', '-id').first()
+        if cl is None and enr is not None:
+            cl = enr.class_level
+    return std, enr, cl
+
+
+def is_student_applicable_for_subject(student_or_enrollment, subject, class_level=None, session=None):
     """
     Determines if a subject is applicable for a given student based on:
     1. Religion (e.g. Islam/Hindu/Christian/Buddhist studies matching student's religion)
-    2. Academic Group (Grades 9 & 10: Science vs Humanities vs Business Studies)
+    2. Optional 4th Subject (Grades 9 & 10: if student's enrollment specifies fourth_subject,
+       only that chosen optional 4th subject applies among is_optional=True subjects)
+    3. Academic Group (Grades 9 & 10: Science vs Humanities vs Business Studies)
     """
-    std = getattr(student_or_enrollment, 'student', student_or_enrollment)
+    std, enr, cl = _resolve_student_enrollment(student_or_enrollment, class_level=class_level, session=session)
 
     # 1. Religion check
     rel_type = get_subject_religion_type(subject)
@@ -277,8 +309,15 @@ def is_student_applicable_for_subject(student_or_enrollment, subject, class_leve
             elif rel_type == 'buddhist' and not any(k in std_rel for k in ['buddh']):
                 return False
 
-    # 2. Academic Group check
-    if not is_student_applicable_for_subject_group(student_or_enrollment, subject, class_level=class_level):
+    # 2. Explicit 4th Subject selection check for senior classes (Grades 9 & 10)
+    is_jr = bool(cl and (is_junior_class(cl) or (hasattr(cl, 'has_groups') and not cl.has_groups)))
+    if not is_jr and getattr(subject, 'is_optional', False):
+        if enr and getattr(enr, 'fourth_subject_id', None):
+            return subject.id == enr.fourth_subject_id
+
+    # 3. Academic Group check
+    target = enr if enr is not None else student_or_enrollment
+    if not is_student_applicable_for_subject_group(target, subject, class_level=cl):
         return False
 
     return True
@@ -1194,14 +1233,12 @@ def get_student_marksheet_marks(student, exam, class_level=None):
         return []
 
     cl = class_level
-    enrollment = None
-    if not cl or not hasattr(cl, 'offered_subjects'):
-        enrollment = StudentEnrollment.objects.filter(
-            student=student,
-            session=exam.session
-        ).select_related('class_level', 'section', 'session').first()
-        if enrollment:
-            cl = enrollment.class_level
+    enrollment = StudentEnrollment.objects.filter(
+        student=student,
+        session=exam.session
+    ).select_related('class_level', 'section', 'session', 'fourth_subject').first()
+    if (not cl or not hasattr(cl, 'offered_subjects')) and enrollment:
+        cl = enrollment.class_level
 
     # Ensure exam subjects exist for the class curriculum
     exam_subjects = ensure_exam_subjects_for_class(exam, cl)
@@ -1322,11 +1359,16 @@ def calculate_student_exam_result(student, marks, class_level=None):
         }
 
     cl = class_level or (marks[0].exam_subject.class_level if hasattr(marks[0], 'exam_subject') else None)
+    exam_obj = getattr(getattr(marks[0], 'exam_subject', None), 'exam', None)
+    exam_session = getattr(exam_obj, 'session', None)
     is_jr = is_junior_class(cl)
 
-    # 1. Filter marks applicable to this student (Religion and Academic Group filter)
+    # 1. Filter marks applicable to this student (Religion, 4th Subject, and Academic Group filter)
     std = student or (marks[0].student if hasattr(marks[0], 'student') else None)
-    applicable_marks = [m for m in marks if not std or is_student_applicable_for_subject(std, m.exam_subject.subject, class_level=cl)]
+    applicable_marks = [
+        m for m in marks
+        if not std or is_student_applicable_for_subject(std, m.exam_subject.subject, class_level=cl, session=exam_session)
+    ]
 
     # 2. Link combined marks
     link_combined_marks(applicable_marks, cl)

@@ -24,11 +24,12 @@
 
             <h5 class="fw-bold text-primary mb-3"><i class="bi bi-building me-2"></i>Class & Academic Enrollment</h5>
             <div class="row g-3 mb-3 p-3 bg-light rounded-3 border">
-                <div class="col-md-3">{{ form.session|as_crispy_field }}</div>
-                <div class="col-md-3">{{ form.class_level|as_crispy_field }}</div>
+                <div class="col-md-2">{{ form.session|as_crispy_field }}</div>
+                <div class="col-md-2">{{ form.class_level|as_crispy_field }}</div>
                 <div class="col-md-2">{{ form.section|as_crispy_field }}</div>
                 <div class="col-md-2">{{ form.roll_number|as_crispy_field }}</div>
-                <div class="col-md-2">{{ form.group|as_crispy_field }}</div>
+                <div class="col-md-2" id="groupFieldWrapper">{{ form.group|as_crispy_field }}</div>
+                <div class="col-md-2" id="fourthSubjectFieldWrapper">{{ form.fourth_subject|as_crispy_field }}</div>
             </div>
 
             <!-- Live Enrollment Status Banner -->
@@ -115,11 +116,67 @@
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const classSectionsMap = {{ class_sections_json|default:"{}"|safe }};
+        const fourthSubjectsMap = {{ fourth_subjects_json|default:"{}"|safe }};
         const sessionSelect = document.querySelector('select[name="session"]');
         const classSelect = document.querySelector('select[name="class_level"]');
         const sectionSelect = document.querySelector('select[name="section"]');
+        const groupSelect = document.querySelector('select[name="group"]');
+        const fourthSelect = document.querySelector('select[name="fourth_subject"]');
+        const groupWrapper = document.getElementById('groupFieldWrapper');
+        const fourthWrapper = document.getElementById('fourthSubjectFieldWrapper');
         const admInput = document.getElementById('id_admission_number');
         const rollInput = document.querySelector('input[name="roll_number"]');
+
+        function updateFourthSubjectControls() {
+            const classId = classSelect ? classSelect.value : '';
+            const classCfg = fourthSubjectsMap[String(classId)] || { has_groups: false, by_group: {} };
+            const hasGroups = !!classCfg.has_groups;
+
+            if (groupWrapper) groupWrapper.style.display = hasGroups ? '' : 'none';
+            if (fourthWrapper) fourthWrapper.style.display = hasGroups ? '' : 'none';
+
+            if (!hasGroups) {
+                if (groupSelect) groupSelect.value = '';
+                if (fourthSelect) {
+                    fourthSelect.innerHTML = '<option value="">Not applicable (Grades 6-8)</option>';
+                    fourthSelect.value = '';
+                }
+                return;
+            }
+
+            if (!fourthSelect) return;
+            const selectedGroup = groupSelect ? groupSelect.value : '';
+            const currentVal = fourthSelect.value;
+            const opts = (selectedGroup && classCfg.by_group && classCfg.by_group[selectedGroup]) ? classCfg.by_group[selectedGroup] : [];
+
+            fourthSelect.innerHTML = '';
+            const emptyOpt = document.createElement('option');
+            emptyOpt.value = '';
+            emptyOpt.textContent = selectedGroup
+                ? (opts.length > 0 ? 'Select 4th Subject' : 'No optional 4th subjects configured')
+                : 'Select Group First';
+            fourthSelect.appendChild(emptyOpt);
+
+            let matched = false;
+            let defaultVal = '';
+            opts.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                opt.textContent = `${item.name} (${item.code})`;
+                if (String(item.id) === String(currentVal)) {
+                    opt.selected = true;
+                    matched = true;
+                }
+                if (item.is_default) {
+                    defaultVal = String(item.id);
+                }
+                fourthSelect.appendChild(opt);
+            });
+
+            if (!matched && defaultVal) {
+                fourthSelect.value = defaultVal;
+            }
+        }
 
         const banner = document.getElementById('enrollmentStatusBanner');
         const statusText = document.getElementById('enrollmentStatusText');
@@ -188,10 +245,19 @@
                 noClassLabel: 'Select Section',
                 autoSelectFirst: true,
                 initialValue: "{{ form.section.value|default:'' }}",
-                onChange: fetchClassEnrollment
+                onChange: () => {
+                    updateFourthSubjectControls();
+                    fetchClassEnrollment();
+                }
             });
         } else if (classSelect) {
-            classSelect.addEventListener('change', fetchClassEnrollment);
+            classSelect.addEventListener('change', () => {
+                updateFourthSubjectControls();
+                fetchClassEnrollment();
+            });
+        }
+        if (groupSelect) {
+            groupSelect.addEventListener('change', updateFourthSubjectControls);
         }
         if (sectionSelect) {
             sectionSelect.addEventListener('change', fetchClassEnrollment);
@@ -211,6 +277,7 @@
         }
 
         // Run on initial load
+        updateFourthSubjectControls();
         fetchClassEnrollment();
 
         // Photo Reposition Integration

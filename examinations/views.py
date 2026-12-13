@@ -208,9 +208,14 @@ def marks_entry(request):
                 if not is_student_applicable_for_subject(enr_or_std, subject, class_level=class_level):
                     roll_display = curr_enr.roll_number if curr_enr else (roll_number or student_id)
                     grp_display = f" ({curr_enr.group})" if (curr_enr and curr_enr.group) else ""
+                    extra_4th = (
+                        f" — selected 4th subject is {curr_enr.fourth_subject.name}"
+                        if (curr_enr and getattr(subject, 'is_optional', False) and curr_enr.fourth_subject_id)
+                        else ""
+                    )
                     return JsonResponse({
                         'success': False,
-                        'error': f"Marks cannot be entered for {student.full_name} (Roll #{roll_display}): subject '{subject.name}' is not in their academic group{grp_display}."
+                        'error': f"Marks cannot be entered for {student.full_name} (Roll #{roll_display}): subject '{subject.name}' is not in their academic group{grp_display}{extra_4th}."
                     }, status=400)
 
                 is_absent = request.POST.get('is_absent') in ['true', '1', 'on']
@@ -361,10 +366,15 @@ def marks_entry(request):
                     roll_no = enrollments_map.get(sid)
                     roll_str = f"Roll #{roll_no}" if roll_no is not None else student.full_name
 
-                    # Validate student belongs to this subject's group / religion
+                    # Validate student belongs to this subject's group / 4th subject / religion
                     if not is_student_applicable_for_subject(enr_or_std, subject, class_level=class_level):
                         grp_str = f" ('{enr.group}')" if (enr and enr.group) else ""
-                        validation_errors.append(f"{roll_str}: Subject '{subject.name}' is not in student's academic group{grp_str}")
+                        extra_4th = (
+                            f" (4th subject: {enr.fourth_subject.name})"
+                            if (enr and getattr(subject, 'is_optional', False) and enr.fourth_subject_id)
+                            else ""
+                        )
+                        validation_errors.append(f"{roll_str}: Subject '{subject.name}' is not in student's academic group{grp_str}{extra_4th}")
                         continue
 
                     is_absent = f"absent_{sid}" in request.POST

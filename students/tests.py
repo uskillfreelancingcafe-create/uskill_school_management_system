@@ -1532,6 +1532,292 @@ class StudentPortalAndTeacherRoleTests(TestCase):
         self.assertTrue(user.is_active)
 
 
+class FourthSubjectSelectionTests(TestCase):
+    def setUp(self):
+        from core.models import School
+        from academics.models import Subject
+
+        self.school = School.objects.create(name="Sample High School", slug="shs-4th")
+        self.admin = User.objects.create_user(
+            username='admin_4th', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school,
+            name="2026",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True
+        )
+        self.next_session = AcademicSession.objects.create(
+            school=self.school,
+            name="2027",
+            start_date=date(2027, 1, 1),
+            end_date=date(2027, 12, 31),
+            is_current=False
+        )
+        self.class8 = ClassLevel.objects.create(school=self.school, name="Class 8", numeric_order=8)
+        self.sec8 = Section.objects.create(class_level=self.class8, name="A")
+        self.class9 = ClassLevel.objects.create(school=self.school, name="Class 9", numeric_order=9)
+        self.sec9 = Section.objects.create(class_level=self.class9, name="A")
+
+        self.sub_hm = Subject.objects.create(
+            school=self.school,
+            name="HIGHER MATHEMATICS",
+            code="126",
+            group="Science only",
+            is_optional=True
+        )
+        self.sub_hm.classes.add(self.class9)
+
+        self.sub_agr = Subject.objects.create(
+            school=self.school,
+            name="AGRICULTURE",
+            code="134",
+            group="Humanities and Business Studies only",
+            is_optional=True
+        )
+        self.sub_agr.classes.add(self.class9)
+        self.client.force_login(self.admin)
+
+    def _base_admission_payload(self, adm_no, roll, cl, sec, group='', fourth_id=''):
+        return {
+            'session': self.session.id,
+            'class_level': cl.id,
+            'section': sec.id,
+            'roll_number': roll,
+            'group': group,
+            'fourth_subject': fourth_id,
+            'admission_number': adm_no,
+            'first_name': 'Test',
+            'last_name': adm_no,
+            'gender': 'M',
+            'parent_name': 'Guardian',
+            'parent_phone': '01700000000',
+            'parent_relation': 'Father',
+            'address': 'Dhaka',
+        }
+
+    def test_science_student_can_choose_higher_maths_or_agriculture(self):
+        # Science + Higher Maths
+        res1 = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('SCI-HM', 1, self.class9, self.sec9, 'Science', self.sub_hm.id)
+        )
+        self.assertEqual(res1.status_code, 302)
+        enr1 = StudentEnrollment.objects.get(student__admission_number='SCI-HM')
+        self.assertEqual(enr1.group, 'Science')
+        self.assertEqual(enr1.fourth_subject, self.sub_hm)
+
+        # Science + Agriculture
+        res2 = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('SCI-AGR', 2, self.class9, self.sec9, 'Science', self.sub_agr.id)
+        )
+        self.assertEqual(res2.status_code, 302)
+        enr2 = StudentEnrollment.objects.get(student__admission_number='SCI-AGR')
+        self.assertEqual(enr2.group, 'Science')
+        self.assertEqual(enr2.fourth_subject, self.sub_agr)
+
+        # Science without choosing 4th subject fails form validation when both exist
+        res3 = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('SCI-NONE', 3, self.class9, self.sec9, 'Science', '')
+        )
+        self.assertEqual(res3.status_code, 200)
+        self.assertFalse(StudentEnrollment.objects.filter(student__admission_number='SCI-NONE').exists())
+
+    def test_humanities_and_business_auto_select_agriculture_and_reject_higher_maths(self):
+        # Humanities with blank fourth_subject auto-assigns Agriculture
+        res_hum = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('HUM-1', 1, self.class9, self.sec9, 'Humanities', '')
+        )
+        self.assertEqual(res_hum.status_code, 302)
+        enr_hum = StudentEnrollment.objects.get(student__admission_number='HUM-1')
+        self.assertEqual(enr_hum.group, 'Humanities')
+        self.assertEqual(enr_hum.fourth_subject, self.sub_agr)
+
+        # Business Studies trying to pick Higher Maths fails validation
+        res_bus_bad = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('BUS-BAD', 2, self.class9, self.sec9, 'Business Studies', self.sub_hm.id)
+        )
+        self.assertEqual(res_bus_bad.status_code, 200)
+        self.assertFalse(StudentEnrollment.objects.filter(student__admission_number='BUS-BAD').exists())
+
+    def test_junior_class_clears_fourth_subject(self):
+        res_jr = self.client.post(
+            reverse('student_admission'),
+            self._base_admission_payload('JR-8', 1, self.class8, self.sec8, 'Science', self.sub_hm.id)
+        )
+        self.assertEqual(res_jr.status_code, 302)
+        enr_jr = StudentEnrollment.objects.get(student__admission_number='JR-8')
+        self.assertIsNone(enr_jr.group)
+        self.assertIsNone(enr_jr.fourth_subject)
+
+    def test_bulk_grid_and_csv_fourth_subject_handling(self):
+        # Grid submission
+        grid_post = {
+            'action': 'grid_admission',
+            'session': self.session.id,
+            'class_level': self.class9.id,
+            'section': self.sec9.id,
+            'row_id': ['1', '2'],
+            'roll_number': ['10', '11'],
+            'admission_number': ['GRID-SCI', 'GRID-BUS'],
+            'first_name': ['Rafi', 'Sadia'],
+            'last_name': ['Hasan', 'Karim'],
+            'gender': ['M', 'F'],
+            'date_of_birth': ['', ''],
+            'blood_group': ['', ''],
+            'religion': ['Islam', 'Islam'],
+            'privilege': ['REGULAR', 'REGULAR'],
+            'group': ['Science', 'Business Studies'],
+            'fourth_subject': [str(self.sub_agr.id), ''],
+            'parent_name': ['P1', 'P2'],
+            'parent_phone': ['01711111111', '01722222222'],
+            'parent_email': ['', ''],
+            'parent_relation': ['Father', 'Mother'],
+            'address': ['Dhaka', 'Dhaka'],
+        }
+        res_grid = self.client.post(reverse('bulk_student_admission'), grid_post, follow=True)
+        self.assertEqual(res_grid.status_code, 200)
+        self.assertEqual(
+            StudentEnrollment.objects.get(student__admission_number='GRID-SCI').fourth_subject,
+            self.sub_agr
+        )
+        self.assertEqual(
+            StudentEnrollment.objects.get(student__admission_number='GRID-BUS').fourth_subject,
+            self.sub_agr
+        )
+
+        # CSV rejecting Higher Maths for Humanities
+        bad_csv = (
+            "roll_number,admission_number,first_name,last_name,class_level,section,group,fourth_subject,gender\n"
+            "20,CSV-BAD,Nila,Akter,Class 9,A,Humanities,Higher Mathematics,Female\n"
+        )
+        csv_file = SimpleUploadedFile("bad_4th.csv", bad_csv.encode('utf-8'), content_type="text/csv")
+        res_bad = self.client.post(reverse('bulk_student_admission'), {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'csv_file': csv_file,
+        }, follow=True)
+        self.assertEqual(res_bad.status_code, 200)
+        self.assertFalse(Student.objects.filter(admission_number='CSV-BAD').exists())
+
+        # CSV accepting Science + Agriculture & Humanities auto-Agriculture
+        good_csv = (
+            "roll_number,admission_number,first_name,last_name,class_level,section,group,fourth_subject,gender\n"
+            "21,CSV-SCI,Tarek,Rahman,Class 9,A,Science,Agriculture,Male\n"
+            "22,CSV-HUM,Mina,Begum,Class 9,A,Humanities,,Female\n"
+        )
+        csv_good = SimpleUploadedFile("good_4th.csv", good_csv.encode('utf-8'), content_type="text/csv")
+        res_good = self.client.post(reverse('bulk_student_admission'), {
+            'action': 'csv_admission',
+            'session': self.session.id,
+            'csv_file': csv_good,
+        }, follow=True)
+        self.assertEqual(res_good.status_code, 200)
+        self.assertEqual(StudentEnrollment.objects.get(student__admission_number='CSV-SCI').fourth_subject, self.sub_agr)
+        self.assertEqual(StudentEnrollment.objects.get(student__admission_number='CSV-HUM').fourth_subject, self.sub_agr)
+
+    def test_promotion_into_class9_assigns_group_and_fourth_subject(self):
+        st1 = Student.objects.create(
+            school=self.school, admission_number='PR-1', first_name='One', last_name='Stu',
+            gender='M', parent_name='P1', parent_phone='01700', address='Dhaka'
+        )
+        st2 = Student.objects.create(
+            school=self.school, admission_number='PR-2', first_name='Two', last_name='Stu',
+            gender='F', parent_name='P2', parent_phone='01700', address='Dhaka'
+        )
+        StudentEnrollment.objects.create(
+            student=st1, session=self.session, class_level=self.class8, section=self.sec8, roll_number=1
+        )
+        StudentEnrollment.objects.create(
+            student=st2, session=self.session, class_level=self.class8, section=self.sec8, roll_number=2
+        )
+
+        url = (
+            reverse('student_promotion')
+            + f"?from_session={self.session.id}&from_class={self.class8.id}&to_session={self.next_session.id}&to_class={self.class9.id}"
+        )
+        res = self.client.post(url, {
+            f'action_{st1.id}': 'PROMOTE',
+            f'section_{st1.id}': self.sec9.id,
+            f'roll_{st1.id}': '1',
+            f'group_{st1.id}': 'Science',
+            f'fourth_subject_{st1.id}': str(self.sub_agr.id),
+            f'action_{st2.id}': 'PROMOTE',
+            f'section_{st2.id}': self.sec9.id,
+            f'roll_{st2.id}': '2',
+            f'group_{st2.id}': 'Humanities',
+            f'fourth_subject_{st2.id}': '',
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        p1 = StudentEnrollment.objects.get(student=st1, session=self.next_session)
+        p2 = StudentEnrollment.objects.get(student=st2, session=self.next_session)
+        self.assertEqual(p1.group, 'Science')
+        self.assertEqual(p1.fourth_subject, self.sub_agr)
+        self.assertEqual(p2.group, 'Humanities')
+        self.assertEqual(p2.fourth_subject, self.sub_agr)
+
+    def test_student_edit_updates_and_validates_fourth_subject(self):
+        st = Student.objects.create(
+            school=self.school, admission_number='ED-4TH', first_name='Edit', last_name='Student',
+            gender='M', parent_name='Guardian', parent_phone='01700', address='Dhaka'
+        )
+        enr = StudentEnrollment.objects.create(
+            student=st, session=self.session, class_level=self.class9, section=self.sec9,
+            roll_number=31, group='Science', fourth_subject=self.sub_hm
+        )
+        url = reverse('student_edit', args=[st.id])
+
+        # Invalid: switching to Business Studies with Higher Maths fails
+        res_bad = self.client.post(url, {
+            'session': self.session.id,
+            'class_level': self.class9.id,
+            'section': self.sec9.id,
+            'roll_number': 31,
+            'group': 'Business Studies',
+            'fourth_subject': self.sub_hm.id,
+            'admission_number': 'ED-4TH',
+            'first_name': 'Edit',
+            'last_name': 'Student',
+            'gender': 'M',
+            'parent_name': 'Guardian',
+            'parent_phone': '01700',
+            'parent_relation': 'Father',
+            'address': 'Dhaka',
+            'is_active': 'on',
+        })
+        self.assertEqual(res_bad.status_code, 200)
+        enr.refresh_from_db()
+        self.assertEqual(enr.fourth_subject, self.sub_hm)
+
+        # Valid: Science choosing Agriculture updates cleanly
+        res_ok = self.client.post(url, {
+            'session': self.session.id,
+            'class_level': self.class9.id,
+            'section': self.sec9.id,
+            'roll_number': 31,
+            'group': 'Science',
+            'fourth_subject': self.sub_agr.id,
+            'admission_number': 'ED-4TH',
+            'first_name': 'Edit',
+            'last_name': 'Student',
+            'gender': 'M',
+            'parent_name': 'Guardian',
+            'parent_phone': '01700',
+            'parent_relation': 'Father',
+            'address': 'Dhaka',
+            'is_active': 'on',
+        })
+        self.assertEqual(res_ok.status_code, 302)
+        enr.refresh_from_db()
+        self.assertEqual(enr.fourth_subject, self.sub_agr)
+
+
 
 
 

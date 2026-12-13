@@ -117,6 +117,14 @@ class StudentEnrollment(models.Model):
         choices=GROUP_CHOICES,
         help_text="Academic group for Grades 9 & 10 (Science, Humanities, Business Studies)"
     )
+    fourth_subject = models.ForeignKey(
+        'academics.Subject',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='fourth_subject_enrollments',
+        help_text="Optional 4th subject for Grades 9 & 10 (e.g., Higher Mathematics or Agriculture)"
+    )
 
     class Meta:
         # A student can only be enrolled once per academic session

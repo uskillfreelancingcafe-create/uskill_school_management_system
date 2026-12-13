@@ -182,6 +182,10 @@
                             <th>Academic Standing &amp; GPA</th>
                             <th style="width: 230px;">Transition Action</th>
                             <th style="width: 170px;">Target Section</th>
+                            {% if to_class_has_groups %}
+                            <th style="width: 145px;">Group</th>
+                            <th style="width: 175px;">4th Subject</th>
+                            {% endif %}
                             <th style="width: 110px;">New Roll</th>
                             <th class="text-end pe-4">Current Status</th>
                         </tr>
@@ -276,6 +280,21 @@
                                     {% endfor %}
                                 </select>
                             </td>
+                            {% if to_class_has_groups %}
+                            <td>
+                                <select name="group_{{ row.student.id }}" class="form-select form-select-sm promo-group-select" data-student-id="{{ row.student.id }}">
+                                    <option value="">-- Group --</option>
+                                    {% for g_val, g_label in group_choices %}
+                                    <option value="{{ g_val }}" {% if row.selected_group == g_val %}selected{% endif %}>{{ g_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <select name="fourth_subject_{{ row.student.id }}" class="form-select form-select-sm promo-fourth-select" data-student-id="{{ row.student.id }}" data-initial-val="{{ row.selected_fourth_subject_id|default:'' }}">
+                                    <option value="">-- Group First --</option>
+                                </select>
+                            </td>
+                            {% endif %}
                             <td>
                                 <input type="number" name="roll_{{ row.student.id }}"
                                     class="form-control form-control-sm text-center fw-bold text-primary roll-input"
@@ -335,6 +354,47 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const fourthSubjectsMap = {{ fourth_subjects_json|default:"{}"|safe }};
+    const toClassId = "{{ to_class.id|default:'' }}";
+    const toClassCfg = fourthSubjectsMap[String(toClassId)] || { has_groups: false, by_group: {} };
+
+    function updatePromoFourthSelect(groupSel, useInitial = false) {
+        const sid = groupSel.getAttribute('data-student-id');
+        const fourthSel = document.querySelector(`.promo-fourth-select[data-student-id="${sid}"]`);
+        if (!fourthSel) return;
+        const selectedGroup = groupSel.value;
+        const initVal = useInitial ? (fourthSel.getAttribute('data-initial-val') || '') : fourthSel.value;
+        const opts = (selectedGroup && toClassCfg.by_group && toClassCfg.by_group[selectedGroup]) ? toClassCfg.by_group[selectedGroup] : [];
+
+        fourthSel.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = selectedGroup ? '-- Select 4th Subject --' : '-- Group First --';
+        fourthSel.appendChild(emptyOpt);
+
+        let matched = false;
+        let defaultVal = '';
+        opts.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.name} (${item.code})`;
+            if (String(item.id) === String(initVal)) {
+                opt.selected = true;
+                matched = true;
+            }
+            if (item.is_default) defaultVal = String(item.id);
+            fourthSel.appendChild(opt);
+        });
+        if (!matched && defaultVal) {
+            fourthSel.value = defaultVal;
+        }
+    }
+
+    document.querySelectorAll('.promo-group-select').forEach(sel => {
+        updatePromoFourthSelect(sel, true);
+        sel.addEventListener('change', () => updatePromoFourthSelect(sel, false));
+    });
+
     function flashElements(elements, bgClass='bg-success') {
         elements.forEach(el => {
             el.classList.add(bgClass, 'text-white');

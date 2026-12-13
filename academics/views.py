@@ -262,6 +262,7 @@ def student_promotion(request):
     to_session = None
     to_class = None
     to_section = None
+    to_class_has_groups = False
 
     if form.is_valid():
         from_session = form.cleaned_data['from_session']
@@ -385,8 +386,28 @@ def student_promotion(request):
             e.student_id: e for e in StudentEnrollment.objects.filter(
                 session=to_session,
                 student__in=[e.student for e in enrollments]
-            ).select_related('class_level', 'section')
+            ).select_related('class_level', 'section', 'fourth_subject')
         }
+
+        from students.utils import (
+            get_fourth_subjects_payload,
+            is_senior_group_class,
+            resolve_fourth_subject,
+        )
+        to_class_has_groups = is_senior_group_class(to_class)
+        from_class_has_groups = is_senior_group_class(from_class)
+
+        def _infer_group_from_section(sec_obj):
+            if not sec_obj or not getattr(sec_obj, 'name', None):
+                return None
+            sn = sec_obj.name.lower()
+            if 'science' in sn:
+                return 'Science'
+            if 'humanities' in sn or 'arts' in sn:
+                return 'Humanities'
+            if 'business' in sn or 'commerce' in sn:
+                return 'Business Studies'
+            return None
 
         # Handle POST: Execute the promotion
         if request.method == 'POST':
@@ -401,6 +422,8 @@ def student_promotion(request):
                     selected_action = request.POST.get(f'action_{st_id}', 'PROMOTE')
                     target_sec_id = request.POST.get(f'section_{st_id}')
                     roll_str = request.POST.get(f'roll_{st_id}', '').strip()
+                    posted_group = (request.POST.get(f'group_{st_id}') or '').strip() or None
+                    posted_fourth = (request.POST.get(f'fourth_subject_{st_id}') or '').strip() or None
 
                     fallback_roll = merit_rank_map.get(st_id, enr.roll_number)
                     try:
@@ -416,25 +439,54 @@ def student_promotion(request):
                         target_sec = default_target_section or enr.section
 
                     if selected_action == 'PROMOTE':
+                        tgt_group = None
+                        tgt_fourth = None
+                        if to_class_has_groups:
+                            tgt_group = posted_group or _infer_group_from_section(target_sec) or enr.group or None
+                            raw_4th = posted_fourth
+                            if not raw_4th and enr.fourth_subject and (not tgt_group or tgt_group == enr.group):
+                                raw_4th = enr.fourth_subject
+                            tgt_fourth, fourth_err = resolve_fourth_subject(
+                                school=school, class_level=to_class, group=tgt_group, raw_value=raw_4th
+                            )
+                            if fourth_err:
+                                tgt_fourth, _ = resolve_fourth_subject(
+                                    school=school, class_level=to_class, group=tgt_group, raw_value=None
+                                )
+
                         StudentEnrollment.objects.update_or_create(
                             student=enr.student,
                             session=to_session,
                             defaults={
                                 'class_level': to_class,
                                 'section': target_sec,
-                                'roll_number': roll_num
+                                'roll_number': roll_num,
+                                'group': tgt_group,
+                                'fourth_subject': tgt_fourth,
                             }
                         )
                         promoted_count += 1
                     elif selected_action == 'RETAIN':
                         retain_sec = target_sec if target_sec and target_sec.class_level == from_class else enr.section
+                        ret_group = None
+                        ret_fourth = None
+                        if from_class_has_groups:
+                            ret_group = enr.group or _infer_group_from_section(retain_sec) or None
+                            ret_fourth = enr.fourth_subject
+                            if not ret_fourth and ret_group:
+                                ret_fourth, _ = resolve_fourth_subject(
+                                    school=school, class_level=from_class, group=ret_group, raw_value=None
+                                )
+
                         StudentEnrollment.objects.update_or_create(
                             student=enr.student,
                             session=to_session,
                             defaults={
                                 'class_level': from_class,
                                 'section': retain_sec,
-                                'roll_number': roll_num
+                                'roll_number': roll_num,
+                                'group': ret_group,
+                                'fourth_subject': ret_fourth,
                             }
                         )
                         retained_count += 1
@@ -495,6 +547,27 @@ def student_promotion(request):
             sec_rank = section_rank_map.get(enr.student.id, class_rank)
             default_roll = target_enr.roll_number if target_enr else class_rank
 
+            selected_sec_id = target_enr.section_id if target_enr else (default_target_section.id if default_target_section else None)
+            selected_group = None
+            selected_fourth_id = None
+            if to_class_has_groups:
+                selected_group = (
+                    (target_enr.group if target_enr and target_enr.group else None)
+                    or enr.group
+                    or _infer_group_from_section(default_target_section)
+                    or ''
+                )
+                if target_enr and target_enr.fourth_subject_id:
+                    selected_fourth_id = target_enr.fourth_subject_id
+                elif enr.fourth_subject_id and (not selected_group or enr.group == selected_group):
+                    selected_fourth_id = enr.fourth_subject_id
+                elif selected_group:
+                    def_4th, _ = resolve_fourth_subject(
+                        school=school, class_level=to_class, group=selected_group, raw_value=None
+                    )
+                    if def_4th:
+                        selected_fourth_id = def_4th.id
+
             student_rows.append({
                 'enrollment': enr,
                 'student': enr.student,
@@ -511,7 +584,9 @@ def student_promotion(request):
                 'class_merit_rank': class_rank,
                 'section_merit_rank': sec_rank,
                 'default_roll': default_roll,
-                'selected_section_id': target_enr.section_id if target_enr else (default_target_section.id if default_target_section else None),
+                'selected_section_id': selected_sec_id,
+                'selected_group': selected_group,
+                'selected_fourth_subject_id': selected_fourth_id,
             })
 
         passed_count = sum(1 for r in student_rows if not r['is_failed'])
@@ -536,6 +611,9 @@ def student_promotion(request):
         'to_sections': to_sections,
         'from_sections': from_sections,
         'class_sections_json': json.dumps(get_class_sections_map(school)),
+        'to_class_has_groups': to_class_has_groups if to_class else False,
+        'group_choices': StudentEnrollment.GROUP_CHOICES,
+        'fourth_subjects_json': json.dumps(get_fourth_subjects_payload(school)) if to_class else '{}',
     }
     return render(request, 'academics/promotion.html', context)
 

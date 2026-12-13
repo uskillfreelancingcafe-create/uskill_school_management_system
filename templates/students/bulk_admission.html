@@ -225,6 +225,8 @@
                                     <th class="text-center" style="width: 35px;">#</th>
                                     <th class="col-roll">Roll *</th>
                                     <th class="col-adm">Admission No *</th>
+                                    <th class="col-group senior-only-col d-none" style="min-width: 135px;">Group (9-10)</th>
+                                    <th class="col-4th senior-only-col d-none" style="min-width: 175px;">4th Subject</th>
                                     <th class="col-photo text-center">Photo</th>
                                     <th class="col-name">First Name *</th>
                                     <th class="col-name">Last Name *</th>
@@ -398,6 +400,16 @@
                                         <td>Section name (e.g. <code>A</code>). Overrides form selection if provided.</td>
                                     </tr>
                                     <tr>
+                                        <td><code>group</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td>For Grades 9 &amp; 10: <code>Science</code>, <code>Humanities</code>, or <code>Business Studies</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>fourth_subject</code></td>
+                                        <td><span class="badge bg-secondary">Optional</span></td>
+                                        <td>Grades 9 &amp; 10 optional subject: Science allows <code>Higher Mathematics</code> or <code>Agriculture</code>; others default to <code>Agriculture</code>.</td>
+                                    </tr>
+                                    <tr>
                                         <td><code>gender</code></td>
                                         <td><span class="badge bg-danger">Yes</span></td>
                                         <td><code>Male</code>, <code>Female</code>, <code>Other</code> (or <code>M</code>/<code>F</code>/<code>O</code>)</td>
@@ -473,6 +485,7 @@
 {% block extra_js %}
 <script>
     const classSections = {{ class_sections_json|safe }};
+    const fourthSubjectsMap = {{ fourth_subjects_json|default:"{}"|safe }};
     const sessionSelect = document.querySelector('select[name="session"]');
     const classSelect = document.getElementById('classSelect');
     const sectionSelect = document.getElementById('sectionSelect');
@@ -601,13 +614,86 @@
             .catch(err => console.error(err));
     }
 
+    function getCurrentClassConfig() {
+        const classId = classSelect ? String(classSelect.value) : '';
+        return fourthSubjectsMap[classId] || { has_groups: false, by_group: {} };
+    }
+
+    function inferGroupFromSectionSelect() {
+        if (!sectionSelect || sectionSelect.selectedIndex < 0) return '';
+        const txt = (sectionSelect.options[sectionSelect.selectedIndex].text || '').toLowerCase();
+        if (txt.includes('science')) return 'Science';
+        if (txt.includes('humanities') || txt.includes('arts')) return 'Humanities';
+        if (txt.includes('business') || txt.includes('commerce')) return 'Business Studies';
+        return '';
+    }
+
+    function updateRowFourthSubject(row, preserveExisting = true) {
+        const cfg = getCurrentClassConfig();
+        const grpSel = row.querySelector('select[name="group"]');
+        const fSel = row.querySelector('select[name="fourth_subject"]');
+        if (!grpSel || !fSel) return;
+
+        if (!cfg.has_groups) {
+            grpSel.value = '';
+            fSel.innerHTML = '<option value="">--</option>';
+            fSel.value = '';
+            return;
+        }
+
+        const selectedGrp = grpSel.value;
+        const prevVal = preserveExisting ? fSel.value : '';
+        const opts = (selectedGrp && cfg.by_group && cfg.by_group[selectedGrp]) ? cfg.by_group[selectedGrp] : [];
+
+        fSel.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = selectedGrp ? '-- Select 4th Subject --' : '-- Group First --';
+        fSel.appendChild(emptyOpt);
+
+        let matched = false;
+        let defaultVal = '';
+        opts.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.name} (${item.code})`;
+            if (String(item.id) === String(prevVal)) {
+                opt.selected = true;
+                matched = true;
+            }
+            if (item.is_default) defaultVal = String(item.id);
+            fSel.appendChild(opt);
+        });
+        if (!matched && defaultVal) {
+            fSel.value = defaultVal;
+        }
+    }
+
+    function syncSeniorGroupColumns(resetFromSection = false) {
+        const cfg = getCurrentClassConfig();
+        const hasGroups = !!cfg.has_groups;
+        document.querySelectorAll('#studentsTable .senior-only-col').forEach(el => {
+            el.classList.toggle('d-none', !hasGroups);
+        });
+        const secGrp = inferGroupFromSectionSelect();
+        tableBody.querySelectorAll('tr').forEach(row => {
+            const grpSel = row.querySelector('select[name="group"]');
+            if (hasGroups && grpSel && (resetFromSection || !grpSel.value) && secGrp) {
+                grpSel.value = secGrp;
+            }
+            updateRowFourthSubject(row, !resetFromSection);
+        });
+    }
+
     classSelect.addEventListener('change', () => {
         populateSections(classSelect, sectionSelect);
         updateAdmissionPrefix(false);
         fetchEnrollmentStatus(true);
+        syncSeniorGroupColumns(true);
     });
     sectionSelect.addEventListener('change', () => {
         fetchEnrollmentStatus(true);
+        syncSeniorGroupColumns(true);
     });
     if (sessionSelect) {
         sessionSelect.addEventListener('change', () => {
@@ -675,12 +761,29 @@
             admVal = `${prefix}${startSeq.toString().padStart(3, '0')}`;
         }
 
+        const cfg = getCurrentClassConfig();
+        const seniorColClass = cfg.has_groups ? 'senior-only-col' : 'senior-only-col d-none';
+        const secGrp = inferGroupFromSectionSelect();
+
         const tr = document.createElement('tr');
         tr.id = `row-${rowCounter}`;
         tr.innerHTML = `
             <td class="text-center text-muted fw-bold row-index">${currentCount + 1}</td>
             <td><input type="number" name="roll_number" class="form-control form-control-sm text-center col-roll" value="${rollVal}" min="1" required></td>
             <td><input type="text" name="admission_number" class="form-control form-control-sm font-monospace col-adm" value="${admVal}" required></td>
+            <td class="${seniorColClass}">
+                <select name="group" class="form-select form-select-sm col-group">
+                    <option value="">-- Group --</option>
+                    <option value="Science" ${secGrp === 'Science' ? 'selected' : ''}>Science</option>
+                    <option value="Humanities" ${secGrp === 'Humanities' ? 'selected' : ''}>Humanities</option>
+                    <option value="Business Studies" ${secGrp === 'Business Studies' ? 'selected' : ''}>Business Studies</option>
+                </select>
+            </td>
+            <td class="${seniorColClass}">
+                <select name="fourth_subject" class="form-select form-select-sm col-4th">
+                    <option value="">-- Group First --</option>
+                </select>
+            </td>
             <td class="col-photo text-center">
                 <input type="hidden" name="row_id" value="${rowCounter}">
                 <input type="file" name="photo_${rowCounter}" id="photo_${rowCounter}" class="d-none photo-file-input" accept="image/*">
@@ -753,6 +856,12 @@
                 </div>
             </td>
         `;
+
+        const rowGroupSel = tr.querySelector('select[name="group"]');
+        if (rowGroupSel) {
+            rowGroupSel.addEventListener('change', () => updateRowFourthSubject(tr, false));
+        }
+        updateRowFourthSubject(tr, false);
 
         const photoInput = tr.querySelector('.photo-file-input');
         if (photoInput) {
@@ -928,6 +1037,7 @@
         createRow();
         createRow();
         createRow();
+        syncSeniorGroupColumns(true);
         fetchEnrollmentStatus(true);
     });
 </script>

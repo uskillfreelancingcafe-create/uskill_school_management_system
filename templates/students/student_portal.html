@@ -446,6 +446,12 @@
                                     <span class="badge bg-info-subtle text-dark border border-info-subtle">{{ current_enrollment.group }}</span>
                                 </li>
                                 {% endif %}
+                                {% if current_enrollment.fourth_subject %}
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Optional 4th Subject:</span>
+                                    <span class="badge bg-secondary-subtle text-dark border">{{ current_enrollment.fourth_subject.name }}</span>
+                                </li>
+                                {% endif %}
                                 <li class="list-group-item d-flex justify-content-between px-0">
                                     <span class="text-muted">Tuition Fee Category:</span>
                                     <span>{{ student.get_privilege_display }}</span>

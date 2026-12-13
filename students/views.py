@@ -25,7 +25,10 @@ from .utils import (
     generate_next_admission_number,
     save_repositioned_student_photo,
     process_repositioned_image,
-    get_student_navigation
+    get_student_navigation,
+    get_fourth_subjects_payload,
+    is_senior_group_class,
+    resolve_fourth_subject,
 )
 from examinations.models import StudentMark
 from finance.models import FeeInvoice
@@ -122,6 +125,7 @@ def student_admission(request):
                         section=form.cleaned_data['section'],
                         roll_number=form.cleaned_data['roll_number'],
                         group=form.cleaned_data.get('group') or None,
+                        fourth_subject=form.cleaned_data.get('fourth_subject') or None,
                     )
 
                     # 3. Automatically generate portal login account
@@ -138,6 +142,7 @@ def student_admission(request):
     return render(request, 'students/student_admission.html', {
         'form': form,
         'class_sections_json': json.dumps(get_class_sections_map(school)),
+        'fourth_subjects_json': json.dumps(get_fourth_subjects_payload(school)),
     })
 
 
@@ -145,7 +150,7 @@ def student_admission(request):
 def student_detail(request, student_id):
     school = getattr(request, 'school', None)
     student = get_object_or_404(Student.objects.filter(get_tenant_school_filter(school)), id=student_id)
-    enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
+    enrollments = student.enrollments.select_related('session', 'class_level', 'section', 'fourth_subject').order_by('-session__start_date')
 
     # Latest enrollment (most recent academic year)
     latest_enrollment = enrollments.first()
@@ -239,7 +244,7 @@ def student_edit(request, student_id):
         messages.error(request, "You do not have permission to edit student records.")
         return redirect('student_detail', student_id=student.id)
 
-    enrollments = student.enrollments.select_related('session', 'class_level', 'section').order_by('-session__start_date')
+    enrollments = student.enrollments.select_related('session', 'class_level', 'section', 'fourth_subject').order_by('-session__start_date')
     latest_enrollment = enrollments.first()
     current_session = AcademicSession.objects.filter(get_tenant_school_filter(school), is_current=True).first()
     active_session_enrollment = enrollments.filter(session=current_session).first() if current_session else None
@@ -313,6 +318,7 @@ def student_edit(request, student_id):
         'sessions': sessions,
         'classes': classes,
         'class_sections_json': json.dumps(class_sections_map),
+        'fourth_subjects_json': json.dumps(get_fourth_subjects_payload(school)),
         'nav': nav,
         'prev_student': nav['prev_student'],
         'next_student': nav['next_student'],
@@ -1132,12 +1138,24 @@ def bulk_student_admission(request):
             parent_emails = request.POST.getlist('parent_email')
             parent_relations = request.POST.getlist('parent_relation')
             addresses = request.POST.getlist('address')
+            groups = request.POST.getlist('group')
+            fourth_subjects = request.POST.getlist('fourth_subject')
 
             total_submitted = max(len(roll_numbers), len(admission_numbers), len(first_names))
             errors = []
             valid_rows = []
             seen_admission_numbers = set()
             seen_roll_numbers = set()
+
+            section_inferred_group = None
+            if is_senior_group_class(class_level) and section:
+                sec_lower = section.name.lower()
+                if 'science' in sec_lower:
+                    section_inferred_group = 'Science'
+                elif 'humanities' in sec_lower or 'arts' in sec_lower:
+                    section_inferred_group = 'Humanities'
+                elif 'business' in sec_lower or 'commerce' in sec_lower:
+                    section_inferred_group = 'Business Studies'
 
             for i in range(total_submitted):
                 row_num = i + 1
@@ -1157,6 +1175,8 @@ def bulk_student_admission(request):
                 p_email = parent_emails[i].strip() if i < len(parent_emails) else ''
                 p_rel = parent_relations[i].strip() if i < len(parent_relations) else 'Father'
                 addr = addresses[i].strip() if i < len(addresses) else ''
+                raw_group = groups[i].strip() if i < len(groups) else ''
+                raw_fourth = fourth_subjects[i].strip() if i < len(fourth_subjects) else ''
 
                 # Skip completely blank rows
                 if not any([fname, lname, adm_no, roll_str, p_name, addr]):
@@ -1213,6 +1233,17 @@ def bulk_student_admission(request):
                 if not addr:
                     row_errors.append("Residential address is required")
 
+                eff_group = None
+                resolved_fourth = None
+                if is_senior_group_class(class_level):
+                    eff_group = raw_group or section_inferred_group or None
+                    if raw_fourth or eff_group:
+                        resolved_fourth, err_fourth = resolve_fourth_subject(
+                            school=school, class_level=class_level, group=eff_group, raw_value=raw_fourth
+                        )
+                        if err_fourth:
+                            row_errors.append(err_fourth)
+
                 if row_errors:
                     errors.append(f"Row {row_num}: " + "; ".join(row_errors))
                 else:
@@ -1232,6 +1263,8 @@ def bulk_student_admission(request):
                         'address': addr,
                         'roll_number': roll,
                         'photo_file': row_photo,
+                        'group': eff_group,
+                        'fourth_subject': resolved_fourth,
                     })
 
             if not valid_rows and not errors:
@@ -1249,6 +1282,8 @@ def bulk_student_admission(request):
                 for item in valid_rows:
                     roll = item.pop('roll_number')
                     photo_file = item.pop('photo_file', None)
+                    group_val = item.pop('group', None)
+                    fourth_sub = item.pop('fourth_subject', None)
                     if school and 'school' not in item:
                         item['school'] = school
                     student = Student.objects.create(**item)
@@ -1266,16 +1301,6 @@ def bulk_student_admission(request):
                         if match_bytes:
                             student.photo.save(match_name, ContentFile(match_bytes), save=True)
 
-                    group_val = None
-                    if section:
-                        sec_lower = section.name.lower()
-                        if 'science' in sec_lower:
-                            group_val = 'Science'
-                        elif 'humanities' in sec_lower or 'arts' in sec_lower:
-                            group_val = 'Humanities'
-                        elif 'business' in sec_lower or 'commerce' in sec_lower:
-                            group_val = 'Business Studies'
-
                     StudentEnrollment.objects.create(
                         student=student,
                         session=session,
@@ -1283,6 +1308,7 @@ def bulk_student_admission(request):
                         section=section,
                         roll_number=roll,
                         group=group_val,
+                        fourth_subject=fourth_sub,
                     )
 
             messages.success(
@@ -1366,6 +1392,7 @@ def bulk_student_admission(request):
                             group_str = 'Humanities'
                         elif 'bus' in gl or 'com' in gl:
                             group_str = 'Business Studies'
+                    fourth_subject_str = (row.get('fourth_subject') or row.get('optional_subject') or row.get('4th_subject') or '').strip()
 
                     # Backward compatibility fallback for merged full_name / name column
                     if not fname and not lname:
@@ -1482,6 +1509,25 @@ def bulk_student_admission(request):
                     if not addr:
                         addr = "Khama"
 
+                    eff_group = None
+                    resolved_fourth = None
+                    if is_senior_group_class(target_class):
+                        eff_group = group_str or None
+                        if not eff_group and target_section:
+                            sec_lower = target_section.name.lower()
+                            if 'science' in sec_lower:
+                                eff_group = 'Science'
+                            elif 'humanities' in sec_lower or 'arts' in sec_lower:
+                                eff_group = 'Humanities'
+                            elif 'business' in sec_lower or 'commerce' in sec_lower:
+                                eff_group = 'Business Studies'
+                        if fourth_subject_str or eff_group:
+                            resolved_fourth, err_fourth = resolve_fourth_subject(
+                                school=school, class_level=target_class, group=eff_group, raw_value=fourth_subject_str
+                            )
+                            if err_fourth:
+                                line_errors.append(err_fourth)
+
                     if line_errors:
                         errors.append(f"Line {line_idx}: " + "; ".join(line_errors))
                     else:
@@ -1508,7 +1554,8 @@ def bulk_student_admission(request):
                             'class_level': target_class,
                             'section': target_section,
                             'roll_number': roll,
-                            'group': group_str or None,
+                            'group': eff_group,
+                            'fourth_subject': resolved_fourth,
                         })
 
                 if not valid_rows and not errors:
@@ -1550,16 +1597,6 @@ def bulk_student_admission(request):
                             if match_bytes:
                                 student.photo.save(match_name, ContentFile(match_bytes), save=True)
 
-                        group_val = item.get('group') or None
-                        if not group_val and item.get('section'):
-                            sec_lower = item['section'].name.lower()
-                            if 'science' in sec_lower:
-                                group_val = 'Science'
-                            elif 'humanities' in sec_lower or 'arts' in sec_lower:
-                                group_val = 'Humanities'
-                            elif 'business' in sec_lower or 'commerce' in sec_lower:
-                                group_val = 'Business Studies'
-
                         StudentEnrollment.objects.update_or_create(
                             student=student,
                             session=item['session'],
@@ -1567,7 +1604,8 @@ def bulk_student_admission(request):
                                 'class_level': item['class_level'],
                                 'section': item['section'],
                                 'roll_number': item['roll_number'],
-                                'group': group_val,
+                                'group': item.get('group') or None,
+                                'fourth_subject': item.get('fourth_subject') or None,
                             }
                         )
 
@@ -1592,6 +1630,7 @@ def bulk_student_admission(request):
         'current_session': current_session,
         'classes': classes,
         'class_sections_json': json.dumps(class_sections_map),
+        'fourth_subjects_json': json.dumps(get_fourth_subjects_payload(school)),
         'blood_groups': Student.BLOOD_GROUPS,
         'privileges': Student.PRIVILEGE_CHOICES,
     }

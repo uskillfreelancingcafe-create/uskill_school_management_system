@@ -133,6 +133,14 @@
                             <span>Current Class:</span>
                             <span class="text-dark fw-semibold">{{ current_enrollment.class_level.name }} - {{ current_enrollment.section.name }}</span>
                         </div>
+                        {% if current_enrollment.group %}
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Group / 4th Sub:</span>
+                            <span class="text-dark fw-semibold">
+                                {{ current_enrollment.group }}{% if current_enrollment.fourth_subject %} &bull; {{ current_enrollment.fourth_subject.name }}{% endif %}
+                            </span>
+                        </div>
+                        {% endif %}
                         <div class="d-flex justify-content-between">
                             <span>Current Roll:</span>
                             <span class="badge bg-primary">Roll {{ current_enrollment.roll_number }}</span>
@@ -269,15 +277,23 @@
                                 {% if form.roll_number.errors %}<div class="text-danger small mt-1">{{ form.roll_number.errors.0 }}</div>{% endif %}
                             </div>
 
-                            <div class="col-md-2">
+                            <div class="col-md-2" id="groupFieldWrapper">
                                 <label class="form-label small fw-semibold text-dark">Group (Grades 9 & 10)</label>
                                 <select name="group" id="id_group" class="form-select">
                                     <option value="">-- None / General --</option>
-                                    <option value="Science" {% if form.group.value == 'Science' or current_enrollment and current_enrollment.group == 'Science' %}selected{% endif %}>Science</option>
-                                    <option value="Humanities" {% if form.group.value == 'Humanities' or current_enrollment and current_enrollment.group == 'Humanities' %}selected{% endif %}>Humanities</option>
-                                    <option value="Business Studies" {% if form.group.value == 'Business Studies' or current_enrollment and current_enrollment.group == 'Business Studies' %}selected{% endif %}>Business Studies</option>
+                                    <option value="Science" {% if form.group.value == 'Science' or not form.group.value and current_enrollment and current_enrollment.group == 'Science' %}selected{% endif %}>Science</option>
+                                    <option value="Humanities" {% if form.group.value == 'Humanities' or not form.group.value and current_enrollment and current_enrollment.group == 'Humanities' %}selected{% endif %}>Humanities</option>
+                                    <option value="Business Studies" {% if form.group.value == 'Business Studies' or not form.group.value and current_enrollment and current_enrollment.group == 'Business Studies' %}selected{% endif %}>Business Studies</option>
                                 </select>
                                 {% if form.group.errors %}<div class="text-danger small mt-1">{{ form.group.errors.0 }}</div>{% endif %}
+                            </div>
+
+                            <div class="col-md-3" id="fourthSubjectFieldWrapper">
+                                <label class="form-label small fw-semibold text-dark">4th Subject (Grades 9 & 10)</label>
+                                <select name="fourth_subject" id="id_fourth_subject" class="form-select">
+                                    <!-- Populated dynamically via JS -->
+                                </select>
+                                {% if form.fourth_subject.errors %}<div class="text-danger small mt-1">{{ form.fourth_subject.errors.0 }}</div>{% endif %}
                             </div>
                         </div>
                     </div>
@@ -496,10 +512,67 @@
 {% block extra_js %}
 <script>
     const classSections = {{ class_sections_json|safe }};
+    const fourthSubjectsMap = {{ fourth_subjects_json|default:"{}"|safe }};
     const sessionSelect = document.getElementById('id_session');
     const classSelect = document.getElementById('id_class_level');
     const sectionSelect = document.getElementById('id_section');
+    const groupSelect = document.getElementById('id_group');
+    const fourthSelect = document.getElementById('id_fourth_subject');
+    const groupWrapper = document.getElementById('groupFieldWrapper');
+    const fourthWrapper = document.getElementById('fourthSubjectFieldWrapper');
     const rollInput = document.getElementById('id_roll_number');
+    const initialFourthId = "{{ form.fourth_subject.value|default:current_enrollment.fourth_subject_id|default:'' }}";
+
+    function updateFourthSubjectControls(useInitial = false) {
+        const classId = classSelect ? classSelect.value : '';
+        const classCfg = fourthSubjectsMap[String(classId)] || { has_groups: false, by_group: {} };
+        const hasGroups = !!classCfg.has_groups;
+
+        if (groupWrapper) groupWrapper.style.display = hasGroups ? '' : 'none';
+        if (fourthWrapper) fourthWrapper.style.display = hasGroups ? '' : 'none';
+
+        if (!hasGroups) {
+            if (groupSelect) groupSelect.value = '';
+            if (fourthSelect) {
+                fourthSelect.innerHTML = '<option value="">Not applicable (Grades 6-8)</option>';
+                fourthSelect.value = '';
+            }
+            return;
+        }
+
+        if (!fourthSelect) return;
+        const selectedGroup = groupSelect ? groupSelect.value : '';
+        const prevVal = useInitial && initialFourthId ? initialFourthId : fourthSelect.value;
+        const opts = (selectedGroup && classCfg.by_group && classCfg.by_group[selectedGroup]) ? classCfg.by_group[selectedGroup] : [];
+
+        fourthSelect.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = selectedGroup
+            ? (opts.length > 0 ? '-- Select 4th Subject --' : '-- No Optional Subjects --')
+            : '-- Select Group First --';
+        fourthSelect.appendChild(emptyOpt);
+
+        let matched = false;
+        let defaultVal = '';
+        opts.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.name} (${item.code})`;
+            if (String(item.id) === String(prevVal)) {
+                opt.selected = true;
+                matched = true;
+            }
+            if (item.is_default) {
+                defaultVal = String(item.id);
+            }
+            fourthSelect.appendChild(opt);
+        });
+
+        if (!matched && defaultVal) {
+            fourthSelect.value = defaultVal;
+        }
+    }
     const photoInput = document.getElementById('id_photo_input');
     const avatarPreview = document.getElementById('avatarPreview');
     const avatarPlaceholder = document.getElementById('avatarPlaceholder');
@@ -682,8 +755,12 @@
     if (classSelect) {
         classSelect.addEventListener('change', () => {
             populateSections();
+            updateFourthSubjectControls(false);
             fetchClassEnrollment();
         });
+    }
+    if (groupSelect) {
+        groupSelect.addEventListener('change', () => updateFourthSubjectControls(false));
     }
     if (sectionSelect) {
         sectionSelect.addEventListener('change', fetchClassEnrollment);
@@ -712,6 +789,7 @@
     // Initialize on page load
     document.addEventListener('DOMContentLoaded', () => {
         populateSections();
+        updateFourthSubjectControls(true);
         fetchClassEnrollment();
     });
 </script>
