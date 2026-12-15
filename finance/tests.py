@@ -1929,6 +1929,8 @@ class CategoryWiseCollectionReportTests(TestCase):
         # Dedicated full report reconciles all totals
         res_rep = self.client.get(reverse('fee_category_report'))
         self.assertEqual(res_rep.status_code, 200)
+        self.assertContains(res_rep, "size: A4 portrait;")
+        self.assertContains(res_rep, "a4-report-sheet")
         rep = res_rep.context['report']
         self.assertEqual(rep['total_invoiced'], Decimal('2500.00'))
         self.assertEqual(rep['total_collected'], Decimal('2000.00'))
