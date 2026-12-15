@@ -42,14 +42,73 @@
                 <!-- Hidden JSON field for multi-item line items -->
                 <input type="hidden" name="invoice_items_json" id="id_invoice_items_json" value="">
 
-                <!-- 1. Student Selection & Privilege Banner -->
-                <div class="mb-3">
-                    <label class="form-label fw-semibold text-dark">{{ form.student.label }} <span class="text-danger">*</span></label>
-                    {{ form.student }}
-                    {% if form.student.errors %}<div class="text-danger small mt-1">{{ form.student.errors.0 }}</div>{% endif %}
+                <!-- 1. Session & Student Selector -->
+                <div class="mb-4 p-3 p-md-4 rounded-4 bg-light bg-opacity-50 border">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <span class="fw-bold text-dark small text-uppercase tracking-wide">
+                            <i class="bi bi-funnel-fill text-primary me-1"></i> Select Session &amp; Student
+                        </span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnResetStudentFilters">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filters
+                        </button>
+                    </div>
 
-                    <!-- Student Privilege Live Badge -->
-                    <div id="studentPrivilegeBox" class="mt-2 p-2 px-3 rounded-3 bg-light border small d-none d-flex align-items-center justify-content-between">
+                    <!-- Cascading Filter Selectors: Session, Class/Grade, Section, Group, Roll -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="id_session_select">{{ form.session.label }} <span class="text-danger">*</span></label>
+                            {{ form.session }}
+                            {% if form.session.errors %}<div class="text-danger small mt-1">{{ form.session.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="filterClassSelect">Class / Grade</label>
+                            <select id="filterClassSelect" class="form-select">
+                                <option value="">All Classes</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4 col-md-2">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="filterSectionSelect">Section</label>
+                            <select id="filterSectionSelect" class="form-select">
+                                <option value="">All Sections</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4 col-md-2">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="filterGroupSelect">Group</label>
+                            <select id="filterGroupSelect" class="form-select">
+                                <option value="">All Groups</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4 col-md-2">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="filterRollSelect">Roll No</label>
+                            <select id="filterRollSelect" class="form-select">
+                                <option value="">All Rolls</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Student Selection, Quick Search & Due Date -->
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-semibold text-dark mb-0" for="id_student_select">{{ form.student.label }} <span class="text-danger">*</span></label>
+                                <span id="studentMatchCountBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle">0 students</span>
+                            </div>
+                            {{ form.student }}
+                            {% if form.student.errors %}<div class="text-danger small mt-1">{{ form.student.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="filterQuickSearch">Quick Search</label>
+                            <input type="text" id="filterQuickSearch" class="form-control" placeholder="Name, Adm# or Roll..." autocomplete="off">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark mb-1" for="id_due_date">{{ form.due_date.label }} <span class="text-danger">*</span></label>
+                            {{ form.due_date }}
+                            {% if form.due_date.errors %}<div class="text-danger small mt-1">{{ form.due_date.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Student Privilege & Enrollment Live Badge -->
+                    <div id="studentPrivilegeBox" class="mt-3 p-2 px-3 rounded-3 bg-white border small d-none d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <span class="text-muted me-1">Student Privilege:</span>
                             <span id="studentPrivilegeBadge" class="badge bg-primary">Regular</span>
@@ -59,7 +118,7 @@
                     </div>
 
                     <!-- Student Annual Billing Status Card -->
-                    <div id="studentAnnualBillingBox" class="mt-2 p-3 rounded-3 bg-light border small d-none">
+                    <div id="studentAnnualBillingBox" class="mt-2 p-3 rounded-3 bg-white border small d-none">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
                                 <div class="fw-bold text-dark d-flex align-items-center gap-2">
@@ -80,20 +139,6 @@
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                <!-- 2. Session & Due Date -->
-                <div class="row g-3 mb-4">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark">{{ form.session.label }} <span class="text-danger">*</span></label>
-                        {{ form.session }}
-                        {% if form.session.errors %}<div class="text-danger small mt-1">{{ form.session.errors.0 }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark">{{ form.due_date.label }} <span class="text-danger">*</span></label>
-                        {{ form.due_date }}
-                        {% if form.due_date.errors %}<div class="text-danger small mt-1">{{ form.due_date.errors.0 }}</div>{% endif %}
                     </div>
                 </div>
 
@@ -304,8 +349,19 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const studentsPrivMap = {{ students_priv_map_json|safe|default:"{}" }};
+    const allClasses = {{ classes_json|safe|default:"[]" }};
+    const allSections = {{ sections_json|safe|default:"[]" }};
+    const enrollmentsList = {{ enrollments_json|safe|default:"[]" }};
+    const defaultGroups = {{ groups_json|safe|default:"[]" }};
     const studentSelect = document.getElementById('id_student_select');
     const sessionSelect = document.getElementById('id_session_select');
+    const filterClassSelect = document.getElementById('filterClassSelect');
+    const filterSectionSelect = document.getElementById('filterSectionSelect');
+    const filterGroupSelect = document.getElementById('filterGroupSelect');
+    const filterRollSelect = document.getElementById('filterRollSelect');
+    const filterQuickSearch = document.getElementById('filterQuickSearch');
+    const btnResetStudentFilters = document.getElementById('btnResetStudentFilters');
+    const studentMatchCountBadge = document.getElementById('studentMatchCountBadge');
     const titleSelect = document.getElementById('id_fee_title_select');
     const customTitleContainer = document.getElementById('customTitleContainer');
     const customTitleInput = document.getElementById('id_custom_title');
@@ -368,10 +424,283 @@ document.addEventListener('DOMContentLoaded', function () {
             privBadge.className = `badge ${meta.class}`;
             privBadge.textContent = studentData.privilege_display || meta.label;
             privDesc.textContent = meta.desc;
+
+            if (privClassBadge) {
+                const sessId = sessionSelect ? String(sessionSelect.value || '') : '';
+                const enr = enrollmentsList.find(e =>
+                    String(e.student_id) === String(studentId) &&
+                    (!sessId || String(e.session_id) === sessId)
+                );
+                if (enr) {
+                    const grpPart = enr.group ? ` • ${enr.group}` : '';
+                    privClassBadge.textContent = `${enr.class_name} - ${enr.section_name} • Roll #${enr.roll}${grpPart}`;
+                } else {
+                    privClassBadge.textContent = 'Not enrolled in selected session';
+                }
+            }
             privBox.classList.remove('d-none');
         } else {
             privBox.classList.add('d-none');
         }
+    }
+
+    // Build fallback list of all active students captured on initial render
+    const allDomStudents = studentSelect
+        ? Array.from(studentSelect.options)
+            .filter(opt => opt.value !== '')
+            .map(opt => ({ id: opt.value, text: opt.textContent }))
+        : [];
+
+    function getSessionEnrollments() {
+        const sessId = sessionSelect ? String(sessionSelect.value || '') : '';
+        if (!sessId) return enrollmentsList;
+        return enrollmentsList.filter(e => String(e.session_id) === sessId);
+    }
+
+    function populateClassSelector() {
+        if (!filterClassSelect) return;
+        const prev = filterClassSelect.value;
+        filterClassSelect.innerHTML = '<option value="">All Classes</option>';
+        allClasses.forEach(cl => {
+            const opt = document.createElement('option');
+            opt.value = String(cl.id);
+            opt.textContent = cl.name;
+            filterClassSelect.appendChild(opt);
+        });
+        if (prev && Array.from(filterClassSelect.options).some(o => o.value === prev)) {
+            filterClassSelect.value = prev;
+        }
+    }
+
+    function refreshSectionSelector() {
+        if (!filterSectionSelect) return;
+        const classId = filterClassSelect ? filterClassSelect.value : '';
+        const prev = filterSectionSelect.value;
+        filterSectionSelect.innerHTML = '<option value="">All Sections</option>';
+
+        const matchingSecs = classId
+            ? allSections.filter(s => String(s.class_id) === String(classId))
+            : allSections;
+
+        matchingSecs.forEach(sec => {
+            const opt = document.createElement('option');
+            opt.value = String(sec.id);
+            opt.textContent = classId ? sec.name : `${sec.class_name} - ${sec.name}`;
+            filterSectionSelect.appendChild(opt);
+        });
+
+        if (prev && matchingSecs.some(s => String(s.id) === prev)) {
+            filterSectionSelect.value = prev;
+        } else {
+            filterSectionSelect.value = '';
+        }
+    }
+
+    function refreshGroupSelector() {
+        if (!filterGroupSelect) return;
+        const classId = filterClassSelect ? filterClassSelect.value : '';
+        const sectionId = filterSectionSelect ? filterSectionSelect.value : '';
+        const prev = filterGroupSelect.value;
+        const sessEnrs = getSessionEnrollments().filter(e =>
+            (!classId || String(e.class_id) === String(classId)) &&
+            (!sectionId || String(e.section_id) === String(sectionId))
+        );
+
+        const selectedClass = allClasses.find(c => String(c.id) === String(classId));
+        const groupsInScope = [...new Set(sessEnrs.map(e => e.group).filter(Boolean))];
+        const classUsesGroups = !classId
+            ? (groupsInScope.length > 0 || allClasses.some(c => c.has_groups))
+            : (Boolean(selectedClass && selectedClass.has_groups) || groupsInScope.length > 0);
+
+        filterGroupSelect.innerHTML = '';
+        if (!classUsesGroups) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'All Groups (N/A)';
+            filterGroupSelect.appendChild(opt);
+            filterGroupSelect.value = '';
+            filterGroupSelect.disabled = true;
+            return;
+        }
+
+        filterGroupSelect.disabled = false;
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = 'All Groups';
+        filterGroupSelect.appendChild(allOpt);
+
+        const groupList = groupsInScope.length > 0 ? groupsInScope : defaultGroups;
+        groupList.forEach(g => {
+            const opt = document.createElement('option');
+            opt.value = g;
+            opt.textContent = g;
+            filterGroupSelect.appendChild(opt);
+        });
+
+        filterGroupSelect.value = (prev && groupList.includes(prev)) ? prev : '';
+    }
+
+    function refreshRollSelector() {
+        if (!filterRollSelect) return;
+        const classId = filterClassSelect ? filterClassSelect.value : '';
+        const sectionId = filterSectionSelect ? filterSectionSelect.value : '';
+        const groupVal = filterGroupSelect ? filterGroupSelect.value : '';
+        const prev = filterRollSelect.value;
+
+        const matchingEnrs = getSessionEnrollments().filter(e =>
+            (!classId || String(e.class_id) === String(classId)) &&
+            (!sectionId || String(e.section_id) === String(sectionId)) &&
+            (!groupVal || e.group === groupVal)
+        );
+
+        const rollMap = new Map();
+        matchingEnrs.forEach(e => {
+            const rKey = String(e.roll);
+            if (!rollMap.has(rKey)) {
+                rollMap.set(rKey, []);
+            }
+            rollMap.get(rKey).push(e);
+        });
+
+        const sortedRolls = Array.from(rollMap.keys()).sort((a, b) => Number(a) - Number(b));
+        filterRollSelect.innerHTML = '<option value="">All Rolls</option>';
+
+        sortedRolls.forEach(rKey => {
+            const items = rollMap.get(rKey);
+            const opt = document.createElement('option');
+            opt.value = rKey;
+            if (items.length === 1) {
+                opt.textContent = `Roll #${rKey} — ${items[0].student_name}`;
+            } else {
+                opt.textContent = `Roll #${rKey} (${items.length} students)`;
+            }
+            filterRollSelect.appendChild(opt);
+        });
+
+        filterRollSelect.value = (prev && rollMap.has(prev)) ? prev : '';
+    }
+
+    function onStudentChanged() {
+        updateStudentPrivilegeUI();
+        fetchStudentFeeItems();
+        if (modeSingle && modeSingle.checked) {
+            fetchSingleCalculatedAmount();
+        }
+    }
+
+    function rebuildStudentSelector({ autoSelectSingleMatch = false } = {}) {
+        if (!studentSelect) return;
+        const classId = filterClassSelect ? filterClassSelect.value : '';
+        const sectionId = filterSectionSelect ? filterSectionSelect.value : '';
+        const groupVal = filterGroupSelect ? filterGroupSelect.value : '';
+        const rollVal = filterRollSelect ? filterRollSelect.value : '';
+        const searchTerm = (filterQuickSearch ? filterQuickSearch.value : '').trim().toLowerCase();
+
+        const hasEnrollmentFilter = Boolean(classId || sectionId || groupVal || rollVal);
+        const sessEnrs = getSessionEnrollments();
+        const prevStudentId = String(studentSelect.value || '');
+
+        const matchingEnrs = sessEnrs.filter(e =>
+            (!classId || String(e.class_id) === String(classId)) &&
+            (!sectionId || String(e.section_id) === String(sectionId)) &&
+            (!groupVal || e.group === groupVal) &&
+            (!rollVal || String(e.roll) === String(rollVal))
+        );
+
+        const optionItems = [];
+        const seenStudentIds = new Set();
+
+        matchingEnrs.forEach(e => {
+            const sid = String(e.student_id);
+            if (seenStudentIds.has(sid)) return;
+            const grpLabel = e.group ? `, ${e.group}` : '';
+            const admLabel = e.admission_number ? ` [Adm: ${e.admission_number}]` : '';
+            const label = `Roll #${e.roll} — ${e.student_name} (${e.class_name} - ${e.section_name}${grpLabel})${admLabel}`;
+            if (searchTerm) {
+                const hay = `${e.student_name} ${e.admission_number} ${e.roll} ${e.class_name} ${e.section_name} ${e.group}`.toLowerCase();
+                if (!hay.includes(searchTerm)) return;
+            }
+            seenStudentIds.add(sid);
+            optionItems.push({ id: sid, label });
+        });
+
+        // Include active students without an enrollment in the selected session when no class/section/group/roll filter is applied
+        if (!hasEnrollmentFilter) {
+            allDomStudents.forEach(st => {
+                if (seenStudentIds.has(st.id)) return;
+                const info = studentsPrivMap[st.id];
+                const label = info
+                    ? `${info.name}${info.admission_number ? ` [Adm: ${info.admission_number}]` : ''} (Unenrolled)`
+                    : st.text;
+                if (searchTerm) {
+                    const hay = `${label}`.toLowerCase();
+                    if (!hay.includes(searchTerm)) return;
+                }
+                seenStudentIds.add(st.id);
+                optionItems.push({ id: st.id, label });
+            });
+        }
+
+        studentSelect.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = optionItems.length ? '--------- Select Student ---------' : 'No matching students found';
+        studentSelect.appendChild(placeholder);
+
+        optionItems.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = item.label;
+            studentSelect.appendChild(opt);
+        });
+
+        if (studentMatchCountBadge) {
+            studentMatchCountBadge.textContent = `${optionItems.length} ${optionItems.length === 1 ? 'student' : 'students'}`;
+        }
+
+        let selectionChanged = false;
+        if (autoSelectSingleMatch && optionItems.length === 1) {
+            if (prevStudentId !== optionItems[0].id) {
+                studentSelect.value = optionItems[0].id;
+                selectionChanged = true;
+            } else {
+                studentSelect.value = optionItems[0].id;
+            }
+        } else if (prevStudentId && optionItems.some(item => item.id === prevStudentId)) {
+            studentSelect.value = prevStudentId;
+        } else if (prevStudentId) {
+            studentSelect.value = '';
+            selectionChanged = true;
+        }
+
+        if (selectionChanged) {
+            onStudentChanged();
+        }
+    }
+
+    function syncSelectorsFromInitialStudent() {
+        const selectedId = studentSelect ? String(studentSelect.value || '') : '';
+        populateClassSelector();
+        if (selectedId) {
+            const sessEnrs = getSessionEnrollments();
+            const enr = sessEnrs.find(e => String(e.student_id) === selectedId);
+            if (enr) {
+                if (filterClassSelect) filterClassSelect.value = String(enr.class_id);
+                refreshSectionSelector();
+                if (filterSectionSelect) filterSectionSelect.value = String(enr.section_id);
+                refreshGroupSelector();
+                if (filterGroupSelect && enr.group) filterGroupSelect.value = enr.group;
+                refreshRollSelector();
+                if (filterRollSelect) filterRollSelect.value = String(enr.roll);
+                rebuildStudentSelector({ autoSelectSingleMatch: false });
+                studentSelect.value = selectedId;
+                return;
+            }
+        }
+        refreshSectionSelector();
+        refreshGroupSelector();
+        refreshRollSelector();
+        rebuildStudentSelector({ autoSelectSingleMatch: false });
     }
 
     function toggleBillingMode() {
@@ -1073,11 +1402,61 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (studentSelect) {
         studentSelect.addEventListener('change', function () {
-            updateStudentPrivilegeUI();
-            fetchStudentFeeItems();
-            if (modeSingle.checked) {
-                fetchSingleCalculatedAmount();
+            const selectedId = String(studentSelect.value || '');
+            if (selectedId && filterRollSelect) {
+                const enr = getSessionEnrollments().find(e => String(e.student_id) === selectedId);
+                if (enr && Array.from(filterRollSelect.options).some(o => o.value === String(enr.roll))) {
+                    filterRollSelect.value = String(enr.roll);
+                }
             }
+            onStudentChanged();
+        });
+    }
+
+    if (filterClassSelect) {
+        filterClassSelect.addEventListener('change', function () {
+            refreshSectionSelector();
+            refreshGroupSelector();
+            refreshRollSelector();
+            rebuildStudentSelector({ autoSelectSingleMatch: true });
+        });
+    }
+
+    if (filterSectionSelect) {
+        filterSectionSelect.addEventListener('change', function () {
+            refreshGroupSelector();
+            refreshRollSelector();
+            rebuildStudentSelector({ autoSelectSingleMatch: true });
+        });
+    }
+
+    if (filterGroupSelect) {
+        filterGroupSelect.addEventListener('change', function () {
+            refreshRollSelector();
+            rebuildStudentSelector({ autoSelectSingleMatch: true });
+        });
+    }
+
+    if (filterRollSelect) {
+        filterRollSelect.addEventListener('change', function () {
+            rebuildStudentSelector({ autoSelectSingleMatch: Boolean(filterRollSelect.value) });
+        });
+    }
+
+    if (filterQuickSearch) {
+        filterQuickSearch.addEventListener('input', function () {
+            rebuildStudentSelector({ autoSelectSingleMatch: false });
+        });
+    }
+
+    if (btnResetStudentFilters) {
+        btnResetStudentFilters.addEventListener('click', function () {
+            if (filterClassSelect) filterClassSelect.value = '';
+            refreshSectionSelector();
+            refreshGroupSelector();
+            refreshRollSelector();
+            if (filterQuickSearch) filterQuickSearch.value = '';
+            rebuildStudentSelector({ autoSelectSingleMatch: false });
         });
     }
 
@@ -1092,6 +1471,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (sessionSelect) {
         sessionSelect.addEventListener('change', function () {
+            refreshGroupSelector();
+            refreshRollSelector();
+            rebuildStudentSelector({ autoSelectSingleMatch: false });
+            updateStudentPrivilegeUI();
             fetchStudentFeeItems();
             if (modeSingle.checked) {
                 fetchSingleCalculatedAmount();
@@ -1131,6 +1514,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Initialize state on load
+    syncSelectorsFromInitialStudent();
     updateStudentPrivilegeUI();
     toggleCustomTitle();
     toggleBillingMode();

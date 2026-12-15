@@ -1741,6 +1741,70 @@ class AbsenceFineTests(TestCase):
         self.assertEqual(ann_paid['remaining_annual_due'], ann_paid['net_annual_total'])
 
 
+class InvoiceCreateSelectorsTest(TestCase):
+    def setUp(self):
+        from core.models import School
+        self.school_a = School.objects.create(name="Selector School A", slug="selector-school-a")
+        self.school_b = School.objects.create(name="Selector School B", slug="selector-school-b")
+        self.admin_a = User.objects.create_user(
+            username='sel_admin_a', password='password123', role=User.Role.ADMIN, school=self.school_a
+        )
+        self.session_a = AcademicSession.objects.create(
+            school=self.school_a, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.session_b = AcademicSession.objects.create(
+            school=self.school_b, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.cls_a9 = ClassLevel.objects.create(school=self.school_a, name="Class 9", numeric_order=9)
+        self.sec_a9 = Section.objects.create(class_level=self.cls_a9, name="A")
+        self.cls_b9 = ClassLevel.objects.create(school=self.school_b, name="Class 9 B-Only", numeric_order=9)
+        self.sec_b9 = Section.objects.create(class_level=self.cls_b9, name="B-Sec")
+
+        self.st_a = Student.objects.create(
+            school=self.school_a, admission_number="SA-01", first_name="Rafi", last_name="Ahmed", gender="M"
+        )
+        self.st_b = Student.objects.create(
+            school=self.school_b, admission_number="SB-01", first_name="Hidden", last_name="Student", gender="F"
+        )
+        StudentEnrollment.objects.create(
+            student=self.st_a, session=self.session_a, class_level=self.cls_a9,
+            section=self.sec_a9, roll_number=7, group="Science"
+        )
+        StudentEnrollment.objects.create(
+            student=self.st_b, session=self.session_b, class_level=self.cls_b9,
+            section=self.sec_b9, roll_number=1, group="Humanities"
+        )
+
+    def test_invoice_create_provides_tenant_scoped_cascading_selector_data(self):
+        import json
+        self.client.force_login(self.admin_a)
+        res = self.client.get(reverse('invoice_create'))
+        self.assertEqual(res.status_code, 200)
+
+        # Page contains the new selectors
+        self.assertContains(res, 'id="filterClassSelect"')
+        self.assertContains(res, 'id="filterSectionSelect"')
+        self.assertContains(res, 'id="filterGroupSelect"')
+        self.assertContains(res, 'id="filterRollSelect"')
+
+        classes = json.loads(res.context['classes_json'])
+        sections = json.loads(res.context['sections_json'])
+        enrollments = json.loads(res.context['enrollments_json'])
+        groups = json.loads(res.context['groups_json'])
+
+        self.assertEqual([c['id'] for c in classes], [self.cls_a9.id])
+        self.assertTrue(classes[0]['has_groups'])
+        self.assertEqual([s['id'] for s in sections], [self.sec_a9.id])
+        self.assertEqual(len(enrollments), 1)
+        self.assertEqual(enrollments[0]['student_id'], self.st_a.id)
+        self.assertEqual(enrollments[0]['roll'], 7)
+        self.assertEqual(enrollments[0]['group'], 'Science')
+        self.assertIn('Science', groups)
+        self.assertNotContains(res, "Class 9 B-Only")
+        self.assertNotContains(res, "Hidden Student")
+
+
+
 
 
 

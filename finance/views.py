@@ -387,21 +387,75 @@ def invoice_create(request):
             initial_data['session'] = initial_session
         form = FeeInvoiceForm(initial=initial_data if initial_data else None, school=school)
 
-    # Build student privilege map for instant live updates in frontend
+    # Build student privilege map and enrollment selector data for instant filtering in frontend
     students = Student.objects.filter(get_tenant_school_filter(school), is_active=True).values('id', 'first_name', 'last_name', 'admission_number', 'privilege')
+    priv_choices = dict(Student.PRIVILEGE_CHOICES)
     students_priv_map = {
         s['id']: {
+            'id': s['id'],
             'name': f"{s['first_name']} {s['last_name']}",
-            'admission_number': s['admission_number'],
+            'admission_number': s['admission_number'] or '',
             'privilege': s['privilege'],
-            'privilege_display': dict(Student.PRIVILEGE_CHOICES).get(s['privilege'], 'Regular'),
+            'privilege_display': priv_choices.get(s['privilege'], 'Regular'),
         }
         for s in students
     }
 
+    classes_list = [
+        {
+            'id': cl.id,
+            'name': cl.name,
+            'numeric_order': cl.numeric_order,
+            'has_groups': bool(getattr(cl, 'has_groups', False)),
+        }
+        for cl in ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+    ]
+
+    sections_list = [
+        {
+            'id': sec.id,
+            'name': sec.name,
+            'class_id': sec.class_level_id,
+            'class_name': sec.class_level.name,
+        }
+        for sec in Section.objects.filter(
+            get_tenant_school_filter(school, prefix='class_level__')
+        ).select_related('class_level').order_by('class_level__numeric_order', 'name')
+    ]
+
+    enrollments_qs = (
+        StudentEnrollment.objects.filter(
+            get_tenant_school_filter(school, prefix='student__'),
+            student__is_active=True,
+        )
+        .select_related('student', 'session', 'class_level', 'section')
+        .order_by('class_level__numeric_order', 'section__name', 'roll_number', 'student__first_name')
+    )
+    enrollments_data = [
+        {
+            'student_id': enr.student_id,
+            'student_name': enr.student.full_name,
+            'admission_number': enr.student.admission_number or '',
+            'session_id': enr.session_id,
+            'class_id': enr.class_level_id,
+            'class_name': enr.class_level.name,
+            'class_order': enr.class_level.numeric_order,
+            'section_id': enr.section_id,
+            'section_name': enr.section.name,
+            'group': enr.group or '',
+            'roll': enr.roll_number,
+        }
+        for enr in enrollments_qs
+    ]
+    group_options = [choice[0] for choice in StudentEnrollment.GROUP_CHOICES]
+
     return render(request, 'finance/invoice_form.html', {
         'form': form,
         'students_priv_map_json': json.dumps(students_priv_map),
+        'classes_json': json.dumps(classes_list),
+        'sections_json': json.dumps(sections_list),
+        'enrollments_json': json.dumps(enrollments_data),
+        'groups_json': json.dumps(group_options),
         'today_date': date.today().strftime('%Y-%m-%d'),
     })
 
