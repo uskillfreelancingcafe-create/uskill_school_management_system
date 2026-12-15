@@ -20,6 +20,10 @@ from .models import (
     extract_bangla_1st_marks
 )
 from .forms import MarksFilterForm, TabulationFilterForm, ExamForm, ResultSheetFilterForm
+from .excel_marks import (
+    parse_marks_spreadsheet, is_absent_token,
+    build_marks_xlsx_bytes, build_marks_csv_bytes,
+)
 from core.models import AcademicTerm, AcademicSession, SchoolSetting, get_tenant_school_filter
 from .pdf_generator import generate_report_card_pdf
 from students.models import StudentEnrollment, Student
@@ -112,6 +116,254 @@ def exam_delete(request, exam_id):
     return redirect('exam_list')
 
 
+def _normalize_roll_key(raw_val):
+    s = str(raw_val or '').strip()
+    if not s:
+        return ''
+    try:
+        dec = Decimal(s)
+        if dec == dec.to_integral_value():
+            return str(int(dec))
+    except Exception:
+        pass
+    return s
+
+
+def _handle_marks_spreadsheet_upload(request, session, exam_subject, class_level, section, subject):
+    """
+    Validate and import marks from an uploaded .xlsx or .csv file into StudentMark rows.
+    Follows the template rules: empty mark boxes leave existing marks untouched, and 'A' marks absent.
+    """
+    uploaded_file = request.FILES.get('marks_file')
+    if not uploaded_file:
+        return False, "Please choose an Excel (.xlsx) or CSV (.csv) file to upload."
+
+    try:
+        parsed = parse_marks_spreadsheet(uploaded_file)
+    except ValueError as exc:
+        return False, str(exc)
+
+    banner_sub = (parsed.get('banner_subject') or '').strip()
+    if banner_sub and banner_sub.lower() != subject.name.strip().lower():
+        return False, (
+            f"Subject mismatch: the uploaded file is for '{banner_sub}', "
+            f"but '{subject.name}' is selected. Please select '{banner_sub}' first."
+        )
+
+    cq_label = 'WRITTEN' if (exam_subject.has_cq and not exam_subject.has_mcq and not exam_subject.has_practical) else 'CQ'
+    comp_specs = [
+        ('cq', cq_label, 'cq_marks', exam_subject.has_cq, exam_subject.cq_full_marks),
+        ('mcq', 'MCQ', 'mcq_marks', exam_subject.has_mcq, exam_subject.mcq_full_marks),
+        ('practical', 'PRACTICAL', 'practical_marks', exam_subject.has_practical, exam_subject.practical_full_marks),
+    ]
+    active_specs = [spec for spec in comp_specs if spec[3]]
+    inactive_specs = [spec for spec in comp_specs if not spec[3]]
+    cols = parsed['columns']
+
+    # Allow simplified single-component sheets that only provide a 'Total'/'Marks' column
+    use_total_as_single = (
+        len(active_specs) == 1
+        and 'total' in cols
+        and not any(k in cols for k, _, _, _, _ in comp_specs)
+    )
+    if not use_total_as_single and not any(spec[0] in cols for spec in active_specs):
+        expected = ', '.join(spec[1] for spec in active_specs)
+        return False, f"No matching mark columns found. Expected column(s): {expected}."
+
+    rows = parsed['rows']
+    for key, label, _, _, _ in inactive_specs:
+        if key in cols and any(r.get(f'{key}_raw') for r in rows):
+            return False, (
+                f"Column mismatch: uploaded file contains {label} marks, "
+                f"but '{subject.name}' does not include a {label} component."
+            )
+
+    enrollment_filter = {
+        'session': session,
+        'class_level': class_level,
+    }
+    if section:
+        enrollment_filter['section'] = section
+
+    enrollments = list(
+        StudentEnrollment.objects.filter(**enrollment_filter)
+        .select_related('student', 'section', 'fourth_subject')
+        .order_by('roll_number')
+    )
+    by_roll = {}
+    for enr in enrollments:
+        by_roll.setdefault(_normalize_roll_key(enr.roll_number), []).append(enr)
+
+    existing_marks = {
+        m.student_id: m for m in StudentMark.objects.filter(exam_subject=exam_subject)
+    }
+
+    validation_errors = []
+    parsed_entries = []
+    skipped_blank = 0
+
+    for r in rows:
+        row_num = r['row_num']
+        roll_key = _normalize_roll_key(r['roll_raw'])
+        if not roll_key:
+            continue
+
+        candidates = by_roll.get(roll_key, [])
+        if len(candidates) > 1:
+            if r['section']:
+                sec_lower = r['section'].strip().lower()
+                sec_matches = [c for c in candidates if c.section and c.section.name.strip().lower() == sec_lower]
+                if sec_matches:
+                    candidates = sec_matches
+            if len(candidates) > 1 and r['name']:
+                name_lower = r['name'].strip().lower()
+                name_matches = [c for c in candidates if c.student.full_name.strip().lower() == name_lower]
+                if name_matches:
+                    candidates = name_matches
+            if len(candidates) > 1 and r['group']:
+                grp_lower = r['group'].strip().lower()
+                grp_matches = [c for c in candidates if (c.group or '').strip().lower() == grp_lower]
+                if grp_matches:
+                    candidates = grp_matches
+
+        if not candidates:
+            validation_errors.append(f"Row {row_num}: Student with Roll #{r['roll_raw']} not found in this class/section.")
+            continue
+        if len(candidates) > 1:
+            validation_errors.append(
+                f"Row {row_num}: Roll #{r['roll_raw']} exists in multiple sections. Select a specific Section filter before uploading."
+            )
+            continue
+
+        enr = candidates[0]
+        student = enr.student
+        roll_str = f"Roll #{enr.roll_number}"
+
+        raw_by_comp = {}
+        for comp_key, _, _, _, _ in active_specs:
+            if use_total_as_single:
+                raw_by_comp[comp_key] = r.get('total_raw', '')
+            else:
+                raw_by_comp[comp_key] = r.get(f'{comp_key}_raw', '')
+
+        has_any_absent = is_absent_token(r.get('absent_raw')) or any(
+            is_absent_token(v) for v in raw_by_comp.values()
+        )
+        non_absent_values = [
+            v for v in raw_by_comp.values() if v and not is_absent_token(v)
+        ]
+
+        # Empty mark boxes change nothing
+        if not has_any_absent and not non_absent_values:
+            skipped_blank += 1
+            continue
+
+        if not is_student_applicable_for_subject(enr, subject, class_level=class_level):
+            grp_str = f" ('{enr.group}')" if enr.group else ""
+            extra_4th = (
+                f" (4th subject: {enr.fourth_subject.name})"
+                if (getattr(subject, 'is_optional', False) and enr.fourth_subject_id)
+                else ""
+            )
+            validation_errors.append(
+                f"Row {row_num} ({roll_str}): Subject '{subject.name}' is not in student's academic group{grp_str}{extra_4th}."
+            )
+            continue
+
+        existing = existing_marks.get(student.id)
+
+        if has_any_absent:
+            if non_absent_values:
+                validation_errors.append(
+                    f"Row {row_num} ({roll_str}): Cannot combine 'A' (absent) with numeric marks."
+                )
+                continue
+            parsed_entries.append((
+                student,
+                Decimal('0.00'),
+                Decimal('0.00'),
+                Decimal('0.00'),
+                True,
+                r.get('remarks') or (existing.remarks if existing else ''),
+            ))
+            continue
+
+        comp_values = {'cq': Decimal('0.00'), 'mcq': Decimal('0.00'), 'practical': Decimal('0.00')}
+        row_failed = False
+        for comp_key, comp_label, model_field, _, max_val in active_specs:
+            raw_val = raw_by_comp[comp_key]
+            if not raw_val:
+                if existing and not existing.is_absent:
+                    comp_values[comp_key] = getattr(existing, model_field) or Decimal('0.00')
+                else:
+                    comp_values[comp_key] = Decimal('0.00')
+                continue
+            try:
+                num = Decimal(str(raw_val))
+            except Exception:
+                validation_errors.append(f"Row {row_num} ({roll_str}): Invalid {comp_label} mark '{raw_val}'.")
+                row_failed = True
+                continue
+            if num < Decimal('0.00'):
+                validation_errors.append(f"Row {row_num} ({roll_str}): {comp_label} marks cannot be negative ({num:g}).")
+                row_failed = True
+            elif num > max_val:
+                validation_errors.append(
+                    f"Row {row_num} ({roll_str}): {comp_label} marks ({num:g}) exceeds full marks ({max_val:g})."
+                )
+                row_failed = True
+            else:
+                comp_values[comp_key] = num
+
+        if row_failed:
+            continue
+
+        total_mark = comp_values['cq'] + comp_values['mcq'] + comp_values['practical']
+        if total_mark > exam_subject.full_marks:
+            validation_errors.append(
+                f"Row {row_num} ({roll_str}): Total marks ({total_mark:g}) exceeds subject full marks ({exam_subject.full_marks:g})."
+            )
+            continue
+
+        remarks_val = r.get('remarks') or (existing.remarks if existing else '')
+        parsed_entries.append((
+            student,
+            comp_values['cq'],
+            comp_values['mcq'],
+            comp_values['practical'],
+            False,
+            remarks_val,
+        ))
+
+    if validation_errors:
+        preview = '; '.join(validation_errors[:5])
+        more = f" (+{len(validation_errors) - 5} more error(s))" if len(validation_errors) > 5 else ""
+        return False, f"Excel/CSV import aborted — please fix: {preview}{more}"
+
+    if not parsed_entries:
+        return True, f"No marks updated: all {skipped_blank} row(s) had empty mark boxes (unchanged)."
+
+    with transaction.atomic():
+        for student, cq, mcq, prac, is_absent, remarks in parsed_entries:
+            StudentMark.objects.update_or_create(
+                exam_subject=exam_subject,
+                student=student,
+                defaults={
+                    'cq_marks': cq,
+                    'mcq_marks': mcq,
+                    'practical_marks': prac,
+                    'is_absent': is_absent,
+                    'remarks': remarks,
+                }
+            )
+
+    sec_str = f" - {section.name}" if section else ""
+    return True, (
+        f"Imported marks for {len(parsed_entries)} student(s) in {subject.name} "
+        f"({class_level.name}{sec_str}); skipped {skipped_blank} blank row(s)."
+    )
+
+
 @login_required
 @teacher_required
 def marks_entry(request):
@@ -174,9 +426,21 @@ def marks_entry(request):
 
         is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('ajax') == '1'
 
-        # Handle POST actions (Single AJAX Save or Bulk Save)
+        # Handle POST actions (Single AJAX Save, Excel/CSV Upload, or Bulk Save)
         if request.method == 'POST':
             action = request.POST.get('action')
+
+            if action == 'upload_marks_file':
+                ok, msg = _handle_marks_spreadsheet_upload(
+                    request, session, exam_subject, class_level, section, subject
+                )
+                if is_ajax:
+                    return JsonResponse({'success': ok, 'message': msg, 'error': None if ok else msg}, status=200 if ok else 400)
+                if ok:
+                    messages.success(request, msg)
+                else:
+                    messages.error(request, msg)
+                return redirect(request.get_full_path())
 
             if action == 'save_single':
                 student_id = request.POST.get('student_id')
@@ -507,6 +771,32 @@ def marks_entry(request):
         existing_marks = {
             m.student_id: m for m in StudentMark.objects.filter(exam_subject=exam_subject)
         }
+
+        download_fmt = (request.GET.get('download') or '').strip().lower()
+        if request.method == 'GET' and download_fmt in ('xlsx', 'csv'):
+            applicable_enrollments = [
+                enr for enr in enrollments
+                if is_student_applicable_for_subject(enr, subject, class_level=class_level)
+            ]
+            class_sec = f"{class_level.name} - {section.name}" if section else class_level.name
+            safe_sub = subject.name.upper().replace('"', '').replace('/', '-')
+            safe_cls = class_sec.replace('"', '').replace('/', '-')
+            if download_fmt == 'csv':
+                payload = build_marks_csv_bytes(
+                    exam_subject, class_level, section, applicable_enrollments, existing_marks
+                )
+                resp = HttpResponse(payload, content_type='text/csv; charset=utf-8')
+                resp['Content-Disposition'] = f'attachment; filename="{safe_cls} - {safe_sub} - marks.csv"'
+                return resp
+            payload = build_marks_xlsx_bytes(
+                exam_subject, class_level, section, applicable_enrollments, existing_marks
+            )
+            resp = HttpResponse(
+                payload,
+                content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
+            resp['Content-Disposition'] = f'attachment; filename="{safe_cls} - {safe_sub} - marks.xlsx"'
+            return resp
 
         for enr in enrollments:
             # Skip students not applicable for this subject (Religion & Academic Group)

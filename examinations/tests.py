@@ -4237,6 +4237,337 @@ class FourthSubjectApplicabilityAndGPATests(TestCase):
         self.assertContains(res_tab, "Sci Agr")
 
 
+class ExcelCsvMarksUploadTests(TestCase):
+    def setUp(self):
+        from core.models import School
+        self.school = School.objects.create(name="Excel School", slug="excel-school")
+        self.admin = User.objects.create_user(
+            username='excel_admin', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+        self.session = AcademicSession.objects.create(
+            school=self.school, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.class9 = ClassLevel.objects.create(school=self.school, name="Class 9", numeric_order=9)
+        self.sec_a = Section.objects.create(class_level=self.class9, name="A")
+
+        self.sub_bangla1 = Subject.objects.create(
+            school=self.school, name="BANGLA 1ST PAPER", code="101", group="General",
+            has_cq=True, cq_full_marks=70, cq_pass_marks=23,
+            has_mcq=True, mcq_full_marks=30, mcq_pass_marks=10,
+            has_practical=False, full_marks=100, pass_marks=33
+        )
+        self.sub_eng1 = Subject.objects.create(
+            school=self.school, name="ENGLISH 1ST PAPER", code="107", group="General",
+            has_cq=True, cq_full_marks=100, cq_pass_marks=33,
+            has_mcq=False, has_practical=False, full_marks=100, pass_marks=33
+        )
+        self.sub_physics = Subject.objects.create(
+            school=self.school, name="PHYSICS", code="136", group="Science only",
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+        self.sub_ict = Subject.objects.create(
+            school=self.school, name="ICT", code="154", group="General",
+            has_cq=False, has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=50, pass_marks=17
+        )
+        for s in (self.sub_bangla1, self.sub_eng1, self.sub_physics, self.sub_ict):
+            s.classes.add(self.class9)
+
+        self.exam = Exam.objects.create(
+            school=self.school, name="Annual Exam", session=self.session,
+            start_date=date(2026, 6, 1), end_date=date(2026, 6, 15)
+        )
+
+        self.s1 = Student.objects.create(
+            school=self.school, admission_number="E1", first_name="Samia", last_name="Putul", gender="F"
+        )
+        self.s2 = Student.objects.create(
+            school=self.school, admission_number="E2", first_name="Afroza", last_name="Akter", gender="F"
+        )
+        self.s3 = Student.objects.create(
+            school=self.school, admission_number="E3", first_name="Hasan", last_name="Mia", gender="M"
+        )
+
+        self.enr1 = StudentEnrollment.objects.create(
+            student=self.s1, session=self.session, class_level=self.class9,
+            section=self.sec_a, roll_number=1, group="Science"
+        )
+        self.enr2 = StudentEnrollment.objects.create(
+            student=self.s2, session=self.session, class_level=self.class9,
+            section=self.sec_a, roll_number=2, group="Science"
+        )
+        self.enr3 = StudentEnrollment.objects.create(
+            student=self.s3, session=self.session, class_level=self.class9,
+            section=self.sec_a, roll_number=3, group="Humanities"
+        )
+        self.client.force_login(self.admin)
+
+    def _build_provided_format_xlsx(self, banner, headers, rows):
+        import io, zipfile
+        from xml.sax.saxutils import escape
+        from examinations.excel_marks import _index_to_col_letters
+
+        row_xml = [f'<row r="1"><c r="A1" t="inlineStr"><is><t>{escape(banner)}</t></is></c></row>']
+        hdr_cells = ''.join(
+            f'<c r="{_index_to_col_letters(i)}2" t="inlineStr"><is><t>{escape(h)}</t></is></c>'
+            for i, h in enumerate(headers)
+        )
+        row_xml.append(f'<row r="2">{hdr_cells}</row>')
+
+        for r_idx, row in enumerate(rows, start=3):
+            cells = []
+            for c_idx, val in enumerate(row):
+                if val is None or val == '':
+                    continue
+                ref = f'{_index_to_col_letters(c_idx)}{r_idx}'
+                if isinstance(val, (int, float, Decimal)):
+                    cells.append(f'<c r="{ref}"><v>{val}</v></c>')
+                else:
+                    cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escape(str(val))}</t></is></c>')
+            row_xml.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f'<sheetData>{"".join(row_xml)}</sheetData>'
+            '</worksheet>'
+        )
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as zf:
+            zf.writestr('[Content_Types].xml',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                '</Types>'
+            )
+            zf.writestr('_rels/.rels',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                '</Relationships>'
+            )
+            zf.writestr('xl/workbook.xml',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                '<sheets><sheet name="Marks" sheetId="1" r:id="rId1"/></sheets>'
+                '</workbook>'
+            )
+            zf.writestr('xl/_rels/workbook.xml.rels',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                '</Relationships>'
+            )
+            zf.writestr('xl/worksheets/sheet1.xml', sheet_xml)
+        return out.getvalue()
+
+    def _marks_url(self, subject):
+        return (
+            reverse('marks_entry')
+            + f"?session={self.session.id}&exam={self.exam.id}&class_level={self.class9.id}&section={self.sec_a.id}&subject={subject.id}"
+        )
+
+    def test_upload_xlsx_cq_mcq_preserves_blank_rows_and_absent(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Pre-populate Student 2 mark to ensure empty row in Excel does not overwrite it
+        es_b1 = ExamSubject.objects.create(
+            exam=self.exam, subject=self.sub_bangla1, class_level=self.class9,
+            has_cq=True, cq_full_marks=70, cq_pass_marks=23,
+            has_mcq=True, mcq_full_marks=30, mcq_pass_marks=10,
+            has_practical=False, full_marks=100, pass_marks=33
+        )
+        StudentMark.objects.create(
+            exam_subject=es_b1, student=self.s2,
+            cq_marks=Decimal('55'), mcq_marks=Decimal('22')
+        )
+
+        banner = (
+            "BANGLA 1ST PAPER — Class 9 - A — the marks entered so far. "
+            "Correct a box and upload this file to change that mark. "
+            "An empty box is a mark not yet entered and uploading it changes nothing; "
+            "A is absent. Do not change the Roll column."
+        )
+        xlsx_bytes = self._build_provided_format_xlsx(
+            banner,
+            ['Roll', 'Name', 'Group', 'CQ (70)', 'MCQ (30)', 'Total (100)'],
+            [
+                [1, 'Samia Putul', 'Science', 60, 25, 85],
+                [2, 'Afroza Akter', 'Science', '', '', ''],   # blank -> unchanged
+                [3, 'Hasan Mia', 'Humanities', 'A', 'A', 'A'], # absent -> is_absent=True
+            ],
+        )
+        upload = SimpleUploadedFile(
+            'Class 9 - A — BANGLA 1ST PAPER — marks entered.xlsx',
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        res = self.client.post(self._marks_url(self.sub_bangla1), {
+            'action': 'upload_marks_file',
+            'marks_file': upload,
+        })
+        self.assertEqual(res.status_code, 302)
+
+        m1 = StudentMark.objects.get(exam_subject=es_b1, student=self.s1)
+        self.assertEqual(m1.cq_marks, Decimal('60'))
+        self.assertEqual(m1.mcq_marks, Decimal('25'))
+        self.assertFalse(m1.is_absent)
+
+        m2 = StudentMark.objects.get(exam_subject=es_b1, student=self.s2)
+        self.assertEqual(m2.cq_marks, Decimal('55'))
+        self.assertEqual(m2.mcq_marks, Decimal('22'))
+
+        m3 = StudentMark.objects.get(exam_subject=es_b1, student=self.s3)
+        self.assertTrue(m3.is_absent)
+        self.assertEqual(m3.cq_marks, Decimal('0'))
+        self.assertEqual(m3.mcq_marks, Decimal('0'))
+
+    def test_upload_xlsx_written_and_ict_formats(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # ENGLISH 1ST PAPER -> WRITTEN (100)
+        xlsx_eng = self._build_provided_format_xlsx(
+            "ENGLISH 1ST PAPER — Class 9 - A — the marks entered so far.",
+            ['Roll', 'Name', 'Group', 'WRITTEN (100)', 'Total (100)'],
+            [
+                [1, 'Samia Putul', 'Science', 90, 90],
+                [2, 'Afroza Akter', 'Science', 78, 78],
+            ],
+        )
+        res_eng = self.client.post(self._marks_url(self.sub_eng1), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('eng1.xlsx', xlsx_eng),
+        })
+        self.assertEqual(res_eng.status_code, 302)
+        es_eng = ExamSubject.objects.get(exam=self.exam, subject=self.sub_eng1, class_level=self.class9)
+        self.assertEqual(StudentMark.objects.get(exam_subject=es_eng, student=self.s1).cq_marks, Decimal('90'))
+
+        # ICT -> MCQ (25) + PRACTICAL (25)
+        xlsx_ict = self._build_provided_format_xlsx(
+            "ICT — Class 9 - A — the marks entered so far.",
+            ['Roll', 'Name', 'Group', 'MCQ (25)', 'PRACTICAL (25)', 'Total (50)'],
+            [
+                [1, 'Samia Putul', 'Science', 17, 20, 37],
+            ],
+        )
+        res_ict = self.client.post(self._marks_url(self.sub_ict), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('ict.xlsx', xlsx_ict),
+        })
+        self.assertEqual(res_ict.status_code, 302)
+        es_ict = ExamSubject.objects.get(exam=self.exam, subject=self.sub_ict, class_level=self.class9)
+        m_ict = StudentMark.objects.get(exam_subject=es_ict, student=self.s1)
+        self.assertEqual(m_ict.mcq_marks, Decimal('17'))
+        self.assertEqual(m_ict.practical_marks, Decimal('20'))
+
+    def test_upload_validation_rejects_out_of_range_wrong_group_and_subject_mismatch(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # 1. Wrong subject banner (Bangla 1st uploaded to Bangla/English 1st)
+        wrong_banner_xlsx = self._build_provided_format_xlsx(
+            "PHYSICS — Class 9 - A — the marks entered so far.",
+            ['Roll', 'Name', 'Group', 'CQ (50)', 'MCQ (25)', 'PRACTICAL (25)', 'Total (100)'],
+            [[1, 'Samia Putul', 'Science', 40, 20, 20, 80]],
+        )
+        self.client.post(self._marks_url(self.sub_ict), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('physics.xlsx', wrong_banner_xlsx),
+        })
+        self.assertFalse(StudentMark.objects.filter(exam_subject__subject=self.sub_ict).exists())
+
+        # 2. Humanities student given marks in Physics (Science only) + out-of-range CQ -> atomic rollback
+        bad_physics_xlsx = self._build_provided_format_xlsx(
+            "PHYSICS — Class 9 - A — the marks entered so far.",
+            ['Roll', 'Name', 'Group', 'CQ (50)', 'MCQ (25)', 'PRACTICAL (25)', 'Total (100)'],
+            [
+                [1, 'Samia Putul', 'Science', 45, 20, 24, 89],
+                [3, 'Hasan Mia', 'Humanities', 40, 15, 20, 75],
+            ],
+        )
+        self.client.post(self._marks_url(self.sub_physics), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('phys_bad_grp.xlsx', bad_physics_xlsx),
+        })
+        self.assertFalse(StudentMark.objects.filter(exam_subject__subject=self.sub_physics).exists())
+
+        out_of_range_xlsx = self._build_provided_format_xlsx(
+            "PHYSICS — Class 9 - A — the marks entered so far.",
+            ['Roll', 'Name', 'Group', 'CQ (50)', 'MCQ (25)', 'PRACTICAL (25)', 'Total (100)'],
+            [
+                [1, 'Samia Putul', 'Science', 55, 20, 24, 99],  # 55 > 50 max CQ!
+            ],
+        )
+        self.client.post(self._marks_url(self.sub_physics), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('phys_bad_max.xlsx', out_of_range_xlsx),
+        })
+        self.assertFalse(StudentMark.objects.filter(exam_subject__subject=self.sub_physics).exists())
+
+    def test_download_xlsx_and_csv_round_trip(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        es_phys = ExamSubject.objects.create(
+            exam=self.exam, subject=self.sub_physics, class_level=self.class9,
+            has_cq=True, cq_full_marks=50, cq_pass_marks=17,
+            has_mcq=True, mcq_full_marks=25, mcq_pass_marks=8,
+            has_practical=True, practical_full_marks=25, practical_pass_marks=8,
+            full_marks=100, pass_marks=33
+        )
+        StudentMark.objects.create(
+            exam_subject=es_phys, student=self.s1,
+            cq_marks=Decimal('44'), mcq_marks=Decimal('18'), practical_marks=Decimal('25')
+        )
+        StudentMark.objects.create(
+            exam_subject=es_phys, student=self.s2,
+            is_absent=True
+        )
+
+        # Download .xlsx
+        res_xlsx = self.client.get(self._marks_url(self.sub_physics) + "&download=xlsx")
+        self.assertEqual(res_xlsx.status_code, 200)
+        self.assertIn('.xlsx', res_xlsx['Content-Disposition'])
+
+        # Round-trip re-upload downloaded .xlsx
+        res_reup = self.client.post(self._marks_url(self.sub_physics), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('roundtrip.xlsx', res_xlsx.content),
+        })
+        self.assertEqual(res_reup.status_code, 302)
+        m1 = StudentMark.objects.get(exam_subject=es_phys, student=self.s1)
+        m2 = StudentMark.objects.get(exam_subject=es_phys, student=self.s2)
+        self.assertEqual(m1.cq_marks, Decimal('44'))
+        self.assertEqual(m1.mcq_marks, Decimal('18'))
+        self.assertEqual(m1.practical_marks, Decimal('25'))
+        self.assertTrue(m2.is_absent)
+
+        # Download .csv and edit in CSV then upload
+        res_csv = self.client.get(self._marks_url(self.sub_physics) + "&download=csv")
+        self.assertEqual(res_csv.status_code, 200)
+        csv_text = res_csv.content.decode('utf-8-sig')
+        self.assertIn('PHYSICS', csv_text)
+        self.assertIn('CQ (50)', csv_text)
+        self.assertIn('PRACTICAL (25)', csv_text)
+        updated_csv = csv_text.replace(',44,18,25,87', ',46,20,25,91')
+        res_csv_up = self.client.post(self._marks_url(self.sub_physics), {
+            'action': 'upload_marks_file',
+            'marks_file': SimpleUploadedFile('updated.csv', updated_csv.encode('utf-8')),
+        })
+        self.assertEqual(res_csv_up.status_code, 302)
+        m1.refresh_from_db()
+        self.assertEqual(m1.cq_marks, Decimal('46'))
+        self.assertEqual(m1.mcq_marks, Decimal('20'))
+        self.assertEqual(m1.practical_marks, Decimal('25'))
+
+
+
 
 
 
