@@ -16,11 +16,11 @@ from examinations.models import Exam
 from accounts.decorators import admin_required, teacher_required
 from accounts.utils import generate_random_password
 from django.core.paginator import Paginator
-from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, get_tenant_school_filter
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, PlatformSetting, get_tenant_school_filter
 from .middleware import set_current_school
 from .forms import (
     SchoolSettingForm, AcademicSessionForm, AcademicTermForm, NoticeForm,
-    SchoolRegistrationForm, SchoolTenantEditForm
+    SchoolRegistrationForm, SchoolTenantEditForm, PlatformSettingForm
 )
 from .school_provisioning import provision_new_school
 
@@ -48,13 +48,18 @@ def public_home(request, slug=None):
         active_schools = School.objects.filter(is_active=True).order_by('name')
         total_schools = School.objects.count()
         active_schools_count = active_schools.count()
+        plat_cfg = PlatformSetting.get_solo()
 
         context = {
-            'platform_brand_name': "uSkill School Management System",
-            'platform_short_name': "uSkill",
-            'platform_motto': "Enterprise Multi-School Cloud Platform",
-            'support_email': "support@uskill.com",
-            'support_phone': "+1 (555) 019-2834",
+            'platform_setting': plat_cfg,
+            'platform_brand_name': plat_cfg.brand_name,
+            'platform_short_name': plat_cfg.short_name,
+            'platform_motto': plat_cfg.motto,
+            'contact_heading': plat_cfg.contact_heading,
+            'contact_message': plat_cfg.contact_message,
+            'support_email': plat_cfg.support_email,
+            'support_phone': plat_cfg.support_phone,
+            'platform_footer_description': plat_cfg.footer_description,
             'active_schools': active_schools,
             'total_schools': total_schools,
             'active_schools_count': active_schools_count,
@@ -1047,6 +1052,9 @@ def platform_dashboard(request):
     for sc in page_obj:
         sc.primary_admin = sc.admin_users[0] if getattr(sc, 'admin_users', None) else None
 
+    plat_cfg = PlatformSetting.get_solo()
+    plat_form = PlatformSettingForm(instance=plat_cfg)
+
     context = {
         'page_obj': page_obj,
         'schools': page_obj,
@@ -1058,8 +1066,30 @@ def platform_dashboard(request):
         'rejected_schools_count': rejected_schools_count,
         'search_query': search_query,
         'status_filter': status_filter,
+        'platform_setting': plat_cfg,
+        'platform_setting_form': plat_form,
     }
     return render(request, 'core/platform_dashboard.html', context)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def platform_update_settings(request):
+    """Allows the Website / SaaS Admin to update public platform landing & contact details."""
+    if request.session.get('login_role') == 'school_admin':
+        messages.error(request, "Access Denied: Switch to Website Admin mode to edit platform settings.")
+        return redirect('dashboard')
+
+    plat_cfg = PlatformSetting.objects.order_by('id').first()
+    if request.method == 'POST':
+        form = PlatformSettingForm(request.POST, instance=plat_cfg)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Public SaaS platform contact & branding settings updated successfully!")
+        else:
+            err_list = [f"{field}: {errs[0]}" for field, errs in form.errors.items()]
+            messages.error(request, "Could not update platform settings: " + "; ".join(err_list))
+    return redirect('platform_dashboard')
 
 
 @login_required

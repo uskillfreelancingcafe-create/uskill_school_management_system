@@ -1946,6 +1946,77 @@ class DatabaseMediaStorageTests(TestCase):
         self.assertIn(b'/Subtype /Image', res_bulk_pdf.content)
 
 
+class PlatformSettingsTests(TestCase):
+    def setUp(self):
+        self.saas_admin = User.objects.create_superuser(
+            username='saas_root', email='root@uskill.com', password='password123'
+        )
+        self.school = School.objects.create(name="Client School", slug="client-s")
+        self.school_admin = User.objects.create_user(
+            username='c_admin', password='password123', role=User.Role.ADMIN, school=self.school
+        )
+
+    def test_non_superuser_cannot_update_platform_settings(self):
+        from core.models import PlatformSetting
+        self.client.force_login(self.school_admin)
+        res = self.client.post(reverse('platform_update_settings'), {
+            'brand_name': 'Hacked Brand',
+            'short_name': 'Hack',
+            'motto': 'Bad',
+            'contact_heading': 'Bad',
+            'contact_message': 'Bad',
+            'support_email': 'bad@example.com',
+            'support_phone': '0000',
+            'footer_description': 'Bad',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(PlatformSetting.objects.count(), 0)
+
+    def test_saas_admin_updates_public_landing_contact_details(self):
+        from core.models import PlatformSetting
+
+        self.client.force_login(self.saas_admin)
+        session = self.client.session
+        session['login_role'] = 'website_admin'
+        session['current_school_slug'] = 'platform'
+        session.save()
+
+        # Platform dashboard displays editor button & summary
+        res_dash = self.client.get(reverse('platform_dashboard'))
+        self.assertEqual(res_dash.status_code, 200)
+        self.assertContains(res_dash, "Edit Contact Details")
+
+        # Update public contact details as SaaS admin
+        res_post = self.client.post(reverse('platform_update_settings'), {
+            'brand_name': 'Dhaka EduCloud',
+            'short_name': 'EduCloud',
+            'motto': 'Bangla School Cloud Platform',
+            'contact_heading': 'Talk to Our Dhaka Onboarding Team',
+            'contact_message': 'Call or email us Sunday to Thursday for school onboarding support.',
+            'support_email': 'hello@dhakaeducloud.com',
+            'support_phone': '+880 1711-000999',
+            'footer_description': 'Trusted multi-school management cloud across Bangladesh.',
+        }, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, 'hello@dhakaeducloud.com')
+
+        cfg = PlatformSetting.get_solo()
+        self.assertEqual(cfg.support_email, 'hello@dhakaeducloud.com')
+        self.assertEqual(cfg.support_phone, '+880 1711-000999')
+
+        # Unauthenticated visitor on root public page sees the updated contact details
+        self.client.logout()
+        res_pub = self.client.get(reverse('public_home'))
+        self.assertEqual(res_pub.status_code, 200)
+        self.assertContains(res_pub, 'Talk to Our Dhaka Onboarding Team')
+        self.assertContains(res_pub, 'Call or email us Sunday to Thursday for school onboarding support.')
+        self.assertContains(res_pub, 'hello@dhakaeducloud.com')
+        self.assertContains(res_pub, '+880 1711-000999')
+        self.assertContains(res_pub, 'Dhaka EduCloud')
+        self.assertNotContains(res_pub, 'support@uskill.com')
+        self.assertNotContains(res_pub, '+1 (555) 019-2834')
+
+
 
 
 

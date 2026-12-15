@@ -627,13 +627,13 @@
                 <div class="row align-items-center g-4">
                     <div class="col-lg-6">
                         <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold mb-2">Support &amp; Sales</span>
-                        <h3 class="fw-bold text-dark">Need Assistance or Custom Onboarding?</h3>
-                        <p class="text-muted">Our platform engineers are here to assist your school's transition to the cloud.</p>
+                        <h3 class="fw-bold text-dark">{{ contact_heading|default:"Need Assistance or Custom Onboarding?" }}</h3>
+                        <p class="text-muted">{{ contact_message|default:"Our platform engineers are here to assist your school's transition to the cloud." }}</p>
                         <div class="d-flex flex-column gap-2 mt-3">
                             <a href="mailto:{{ support_email|default:'support@uskill.com' }}" class="text-decoration-none text-dark fw-semibold">
                                 <i class="bi bi-envelope-fill text-primary me-2"></i> {{ support_email|default:"support@uskill.com" }}
                             </a>
-                            <a href="tel:{{ support_phone|default:'+15550192834' }}" class="text-decoration-none text-dark fw-semibold">
+                            <a href="tel:{{ support_phone|default:'+15550192834'|cut:' '|cut:'('|cut:')'|cut:'-' }}" class="text-decoration-none text-dark fw-semibold">
                                 <i class="bi bi-telephone-fill text-success me-2"></i> {{ support_phone|default:"+1 (555) 019-2834" }}
                             </a>
                         </div>
@@ -660,7 +660,7 @@
                         <h5 class="text-white fw-bold m-0">{{ platform_brand_name|default:"uSkill School Management System" }}</h5>
                     </div>
                     <p class="small text-muted mb-3" style="max-width: 420px;">
-                        The premier multi-tenant school management cloud platform. Dedicated isolated institutional portals, NCTB evaluation, fee collections, and conflict-free timetables.
+                        {{ platform_footer_description|default:"The premier multi-tenant school management cloud platform. Dedicated isolated institutional portals, NCTB evaluation, fee collections, and conflict-free timetables." }}
                     </p>
                     <div class="d-flex gap-2">
                         <span class="badge bg-secondary"><i class="bi bi-cloud-check me-1"></i> SaaS Multi-School</span>
@@ -697,7 +697,7 @@
 
             <div class="border-top border-secondary pt-3 d-flex flex-wrap justify-content-between align-items-center small text-muted">
                 <span>&copy; 2026 {{ platform_brand_name|default:"uSkill School Management System" }}. All rights reserved.</span>
-                <span>Enterprise Multi-School Cloud Platform</span>
+                <span>{{ platform_motto|default:"Enterprise Multi-School Cloud Platform" }}</span>
             </div>
         </div>
     </footer>

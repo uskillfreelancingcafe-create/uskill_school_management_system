@@ -209,3 +209,71 @@ class StoredMediaFile(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.size} bytes)"
+
+
+class PlatformSetting(models.Model):
+    """
+    Singleton configuration for the SaaS platform's public master landing page
+    and global platform branding, editable by the SaaS Admin (/platform/).
+    """
+    brand_name = models.CharField(
+        max_length=200,
+        default="uSkill School Management System",
+        help_text="Full platform title shown in header, footer, and page title."
+    )
+    short_name = models.CharField(
+        max_length=60,
+        default="uSkill",
+        help_text="Short brand name shown in compact navigation bars."
+    )
+    motto = models.CharField(
+        max_length=255,
+        default="Enterprise Multi-School Cloud Platform",
+        help_text="Platform tagline shown on the SaaS landing page and footer."
+    )
+    contact_heading = models.CharField(
+        max_length=200,
+        default="Need Assistance or Custom Onboarding?",
+        help_text="Headline above the support contact details on the public landing page."
+    )
+    contact_message = models.CharField(
+        max_length=350,
+        default="Our platform engineers are here to assist your school's transition to the cloud.",
+        help_text="Support description displayed on the public landing page."
+    )
+    support_email = models.EmailField(
+        max_length=150,
+        default="support@uskill.com",
+        help_text="Public support/sales contact email address."
+    )
+    support_phone = models.CharField(
+        max_length=60,
+        default="+1 (555) 019-2834",
+        help_text="Public support/sales contact phone number."
+    )
+    footer_description = models.TextField(
+        default=(
+            "The premier multi-tenant school management cloud platform. "
+            "Dedicated isolated institutional portals, NCTB evaluation, fee collections, and conflict-free timetables."
+        ),
+        help_text="Short description shown in the footer of the public SaaS landing page."
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Platform Setting"
+        verbose_name_plural = "Platform Settings"
+
+    def __str__(self):
+        return f"{self.brand_name} ({self.support_email})"
+
+    @classmethod
+    def get_solo(cls):
+        """Returns the persisted PlatformSetting row, or an unsaved default instance safely."""
+        try:
+            obj = cls.objects.order_by('id').first()
+            if obj:
+                return obj
+        except Exception:
+            pass
+        return cls()

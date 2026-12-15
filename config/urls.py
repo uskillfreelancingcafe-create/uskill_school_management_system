@@ -16,7 +16,7 @@ from core.views import (
     platform_dashboard, platform_toggle_school, platform_delete_school,
     platform_login_as_school_admin, platform_return_to_master,
     platform_approve_school, platform_reject_school,
-    platform_reset_school_admin_password, serve_media_file
+    platform_reset_school_admin_password, platform_update_settings, serve_media_file
 )
 from students.views import student_portal
 
@@ -48,6 +48,7 @@ urlpatterns = [
 
     # SaaS Multi-School Platform Control (SuperAdmin)
     path('platform/', platform_dashboard, name='platform_dashboard'),
+    path('platform/settings/', platform_update_settings, name='platform_update_settings'),
     path('platform/schools/<int:school_id>/approve/', platform_approve_school, name='platform_approve_school'),
     path('platform/schools/<int:school_id>/reject/', platform_reject_school, name='platform_reject_school'),
     path('platform/schools/<int:school_id>/reset-admin-password/', platform_reset_school_admin_password, name='platform_reset_school_admin_password'),

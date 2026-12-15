@@ -3,7 +3,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from accounts.models import User
-from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice
+from .models import School, SchoolSetting, AcademicSession, AcademicTerm, Notice, PlatformSetting
 
 class SchoolSettingForm(forms.ModelForm):
     class Meta:
@@ -154,6 +154,42 @@ class SchoolTenantEditForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'logo': forms.FileInput(attrs={'class': 'form-control'}),
             'domain': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. portal.myschool.edu'}),
+        }
+
+
+class PlatformSettingForm(forms.ModelForm):
+    """Allows the SaaS Platform Admin to customize public landing branding & contact details."""
+    class Meta:
+        model = PlatformSetting
+        fields = [
+            'brand_name',
+            'short_name',
+            'motto',
+            'contact_heading',
+            'contact_message',
+            'support_email',
+            'support_phone',
+            'footer_description',
+        ]
+        labels = {
+            'brand_name': 'Platform Name',
+            'short_name': 'Short Brand Name',
+            'motto': 'Platform Tagline',
+            'contact_heading': 'Contact Section Heading',
+            'contact_message': 'Contact Message',
+            'support_email': 'Support Email',
+            'support_phone': 'Support Phone',
+            'footer_description': 'Footer Description',
+        }
+        widgets = {
+            'brand_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. uSkill School Management System'}),
+            'short_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. uSkill'}),
+            'motto': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Enterprise Multi-School Cloud Platform'}),
+            'contact_heading': forms.TextInput(attrs={'class': 'form-control'}),
+            'contact_message': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'support_email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'support@yourdomain.com'}),
+            'support_phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '+880 1700-000000'}),
+            'footer_description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
 
 

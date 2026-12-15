@@ -1,20 +1,25 @@
-from .models import School, SchoolSetting, AcademicSession
+from .models import School, SchoolSetting, AcademicSession, PlatformSetting
 
 
 class PlatformCompanyBrand:
     """
     Dedicated SaaS Platform Master Identity:
-    Ensures Website Admin sees the service company branding (uSkill School Management System)
+    Ensures Website Admin sees the service company branding (from PlatformSetting)
     rather than any single client school.
     """
-    name = "uSkill School Management System"
-    school_name = "uSkill School Management System"
-    short_name = "uSkill"
-    school_motto = "Enterprise Multi-School Cloud Platform"
-    motto = "Enterprise Multi-School Cloud Platform"
     slug = "platform"
     is_active = True
     is_platform = True
+
+    def __init__(self, platform_setting=None):
+        cfg = platform_setting or PlatformSetting.get_solo()
+        self.name = cfg.brand_name
+        self.school_name = cfg.brand_name
+        self.short_name = cfg.short_name
+        self.school_motto = cfg.motto
+        self.motto = cfg.motto
+        self.email = cfg.support_email
+        self.phone = cfg.support_phone
 
     def __str__(self):
         return self.name
@@ -22,23 +27,25 @@ class PlatformCompanyBrand:
 
 def school_context(request):
     """
-    Makes the current School tenant profile (or uSkill Platform Master brand for Website Admin
+    Makes the current School tenant profile (or Platform Master brand for Website Admin
     and public/unauthenticated visitors) globally available across all templates.
     """
+    plat_cfg = PlatformSetting.get_solo()
     if request is None:
         setting = SchoolSetting.objects.first()
         if setting:
             school = setting
         else:
-            school = PlatformCompanyBrand()
+            school = PlatformCompanyBrand(plat_cfg)
         active_session = AcademicSession.objects.filter(is_current=True).first()
         from django.urls import reverse
         return {
             'school': school,
             'current_school': school,
             'current_school_public_url': reverse('public_home'),
-            'platform_brand_name': "uSkill School Management System",
-            'platform_short_name': "uSkill",
+            'platform_setting': plat_cfg,
+            'platform_brand_name': plat_cfg.brand_name,
+            'platform_short_name': plat_cfg.short_name,
             'is_website_admin_mode': False,
             'is_public_mode': True,
             'show_top_bar': False,
@@ -81,7 +88,7 @@ def school_context(request):
     active_school_logins_list = [v for k, v in active_logins.items() if k != 'platform'] if is_master else []
 
     if is_website_admin_mode or (is_public_mode and not has_explicit_school_scope):
-        school = PlatformCompanyBrand()
+        school = PlatformCompanyBrand(plat_cfg)
         active_session = None
     else:
         school = getattr(request, 'school', None)
@@ -141,8 +148,9 @@ def school_context(request):
         'school': school,
         'current_school': school,
         'current_school_public_url': current_school_public_url,
-        'platform_brand_name': "uSkill School Management System",
-        'platform_short_name': "uSkill",
+        'platform_setting': plat_cfg,
+        'platform_brand_name': plat_cfg.brand_name,
+        'platform_short_name': plat_cfg.short_name,
         'is_website_admin_mode': is_website_admin_mode,
         'is_public_mode': is_public_mode,
         'has_explicit_school_scope': has_explicit_school_scope,
