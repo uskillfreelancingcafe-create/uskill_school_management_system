@@ -839,3 +839,249 @@ def amount_to_taka_words(amount):
         words += f" and {num_to_words(paisa).strip()} Paisa"
     words += " Only"
     return words
+
+
+def _match_fee_category_by_text(text, categories_longest_first):
+    """Best-effort category matching for legacy single-title invoices or custom descriptions."""
+    text_lower = (text or '').strip().lower()
+    if not text_lower:
+        return None
+    for cat in categories_longest_first:
+        if cat.name.lower() in text_lower:
+            return cat
+    if 'tuition' in text_lower:
+        for cat in categories_longest_first:
+            if cat.is_tuition or 'tuition' in cat.name.lower():
+                return cat
+    return None
+
+
+def get_category_wise_fee_collection_report(
+    school=None,
+    session=None,
+    class_level=None,
+    section=None,
+    start_date=None,
+    end_date=None,
+    payment_method=None,
+):
+    """
+    Aggregates total fees invoiced, collected, and due per FeeCategory for a school.
+    Attributes multi-item and partial payments proportionally across each invoice's line items
+    and preserves unmatched custom items under 'Uncategorized / Custom Fees' so totals reconcile.
+    """
+    from django.db.models import Exists, OuterRef
+    from core.models import get_tenant_school_filter
+    from .models import FeeInvoice, FeePayment
+
+    categories = list(
+        FeeCategory.objects.filter(get_tenant_school_filter(school)).order_by('name')
+    )
+    categories_longest_first = sorted(categories, key=lambda c: len(c.name), reverse=True)
+
+    buckets = {}
+    for cat in categories:
+        buckets[cat.id] = {
+            'category_id': cat.id,
+            'category_name': cat.name,
+            'frequency': cat.frequency,
+            'frequency_display': cat.get_frequency_display(),
+            'is_tuition': cat.is_tuition,
+            'invoiced_amount': Decimal('0.00'),
+            'collected_amount': Decimal('0.00'),
+            'all_paid_amount': Decimal('0.00'),
+            'invoice_ids': set(),
+            'paid_invoice_ids': set(),
+            'item_count': 0,
+        }
+
+    uncat_key = 'uncategorized'
+    uncat_bucket = {
+        'category_id': None,
+        'category_name': 'Other / Custom Fees',
+        'frequency': 'CUSTOM',
+        'frequency_display': 'Custom / Single Title',
+        'is_tuition': False,
+        'invoiced_amount': Decimal('0.00'),
+        'collected_amount': Decimal('0.00'),
+        'all_paid_amount': Decimal('0.00'),
+        'invoice_ids': set(),
+        'paid_invoice_ids': set(),
+        'item_count': 0,
+    }
+
+    invoices_qs = (
+        FeeInvoice.objects.filter(get_tenant_school_filter(school))
+        .select_related('session', 'student')
+        .prefetch_related('items__category', 'payments')
+    )
+    if session:
+        invoices_qs = invoices_qs.filter(session=session)
+    if class_level or section:
+        enr_sub = StudentEnrollment.objects.filter(
+            student_id=OuterRef('student_id'),
+            session_id=OuterRef('session_id'),
+        )
+        if class_level:
+            enr_sub = enr_sub.filter(class_level=class_level)
+        if section:
+            enr_sub = enr_sub.filter(section=section)
+        invoices_qs = invoices_qs.filter(Exists(enr_sub))
+
+    method_totals = {code: Decimal('0.00') for code, _ in FeePayment.PAYMENT_METHODS}
+    method_labels = dict(FeePayment.PAYMENT_METHODS)
+    has_payment_filter = bool(start_date or end_date or payment_method)
+
+    total_collected = Decimal('0.00')
+    total_invoiced = Decimal('0.00')
+    total_all_paid = Decimal('0.00')
+    total_payments_count = 0
+    matched_invoice_count = 0
+
+    for inv in invoices_qs:
+        all_payments = list(inv.payments.all())
+        filtered_payments = []
+        for p in all_payments:
+            if start_date and p.payment_date < start_date:
+                continue
+            if end_date and p.payment_date > end_date:
+                continue
+            if payment_method and p.payment_method != payment_method:
+                continue
+            filtered_payments.append(p)
+            method_totals[p.payment_method] = method_totals.get(p.payment_method, Decimal('0.00')) + Decimal(str(p.amount_paid))
+
+        period_paid = sum((Decimal(str(p.amount_paid)) for p in filtered_payments), Decimal('0.00'))
+        all_paid = sum((Decimal(str(p.amount_paid)) for p in all_payments), Decimal('0.00'))
+        inv_total = Decimal(str(inv.total_amount or 0))
+
+        # When filtering by payment date/method, only count invoices with matching payments toward collection,
+        # while still attributing invoiced/due amounts cleanly when no payment-only filter is applied.
+        total_collected += period_paid
+        total_payments_count += len(filtered_payments)
+        if not has_payment_filter or period_paid > 0:
+            matched_invoice_count += 1
+        if not has_payment_filter:
+            total_invoiced += inv_total
+            total_all_paid += all_paid
+
+        items = list(inv.items.all())
+        if items:
+            items_sum = sum((Decimal(str(it.total_amount or 0)) for it in items), Decimal('0.00'))
+            denom = items_sum if items_sum > 0 else inv_total
+            for it in items:
+                matched_cat = it.category
+                if not matched_cat or matched_cat.id not in buckets:
+                    matched_cat = _match_fee_category_by_text(it.description, categories_longest_first)
+                target = buckets[matched_cat.id] if (matched_cat and matched_cat.id in buckets) else uncat_bucket
+
+                it_amt = Decimal(str(it.total_amount or 0))
+                if denom > 0:
+                    ratio = it_amt / denom
+                    it_period_paid = period_paid * ratio
+                    it_all_paid = all_paid * ratio
+                else:
+                    it_period_paid = Decimal('0.00')
+                    it_all_paid = Decimal('0.00')
+
+                target['collected_amount'] += it_period_paid
+                if not has_payment_filter:
+                    target['invoiced_amount'] += it_amt
+                    target['all_paid_amount'] += it_all_paid
+                    target['invoice_ids'].add(inv.id)
+                elif period_paid > 0:
+                    target['invoiced_amount'] += it_amt
+                    target['all_paid_amount'] += it_all_paid
+                    target['invoice_ids'].add(inv.id)
+
+                if it_period_paid > 0:
+                    target['paid_invoice_ids'].add(inv.id)
+                target['item_count'] += 1
+        else:
+            matched_cat = _match_fee_category_by_text(inv.title, categories_longest_first)
+            target = buckets[matched_cat.id] if (matched_cat and matched_cat.id in buckets) else uncat_bucket
+
+            target['collected_amount'] += period_paid
+            if not has_payment_filter or period_paid > 0:
+                target['invoiced_amount'] += inv_total
+                target['all_paid_amount'] += all_paid
+                target['invoice_ids'].add(inv.id)
+            if period_paid > 0:
+                target['paid_invoice_ids'].add(inv.id)
+            target['item_count'] += 1
+
+    all_rows = list(buckets.values())
+    if (
+        uncat_bucket['invoiced_amount'] > 0
+        or uncat_bucket['collected_amount'] > 0
+        or uncat_bucket['item_count'] > 0
+    ):
+        all_rows.append(uncat_bucket)
+
+    q2 = Decimal('0.01')
+    report_rows = []
+    for row in all_rows:
+        invoiced = row['invoiced_amount'].quantize(q2)
+        collected = row['collected_amount'].quantize(q2)
+        all_paid_q = row['all_paid_amount'].quantize(q2)
+        due = max(Decimal('0.00'), invoiced - all_paid_q).quantize(q2)
+        share_pct = (
+            ((collected / total_collected) * Decimal('100')).quantize(Decimal('0.1'))
+            if total_collected > 0
+            else Decimal('0.0')
+        )
+        collection_rate = (
+            min(Decimal('100.0'), ((all_paid_q / invoiced) * Decimal('100')).quantize(Decimal('0.1')))
+            if invoiced > 0
+            else Decimal('0.0')
+        )
+        report_rows.append({
+            'category_id': row['category_id'],
+            'category_name': row['category_name'],
+            'frequency': row['frequency'],
+            'frequency_display': row['frequency_display'],
+            'is_tuition': row['is_tuition'],
+            'invoiced_amount': invoiced,
+            'collected_amount': collected,
+            'due_amount': due,
+            'invoice_count': len(row['invoice_ids']),
+            'paid_invoice_count': len(row['paid_invoice_ids']),
+            'share_percent': share_pct,
+            'collection_rate': collection_rate,
+        })
+
+    report_rows.sort(
+        key=lambda r: (-r['collected_amount'], -r['invoiced_amount'], r['category_name'].lower())
+    )
+
+    grand_invoiced = (
+        sum((r['invoiced_amount'] for r in report_rows), Decimal('0.00'))
+        if has_payment_filter
+        else total_invoiced
+    ).quantize(q2)
+    grand_collected = total_collected.quantize(q2)
+    grand_due = max(
+        Decimal('0.00'),
+        (sum((r['due_amount'] for r in report_rows), Decimal('0.00')) if has_payment_filter else (total_invoiced - total_all_paid)),
+    ).quantize(q2)
+
+    method_breakdown = [
+        {
+            'code': code,
+            'label': method_labels.get(code, code),
+            'amount': method_totals.get(code, Decimal('0.00')).quantize(q2),
+        }
+        for code, _ in FeePayment.PAYMENT_METHODS
+    ]
+
+    return {
+        'rows': report_rows,
+        'total_collected': grand_collected,
+        'total_invoiced': grand_invoiced,
+        'total_due': grand_due,
+        'payments_count': total_payments_count,
+        'invoices_count': matched_invoice_count,
+        'method_breakdown': method_breakdown,
+        'has_payment_filter': has_payment_filter,
+    }
+

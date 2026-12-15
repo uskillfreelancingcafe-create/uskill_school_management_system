@@ -9,6 +9,9 @@
         <p class="text-muted small m-0">Student billings, fee invoices, and payment tracking</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'fee_category_report' %}" class="btn btn-outline-success fw-semibold">
+            <i class="bi bi-pie-chart-fill me-1"></i> Category Collection Report
+        </a>
         <a href="{% url 'student_annual_fees' %}" class="btn btn-outline-primary fw-semibold">
             <i class="bi bi-calculator me-1"></i> Annual Fees & Privileges
         </a>
@@ -53,6 +56,68 @@
             <h3 class="fw-bold text-primary m-0">{{ paid_count }}</h3>
             <small class="text-muted">Unpaid: {{ unpaid_count }} | Partial: {{ partial_count }}</small>
         </div>
+    </div>
+</div>
+
+<!-- Category-Wise Fee Collection Summary -->
+<div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
+    <div class="card-header bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h6 class="fw-bold text-dark m-0 d-flex align-items-center gap-2">
+                <i class="bi bi-bar-chart-fill text-success"></i> Category-Wise Fee Collection
+            </h6>
+            <small class="text-muted">Total fees invoiced, collected, and due across each fee category</small>
+        </div>
+        <a href="{% url 'fee_category_report' %}" class="btn btn-sm btn-outline-success fw-semibold">
+            <i class="bi bi-sliders me-1"></i> Full Report (Filter &amp; Export)
+        </a>
+    </div>
+    <div class="card-body p-0">
+        {% if category_rows %}
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light small">
+                    <tr>
+                        <th class="ps-4">Fee Category</th>
+                        <th class="text-center">Invoices</th>
+                        <th class="text-end">Invoiced (৳)</th>
+                        <th class="text-end text-success">Collected (৳)</th>
+                        <th class="text-end text-danger">Due (৳)</th>
+                        <th class="text-end pe-4">Share</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat in category_rows %}
+                    <tr>
+                        <td class="ps-4">
+                            <span class="fw-semibold text-dark">{{ cat.category_name }}</span>
+                            <small class="text-muted ms-1">({{ cat.frequency_display }})</small>
+                        </td>
+                        <td class="text-center"><span class="badge bg-light text-dark border">{{ cat.invoice_count }}</span></td>
+                        <td class="text-end">৳{{ cat.invoiced_amount|floatformat:2 }}</td>
+                        <td class="text-end fw-bold text-success">৳{{ cat.collected_amount|floatformat:2 }}</td>
+                        <td class="text-end {% if cat.due_amount > 0 %}text-danger{% else %}text-muted{% endif %}">৳{{ cat.due_amount|floatformat:2 }}</td>
+                        <td class="text-end pe-4 small text-muted">{{ cat.share_percent|floatformat:1 }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td class="ps-4">Grand Total</td>
+                        <td class="text-center">{{ category_report.invoices_count }}</td>
+                        <td class="text-end">৳{{ category_report.total_invoiced|floatformat:2 }}</td>
+                        <td class="text-end text-success">৳{{ category_report.total_collected|floatformat:2 }}</td>
+                        <td class="text-end text-danger">৳{{ category_report.total_due|floatformat:2 }}</td>
+                        <td class="text-end pe-4">{% if category_report.total_collected > 0 %}100.0%{% else %}0.0%{% endif %}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-3 px-4 text-muted small">
+            No category fee collections recorded yet. <a href="{% url 'fee_category_report' %}">Open Full Report</a>
+        </div>
+        {% endif %}
     </div>
 </div>
 

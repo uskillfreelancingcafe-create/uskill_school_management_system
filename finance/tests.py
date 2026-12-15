@@ -1804,6 +1804,181 @@ class InvoiceCreateSelectorsTest(TestCase):
         self.assertNotContains(res, "Hidden Student")
 
 
+class CategoryWiseCollectionReportTests(TestCase):
+    def setUp(self):
+        from core.models import School
+        self.school_a = School.objects.create(name="Report School A", slug="report-school-a")
+        self.school_b = School.objects.create(name="Report School B", slug="report-school-b")
+        self.admin_a = User.objects.create_user(
+            username='rep_admin_a', password='password123', role=User.Role.ADMIN, school=self.school_a
+        )
+        self.teacher_a = User.objects.create_user(
+            username='rep_teacher_a', password='password123', role=User.Role.TEACHER, school=self.school_a
+        )
+
+        self.session_26 = AcademicSession.objects.create(
+            school=self.school_a, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.cls_6 = ClassLevel.objects.create(school=self.school_a, name="Class 6", numeric_order=6)
+        self.sec_6a = Section.objects.create(class_level=self.cls_6, name="A")
+        self.cls_7 = ClassLevel.objects.create(school=self.school_a, name="Class 7", numeric_order=7)
+        self.sec_7a = Section.objects.create(class_level=self.cls_7, name="A")
+
+        self.st_6 = Student.objects.create(
+            school=self.school_a, admission_number="R-6", first_name="Nabila", last_name="Islam", gender="F"
+        )
+        self.st_7 = Student.objects.create(
+            school=self.school_a, admission_number="R-7", first_name="Tanvir", last_name="Hasan", gender="M"
+        )
+        StudentEnrollment.objects.create(
+            student=self.st_6, session=self.session_26, class_level=self.cls_6, section=self.sec_6a, roll_number=1
+        )
+        StudentEnrollment.objects.create(
+            student=self.st_7, session=self.session_26, class_level=self.cls_7, section=self.sec_7a, roll_number=1
+        )
+
+        self.cat_tuition = FeeCategory.objects.create(
+            school=self.school_a, name="Monthly Tuition Fee", frequency="MONTHLY", is_tuition=True
+        )
+        self.cat_exam = FeeCategory.objects.create(
+            school=self.school_a, name="Examination Fee", frequency="PER_TERM"
+        )
+        self.cat_session = FeeCategory.objects.create(
+            school=self.school_a, name="Annual Session Fee", frequency="ANNUAL"
+        )
+
+        # Other school data (must be excluded)
+        self.st_b = Student.objects.create(
+            school=self.school_b, admission_number="RB-1", first_name="Other", last_name="School", gender="M"
+        )
+        self.sess_b = AcademicSession.objects.create(
+            school=self.school_b, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True
+        )
+        self.cat_b = FeeCategory.objects.create(
+            school=self.school_b, name="School B Secret Fee", frequency="ANNUAL"
+        )
+        inv_b = FeeInvoice.objects.create(
+            school=self.school_b, student=self.st_b, session=self.sess_b,
+            title="Secret Fee", total_amount=Decimal('9999.00'), due_date=date(2026, 12, 31)
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=inv_b, category=self.cat_b, description="Secret Fee",
+            unit_price=Decimal('9999.00'), quantity=Decimal('1.00'), total_amount=Decimal('9999.00')
+        )
+        FeePayment.objects.create(
+            school=self.school_b, invoice=inv_b, amount_paid=Decimal('9999.00'),
+            payment_method='CASH', payment_date=date(2026, 6, 1)
+        )
+
+        # Invoice 1 (Class 6): Multi-item (800 Tuition + 200 Exam = 1000), 500 paid in Cash (50% proportional -> 400 Tuition, 100 Exam)
+        self.inv1 = FeeInvoice.objects.create(
+            school=self.school_a, student=self.st_6, session=self.session_26,
+            title="Composite Fee 1", total_amount=Decimal('1000.00'), due_date=date(2026, 12, 31)
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=self.inv1, category=self.cat_tuition, description="Monthly Tuition Fee",
+            unit_price=Decimal('400.00'), quantity=Decimal('2.00'), total_amount=Decimal('800.00')
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=self.inv1, category=self.cat_exam, description="Examination Fee",
+            unit_price=Decimal('200.00'), quantity=Decimal('1.00'), total_amount=Decimal('200.00')
+        )
+        FeePayment.objects.create(
+            school=self.school_a, invoice=self.inv1, amount_paid=Decimal('500.00'),
+            payment_method='CASH', payment_date=date(2026, 3, 10)
+        )
+        self.inv1.update_status()
+
+        # Invoice 2 (Class 7): Single-title matching Annual Session Fee (1200), paid in full via BANK in April
+        self.inv2 = FeeInvoice.objects.create(
+            school=self.school_a, student=self.st_7, session=self.session_26,
+            title="Annual Session Fee", total_amount=Decimal('1200.00'), due_date=date(2026, 12, 31)
+        )
+        FeePayment.objects.create(
+            school=self.school_a, invoice=self.inv2, amount_paid=Decimal('1200.00'),
+            payment_method='BANK', payment_date=date(2026, 4, 15)
+        )
+        self.inv2.update_status()
+
+        # Invoice 3 (Class 7): Custom uncategorized item (300), paid in CASH in April
+        self.inv3 = FeeInvoice.objects.create(
+            school=self.school_a, student=self.st_7, session=self.session_26,
+            title="Picnic Contribution", total_amount=Decimal('300.00'), due_date=date(2026, 12, 31)
+        )
+        FeeInvoiceItem.objects.create(
+            invoice=self.inv3, category=None, description="Picnic Contribution",
+            unit_price=Decimal('300.00'), quantity=Decimal('1.00'), total_amount=Decimal('300.00')
+        )
+        FeePayment.objects.create(
+            school=self.school_a, invoice=self.inv3, amount_paid=Decimal('300.00'),
+            payment_method='CASH', payment_date=date(2026, 4, 20)
+        )
+        self.inv3.update_status()
+
+    def test_category_report_totals_and_invoice_list_summary(self):
+        self.client.force_login(self.admin_a)
+
+        # invoice_list includes category-wise summary directly on Fee Collection page
+        res_list = self.client.get(reverse('invoice_list'))
+        self.assertEqual(res_list.status_code, 200)
+        self.assertContains(res_list, "Category-Wise Fee Collection")
+        self.assertContains(res_list, "Monthly Tuition Fee")
+        self.assertContains(res_list, "Annual Session Fee")
+        self.assertNotContains(res_list, "School B Secret Fee")
+
+        # Dedicated full report reconciles all totals
+        res_rep = self.client.get(reverse('fee_category_report'))
+        self.assertEqual(res_rep.status_code, 200)
+        rep = res_rep.context['report']
+        self.assertEqual(rep['total_invoiced'], Decimal('2500.00'))
+        self.assertEqual(rep['total_collected'], Decimal('2000.00'))
+        self.assertEqual(rep['total_due'], Decimal('500.00'))
+
+        by_name = {r['category_name']: r for r in rep['rows']}
+        self.assertEqual(by_name['Annual Session Fee']['collected_amount'], Decimal('1200.00'))
+        self.assertEqual(by_name['Monthly Tuition Fee']['collected_amount'], Decimal('400.00'))
+        self.assertEqual(by_name['Monthly Tuition Fee']['due_amount'], Decimal('400.00'))
+        self.assertEqual(by_name['Examination Fee']['collected_amount'], Decimal('100.00'))
+        self.assertEqual(by_name['Examination Fee']['due_amount'], Decimal('100.00'))
+        self.assertEqual(by_name['Other / Custom Fees']['collected_amount'], Decimal('300.00'))
+        self.assertNotIn('School B Secret Fee', by_name)
+
+    def test_category_report_filters_and_csv_export_and_permissions(self):
+        # Teachers blocked
+        self.client.force_login(self.teacher_a)
+        res_t = self.client.get(reverse('fee_category_report'))
+        self.assertEqual(res_t.status_code, 302)
+
+        self.client.force_login(self.admin_a)
+
+        # Filter by Class 6
+        res_cls6 = self.client.get(reverse('fee_category_report'), {'class_level': self.cls_6.id})
+        rep_cls6 = res_cls6.context['report']
+        self.assertEqual(rep_cls6['total_invoiced'], Decimal('1000.00'))
+        self.assertEqual(rep_cls6['total_collected'], Decimal('500.00'))
+        self.assertEqual(rep_cls6['total_due'], Decimal('500.00'))
+
+        # Filter by CASH & April date range -> only Invoice 3 (300)
+        res_apr_cash = self.client.get(reverse('fee_category_report'), {
+            'payment_method': 'CASH',
+            'start_date': '2026-04-01',
+            'end_date': '2026-04-30',
+        })
+        rep_apr_cash = res_apr_cash.context['report']
+        self.assertEqual(rep_apr_cash['total_collected'], Decimal('300.00'))
+        self.assertEqual(rep_apr_cash['payments_count'], 1)
+
+        # CSV export
+        res_csv = self.client.get(reverse('fee_category_report'), {'export': 'csv'})
+        self.assertEqual(res_csv.status_code, 200)
+        self.assertIn('category_wise_fee_collection_report.csv', res_csv['Content-Disposition'])
+        csv_body = res_csv.content.decode('utf-8-sig')
+        self.assertIn('Annual Session Fee', csv_body)
+        self.assertIn('GRAND TOTAL', csv_body)
+        self.assertIn('2000.00', csv_body)
+
+
+
 
 
 

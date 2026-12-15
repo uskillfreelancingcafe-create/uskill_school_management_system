@@ -1,0 +1,260 @@
+{% extends 'base.html' %}
+
+{% block title %}Category-Wise Fee Collection Report - EduManage{% endblock %}
+
+{% block extra_css %}
+<style>
+    @media print {
+        .no-print, .sidebar, .topbar {
+            display: none !important;
+        }
+        .main-content {
+            margin-left: 0 !important;
+            padding: 0 !important;
+        }
+        .card {
+            box-shadow: none !important;
+            border: 1px solid #cbd5e1 !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <a href="{% url 'invoice_list' %}" class="text-decoration-none text-muted small no-print">
+            <i class="bi bi-arrow-left me-1"></i> Back to Fee Collection &amp; Invoices
+        </a>
+        <h4 class="fw-bold m-0 text-dark mt-1">Category-Wise Fee Collection Report</h4>
+        <p class="text-muted small m-0">Breakdown of total fees collected, invoiced, and remaining due per fee category</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+        <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="bi bi-filetype-csv me-1"></i> Export CSV
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-semibold">
+            <i class="bi bi-printer me-1"></i> Print Report
+        </button>
+        <a href="{% url 'invoice_create' %}" class="btn btn-primary btn-sm fw-semibold">
+            <i class="bi bi-plus-circle me-1"></i> Collect Fee
+        </a>
+    </div>
+</div>
+
+<!-- Filters Card -->
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4 no-print">
+    <div class="card-body p-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">Session</label>
+                <select name="session" class="form-select form-select-sm">
+                    <option value="">All Sessions</option>
+                    {% for sess in sessions %}
+                    <option value="{{ sess.id }}" {% if selected_session and selected_session.id == sess.id %}selected{% endif %}>
+                        {{ sess.name }}{% if sess.is_current %} (Current){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">Class / Grade</label>
+                <select name="class_level" id="reportClassSelect" class="form-select form-select-sm">
+                    <option value="">All Classes</option>
+                    {% for cl in classes %}
+                    <option value="{{ cl.id }}" {% if selected_class and selected_class.id == cl.id %}selected{% endif %}>
+                        {{ cl.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">Section</label>
+                <select name="section" id="reportSectionSelect" class="form-select form-select-sm">
+                    <option value="">All Sections</option>
+                    {% for sec in sections %}
+                    <option value="{{ sec.id }}" {% if selected_section and selected_section.id == sec.id %}selected{% endif %}>
+                        {{ sec.class_level.name }} - {{ sec.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">Payment Method</label>
+                <select name="payment_method" class="form-select form-select-sm">
+                    <option value="">All Methods</option>
+                    {% for code, label in payment_methods %}
+                    <option value="{{ code }}" {% if selected_payment_method == code %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">From Date</label>
+                <input type="date" name="start_date" value="{{ start_date_str }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-dark mb-1">To Date</label>
+                <input type="date" name="end_date" value="{{ end_date_str }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 d-flex gap-2 justify-content-end mt-2">
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">
+                    <i class="bi bi-funnel me-1"></i> Apply Filters
+                </button>
+                <a href="{% url 'fee_category_report' %}" class="btn btn-light border btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Summary Metrics -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 h-100">
+            <small class="text-muted text-uppercase fw-bold">Total Fees Collected</small>
+            <h3 class="fw-bold text-success m-0 mt-1">৳{{ report.total_collected|floatformat:2 }}</h3>
+            <small class="text-muted mt-1">{{ report.payments_count }} payment transaction{{ report.payments_count|pluralize }}</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 h-100">
+            <small class="text-muted text-uppercase fw-bold">Total Invoiced</small>
+            <h3 class="fw-bold text-dark m-0 mt-1">৳{{ report.total_invoiced|floatformat:2 }}</h3>
+            <small class="text-muted mt-1">{{ report.invoices_count }} invoice{{ report.invoices_count|pluralize }}</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 h-100">
+            <small class="text-muted text-uppercase fw-bold">Outstanding Due</small>
+            <h3 class="fw-bold text-danger m-0 mt-1">৳{{ report.total_due|floatformat:2 }}</h3>
+            <small class="text-muted mt-1">Unsettled invoice balance</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 bg-white p-3 h-100">
+            <small class="text-muted text-uppercase fw-bold mb-1">By Payment Method</small>
+            <div class="small">
+                {% for m in report.method_breakdown %}
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">{{ m.label }}</span>
+                    <strong class="text-dark">৳{{ m.amount|floatformat:2 }}</strong>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Category Breakdown Table -->
+<div class="card border-0 shadow-sm rounded-4 bg-white">
+    <div class="card-header bg-white border-0 py-3 px-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold text-dark m-0">Collected Fees by Category</h5>
+            <small class="text-muted">
+                {% if selected_session %}Session: <strong>{{ selected_session.name }}</strong> &bull; {% endif %}
+                {% if selected_class %}Class: <strong>{{ selected_class.name }}</strong>{% if selected_section %} - {{ selected_section.name }}{% endif %} &bull; {% endif %}
+                {% if start_date_str or end_date_str %}Period: <strong>{{ start_date_str|default:"Start" }} to {{ end_date_str|default:"Today" }}</strong>{% else %}All Dates{% endif %}
+            </small>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Fee Category</th>
+                        <th>Frequency</th>
+                        <th class="text-center">Invoices</th>
+                        <th class="text-end">Total Invoiced (৳)</th>
+                        <th class="text-end text-success">Total Collected (৳)</th>
+                        <th class="text-end text-danger">Outstanding Due (৳)</th>
+                        <th style="width: 170px;">Collection Share</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in report.rows %}
+                    <tr>
+                        <td class="ps-4">
+                            <strong class="text-dark">{{ row.category_name }}</strong>
+                            {% if row.is_tuition %}
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Tuition</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge bg-light text-secondary border">{{ row.frequency_display }}</span></td>
+                        <td class="text-center">{{ row.invoice_count }}</td>
+                        <td class="text-end">৳{{ row.invoiced_amount|floatformat:2 }}</td>
+                        <td class="text-end fw-bold text-success">৳{{ row.collected_amount|floatformat:2 }}</td>
+                        <td class="text-end {% if row.due_amount > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                            ৳{{ row.due_amount|floatformat:2 }}
+                        </td>
+                        <td class="pe-4">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height: 7px;">
+                                    <div class="progress-bar bg-success" role="progressbar" style="width: {{ row.share_percent }}%;"></div>
+                                </div>
+                                <span class="small fw-semibold text-dark" style="min-width: 44px; text-align: right;">{{ row.share_percent|floatformat:1 }}%</span>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="bi bi-pie-chart fs-1 d-block mb-2"></i>
+                            No fee categories or collections found for the selected filters.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if report.rows %}
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td class="ps-4" colspan="2">Grand Total</td>
+                        <td class="text-center">{{ report.invoices_count }}</td>
+                        <td class="text-end">৳{{ report.total_invoiced|floatformat:2 }}</td>
+                        <td class="text-end text-success fs-6">৳{{ report.total_collected|floatformat:2 }}</td>
+                        <td class="text-end text-danger">৳{{ report.total_due|floatformat:2 }}</td>
+                        <td class="pe-4 text-end">{% if report.total_collected > 0 %}100.0%{% else %}0.0%{% endif %}</td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const sections = {{ sections_json|safe|default:"[]" }};
+    const classSel = document.getElementById('reportClassSelect');
+    const secSel = document.getElementById('reportSectionSelect');
+    if (!classSel || !secSel) return;
+
+    const initialSec = secSel.value;
+
+    function updateSections() {
+        const cid = classSel.value;
+        const prev = secSel.value;
+        secSel.innerHTML = '<option value="">All Sections</option>';
+        const list = cid ? sections.filter(s => String(s.class_id) === String(cid)) : sections;
+        list.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = String(s.id);
+            opt.textContent = cid ? s.name : `${s.class_name} - ${s.name}`;
+            secSel.appendChild(opt);
+        });
+        if (prev && list.some(s => String(s.id) === prev)) {
+            secSel.value = prev;
+        }
+    }
+
+    updateSections();
+    if (initialSec && Array.from(secSel.options).some(o => o.value === initialSec)) {
+        secSel.value = initialSec;
+    }
+    classSel.addEventListener('change', updateSections);
+});
+</script>
+{% endblock %}

@@ -22,6 +22,7 @@ from .services import (
     seed_standard_fee_structures,
     seed_standard_fee_categories,
     get_default_fee_structure_templates_for_class,
+    get_category_wise_fee_collection_report,
     amount_to_taka_words,
 )
 
@@ -83,6 +84,12 @@ def invoice_list(request):
     unpaid_count = base_invoices.filter(status='UNPAID').count()
     partial_count = base_invoices.filter(status='PARTIAL').count()
 
+    category_report = get_category_wise_fee_collection_report(school=school)
+    category_rows = [
+        r for r in category_report['rows']
+        if r['invoiced_amount'] > 0 or r['collected_amount'] > 0
+    ]
+
     context = {
         'invoices': invoices,
         'status_filter': status_filter,
@@ -93,6 +100,8 @@ def invoice_list(request):
         'paid_count': paid_count,
         'unpaid_count': unpaid_count,
         'partial_count': partial_count,
+        'category_rows': category_rows,
+        'category_report': category_report,
     }
     return render(request, 'finance/invoice_list.html', context)
 
@@ -1328,3 +1337,115 @@ def payroll_list(request):
         'pending_payroll': pending_payroll,
     }
     return render(request, 'finance/payroll_list.html', context)
+
+
+@login_required
+@accountant_required
+def fee_category_report(request):
+    """Category-wise fee collection report filterable by session, class, section, payment method, and date range."""
+    school = getattr(request, 'school', None)
+
+    sessions = AcademicSession.objects.filter(get_tenant_school_filter(school)).order_by('-start_date')
+    classes = ClassLevel.objects.filter(get_tenant_school_filter(school)).order_by('numeric_order')
+    sections = Section.objects.filter(
+        get_tenant_school_filter(school, prefix='class_level__')
+    ).select_related('class_level').order_by('class_level__numeric_order', 'name')
+
+    session_id = request.GET.get('session', '').strip()
+    class_id = request.GET.get('class_level', '').strip()
+    section_id = request.GET.get('section', '').strip()
+    payment_method = request.GET.get('payment_method', '').strip()
+    start_date_str = request.GET.get('start_date', '').strip()
+    end_date_str = request.GET.get('end_date', '').strip()
+
+    selected_session = None
+    if session_id and session_id.isdigit():
+        selected_session = sessions.filter(id=int(session_id)).first()
+
+    selected_class = None
+    if class_id and class_id.isdigit():
+        selected_class = classes.filter(id=int(class_id)).first()
+
+    selected_section = None
+    if section_id and section_id.isdigit():
+        selected_section = sections.filter(id=int(section_id)).first()
+
+    valid_methods = {code for code, _ in FeePayment.PAYMENT_METHODS}
+    if payment_method not in valid_methods:
+        payment_method = ''
+
+    start_date = None
+    if start_date_str:
+        try:
+            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            start_date_str = ''
+
+    end_date = None
+    if end_date_str:
+        try:
+            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            end_date_str = ''
+
+    report = get_category_wise_fee_collection_report(
+        school=school,
+        session=selected_session,
+        class_level=selected_class,
+        section=selected_section,
+        start_date=start_date,
+        end_date=end_date,
+        payment_method=payment_method or None,
+    )
+
+    if request.GET.get('export') == 'csv':
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="category_wise_fee_collection_report.csv"'
+        response.write('\ufeff')
+        writer = csv.writer(response)
+        writer.writerow([
+            'Category', 'Frequency', 'Invoices', 'Total Invoiced (BDT)',
+            'Total Collected (BDT)', 'Outstanding Due (BDT)', 'Collection %', 'Share of Collected %',
+        ])
+        for row in report['rows']:
+            writer.writerow([
+                row['category_name'],
+                row['frequency_display'],
+                row['invoice_count'],
+                f"{row['invoiced_amount']:.2f}",
+                f"{row['collected_amount']:.2f}",
+                f"{row['due_amount']:.2f}",
+                f"{row['collection_rate']:.1f}%",
+                f"{row['share_percent']:.1f}%",
+            ])
+        writer.writerow([
+            'GRAND TOTAL',
+            '',
+            report['invoices_count'],
+            f"{report['total_invoiced']:.2f}",
+            f"{report['total_collected']:.2f}",
+            f"{report['total_due']:.2f}",
+            '',
+            '100.0%' if report['total_collected'] > 0 else '0.0%',
+        ])
+        return response
+
+    sections_json = json.dumps([
+        {'id': s.id, 'name': s.name, 'class_id': s.class_level_id, 'class_name': s.class_level.name}
+        for s in sections
+    ])
+
+    return render(request, 'finance/fee_category_report.html', {
+        'report': report,
+        'sessions': sessions,
+        'classes': classes,
+        'sections': sections,
+        'sections_json': sections_json,
+        'payment_methods': FeePayment.PAYMENT_METHODS,
+        'selected_session': selected_session,
+        'selected_class': selected_class,
+        'selected_section': selected_section,
+        'selected_payment_method': payment_method,
+        'start_date_str': start_date_str,
+        'end_date_str': end_date_str,
+    })
